@@ -1,4 +1,4 @@
-import {Platform} from 'react-native'
+import {Platform, View} from 'react-native'
 import {setStringAsync} from 'expo-clipboard'
 import {Paths} from 'expo-file-system'
 import {Image} from 'expo-image'
@@ -13,6 +13,7 @@ import {purgeCompressedVideos} from '#/lib/media/video/cleanup'
 import {type CommonNavigatorParams} from '#/lib/routes/types'
 import {purgeTemporaryImageFiles} from '#/state/gallery'
 import * as SettingsList from '#/screens/Settings/components/SettingsList'
+import {atoms as a, useTheme} from '#/alf'
 import {Atom_Stroke2_Corner0_Rounded as AtomIcon} from '#/components/icons/Atom'
 import {BroomSparkle_Stroke2_Corner2_Rounded as BroomSparkleIcon} from '#/components/icons/BroomSparkle'
 import {Bubbles_Stroke2_Corner2_Rounded as BubblesIcon} from '#/components/icons/Bubble'
@@ -25,6 +26,7 @@ import {Loader} from '#/components/Loader'
 import * as Prompt from '#/components/Prompt'
 import {SendErrorReportDialog} from '#/components/SendErrorReportDialog'
 import * as Toast from '#/components/Toast'
+import {Text} from '#/components/Typography'
 import {getDeviceId} from '#/analytics/identifiers'
 import * as env from '#/env'
 import {IS_ANDROID, IS_IOS, IS_NATIVE} from '#/env'
@@ -34,6 +36,7 @@ import {OTAInfo} from './components/OTAInfo'
 
 type Props = NativeStackScreenProps<CommonNavigatorParams, 'AboutSettings'>
 export function AboutSettingsScreen({}: Props) {
+  const t = useTheme()
   const {_, i18n} = useLingui()
   const [devModeEnabled, setDevModeEnabled] = useDevMode()
   const [demoModeEnabled, setDemoModeEnabled] = useDemoMode()
@@ -200,6 +203,14 @@ export function AboutSettingsScreen({}: Props) {
               )}
             </>
           )}
+          <View style={[a.px_lg, a.py_md, a.gap_xs]}>
+            <Text style={[a.text_sm, t.atoms.text_contrast_medium]}>
+              Made by Ochen Joshua
+            </Text>
+            <Text style={[a.text_xs, t.atoms.text_contrast_low]}>
+              Crafted with care and vision.
+            </Text>
+          </View>
         </SettingsList.Container>
       </Layout.Content>
       <SendErrorReportDialog control={sendErrorReportControl} />
