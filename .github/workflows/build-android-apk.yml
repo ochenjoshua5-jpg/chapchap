@@ -35,7 +35,10 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Prebuild Android project
-        run: npx expo prebuild --platform android --no-install
+        env:
+          EAS_BUILD_PLATFORM: android
+          EXPO_NO_TELEMETRY: 1
+        run: pnpm exec expo prebuild --platform android --no-install
 
       - name: Build Release APK
         working-directory: android
