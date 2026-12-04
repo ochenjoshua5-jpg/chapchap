@@ -34,6 +34,12 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Prepare google-services.json
+        run: |
+          if [ ! -f google-services.json ] && [ -f google-services.json.example ]; then
+            cp google-services.json.example google-services.json
+          fi
+
       - name: Prebuild Android project
         env:
           EAS_BUILD_PLATFORM: android
