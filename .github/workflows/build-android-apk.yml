@@ -34,6 +34,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Compile translations
+        run: pnpm intl:compile
+
       - name: Prepare google-services.json
         run: |
           if [ ! -f google-services.json ] && [ -f google-services.json.example ]; then
