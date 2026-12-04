@@ -10,12 +10,12 @@ export const color = {
 export const gradients = {
   primary: {
     values: [
-      [0, '#054CFF'],
-      [0.4, '#1085FE'],
-      [0.6, '#1085FE'],
-      [1, '#59B9FF'],
+      [0, '#432896'],
+      [0.4, '#5635B5'],
+      [0.6, '#5635B5'],
+      [1, '#7C5CE0'],
     ],
-    hover_value: '#1085FE',
+    hover_value: '#5635B5',
   },
   sky: {
     values: [
