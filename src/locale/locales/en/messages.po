@@ -1021,7 +1021,7 @@ msgstr "{photoCount, plural, one {{photoCountText} photo} other {{photoCountText
 #. Accessibility label for the number of photos in a gallery.
 #. Number of photos in a gallery, read out by screen readers.
 #. Number of photos in a gallery.
-#: src/components/atmosphere/PhotoCard/index.tsx:59
+#: src/components/atmosphere/PhotoCard/index.tsx:62
 #: src/components/atmosphere/PhotoCard/PhotoCardListItem.tsx:98
 #: src/screens/Atmosphere/activity/components/CardStats.tsx:44
 msgid "{photoCount, plural, one {# photo} other {# photos}}"
@@ -1100,7 +1100,7 @@ msgid "{subscriberCount, plural, one {{0} subscriber} other {{1} subscribers}}"
 msgstr "{subscriberCount, plural, one {{0} subscriber} other {{1} subscribers}}"
 
 #. When and on which app the activity happened, e.g. "6h ago on pckt". {timeElapsed} is already translated. The app name includes its icon. You can reorder the time and app name, e.g. "<0>{appName}</0>で{timeElapsed}".
-#: src/screens/Atmosphere/activity/components/ActivityHeader.tsx:72
+#: src/screens/Atmosphere/activity/components/ActivityHeader.tsx:68
 msgid "{timeElapsed} on <0>{appName}</0>"
 msgstr "{timeElapsed} on <0>{appName}</0>"
 
@@ -1379,8 +1379,8 @@ msgid "7 days"
 msgstr ""
 
 #: src/screens/Onboarding/StepFinished/ValuePropositionPager.shared.tsx:27
-msgid "A collection of popular feeds you can find on Bluesky, including News, Booksky, Game Dev, Blacksky, and Fountain Pens"
-msgstr ""
+msgid "A collection of popular feeds you can find on ChapChap, including News, Booksky, Game Dev, Blacksky, and Fountain Pens"
+msgstr "A collection of popular feeds you can find on ChapChap, including News, Booksky, Game Dev, Blacksky, and Fountain Pens"
 
 #: src/components/Gallery/Storybook.tsx:46
 msgid "A horizontal strip of any content. Each item keeps its own width and height, and the strip is as tall as the tallest one."
@@ -1493,7 +1493,7 @@ msgid "A small kawaii scene with no ratio on record"
 msgstr "A small kawaii scene with no ratio on record"
 
 #: src/Navigation.tsx:555
-#: src/screens/Settings/AboutSettings.tsx:86
+#: src/screens/Settings/AboutSettings.tsx:89
 #: src/screens/Settings/Settings.tsx:285
 #: src/screens/Settings/Settings.tsx:288
 msgid "About"
@@ -2075,7 +2075,7 @@ msgstr ""
 msgid "Allow access to your direct messages"
 msgstr ""
 
-#: src/features/postImage/PostImageScreen.tsx:273
+#: src/features/postImage/PostImageScreen.tsx:282
 msgid "Allow access to your photos to save the image"
 msgstr "Allow access to your photos to save the image"
 
@@ -2268,8 +2268,8 @@ msgid "An illustration depicting user avatars flowing from a contact book into t
 msgstr ""
 
 #: src/screens/Onboarding/StepFinished/ValuePropositionPager.shared.tsx:45
-msgid "An illustration of several Bluesky posts alongside repost, like, and comment icons"
-msgstr ""
+msgid "An illustration of several ChapChap posts alongside repost, like, and comment icons"
+msgstr "An illustration of several ChapChap posts alongside repost, like, and comment icons"
 
 #: src/components/dialogs/nuxs/InviteFriendsAnnouncement.tsx:111
 msgid "An illustration of the Bluesky app with a paper airplane flying out of it, representing inviting friends"
@@ -2769,7 +2769,7 @@ msgstr ""
 msgid "Back to Chats"
 msgstr ""
 
-#: src/features/postImage/PostImageScreen.tsx:444
+#: src/features/postImage/PostImageScreen.tsx:474
 msgid "Background"
 msgstr "Background"
 
@@ -2986,8 +2986,8 @@ msgstr ""
 msgid "Block user and/or leave this conversation"
 msgstr "Block user and/or leave this conversation"
 
-#: src/components/Post/Embed/index.tsx:266
-#: src/features/postImage/components/StoryImage.tsx:1170
+#: src/components/Post/Embed/index.tsx:281
+#: src/features/postImage/components/StoryImage.tsx:1193
 msgid "Blocked"
 msgstr ""
 
@@ -3018,10 +3018,6 @@ msgstr ""
 
 #: src/components/moderation/BlockDialog.tsx:156
 msgid "Blocking will not prevent labels from being applied on your account, but it will stop this account from replying in your threads or interacting with you."
-msgstr ""
-
-#: src/view/com/auth/SplashScreen.web.tsx:174
-msgid "Blog"
 msgstr ""
 
 #: src/screens/Atmosphere/components/AppCard/appCategories.ts:9
@@ -3063,10 +3059,6 @@ msgstr ""
 
 #: src/components/ProgressGuide/List.tsx:115
 msgid "Bluesky is better with friends!"
-msgstr ""
-
-#: src/screens/Onboarding/StepFindContactsIntro/index.tsx:43
-msgid "Bluesky is more fun with friends"
 msgstr ""
 
 #: src/components/dialogs/nuxs/FindContactsAnnouncement.tsx:108
@@ -3186,10 +3178,6 @@ msgstr ""
 #: src/components/atmosphere/Dialogs/AboutAtmosphereDialog.tsx:69
 msgid "Built on the AT Protocol, so your identity, connections and posts aren’t locked inside one platform."
 msgstr "Built on the AT Protocol, so your identity, connections and posts aren’t locked inside one platform."
-
-#: src/view/com/auth/SplashScreen.web.tsx:169
-msgid "Business"
-msgstr ""
 
 #: src/screens/Bookmarks.tsx:297
 msgid "Button to go back to the home timeline"
@@ -3542,6 +3530,10 @@ msgstr "Changing your password will sign you out. You’ll need to sign in again
 msgid "Channel"
 msgstr "Channel"
 
+#: src/screens/Onboarding/StepFindContactsIntro/index.tsx:43
+msgid "ChapChap is more fun with friends"
+msgstr "ChapChap is more fun with friends"
+
 #: src/lib/hooks/useNotificationHandler.ts:157
 #: src/Navigation.tsx:581
 #: src/view/shell/bottom-bar/BottomBar.tsx:246
@@ -3793,8 +3785,8 @@ msgstr "Clear date"
 msgid "Clear GIF search"
 msgstr "Clear GIF search"
 
-#: src/screens/Settings/AboutSettings.tsx:135
-#: src/screens/Settings/AboutSettings.tsx:139
+#: src/screens/Settings/AboutSettings.tsx:138
+#: src/screens/Settings/AboutSettings.tsx:142
 msgid "Clear image cache"
 msgstr ""
 
@@ -4289,7 +4281,7 @@ msgstr "Conversation not found."
 msgid "Conversation with {authorName}"
 msgstr "Conversation with {authorName}"
 
-#: src/screens/Settings/AboutSettings.tsx:170
+#: src/screens/Settings/AboutSettings.tsx:173
 msgid "Copied build version to clipboard"
 msgstr ""
 
@@ -4314,7 +4306,7 @@ msgstr ""
 msgid "Copied!"
 msgstr ""
 
-#: src/screens/Settings/AboutSettings.tsx:146
+#: src/screens/Settings/AboutSettings.tsx:149
 msgid "Copies build version to clipboard"
 msgstr ""
 
@@ -4570,7 +4562,7 @@ msgstr "Couldn’t load more posts. Try again"
 msgid "Couldn’t load the post to quote"
 msgstr "Couldn’t load the post to quote"
 
-#: src/features/postImage/PostImageScreen.tsx:96
+#: src/features/postImage/PostImageScreen.tsx:94
 msgid "Couldn’t load this post."
 msgstr "Couldn’t load this post."
 
@@ -4578,15 +4570,15 @@ msgstr "Couldn’t load this post."
 msgid "Couldn’t open {label}"
 msgstr "Couldn’t open {label}"
 
-#: src/features/postImage/PostImageScreen.tsx:250
+#: src/features/postImage/PostImageScreen.tsx:259
 msgid "Couldn’t open Instagram"
 msgstr "Couldn’t open Instagram"
 
-#: src/features/postImage/PostImageScreen.tsx:288
+#: src/features/postImage/PostImageScreen.tsx:297
 msgid "Couldn’t save the image"
 msgstr "Couldn’t save the image"
 
-#: src/features/postImage/PostImageScreen.tsx:263
+#: src/features/postImage/PostImageScreen.tsx:272
 msgid "Couldn’t share the image"
 msgstr "Couldn’t share the image"
 
@@ -4800,8 +4792,8 @@ msgid "Customization options"
 msgstr ""
 
 #: src/screens/Onboarding/Layout.tsx:126
-msgid "Customizes your Bluesky experience"
-msgstr ""
+msgid "Customizes your ChapChap experience"
+msgstr "Customizes your ChapChap experience"
 
 #: src/components/moderation/ReportDialog/utils/useReportOptions.ts:199
 msgid "Dangerous challenges or activities"
@@ -4838,8 +4830,8 @@ msgstr "Dawn"
 #. Story background option: a daytime blue sky
 #. Story background option: a daytime blue sky
 #: src/features/inviteFriends/components/ThemePicker.tsx:30
-#: src/features/postImage/PostImageScreen.tsx:451
-#: src/features/postImage/PostImageScreen.tsx:457
+#: src/features/postImage/PostImageScreen.tsx:481
+#: src/features/postImage/PostImageScreen.tsx:487
 msgid "Day"
 msgstr "Day"
 
@@ -4963,8 +4955,8 @@ msgstr ""
 msgid "Delete this post?"
 msgstr ""
 
-#: src/components/Post/Embed/index.tsx:259
-#: src/features/postImage/components/StoryImage.tsx:1168
+#: src/components/Post/Embed/index.tsx:274
+#: src/features/postImage/components/StoryImage.tsx:1191
 msgid "Deleted"
 msgstr ""
 
@@ -5024,12 +5016,12 @@ msgstr ""
 msgid "Dev"
 msgstr "Dev"
 
-#: src/screens/Settings/AboutSettings.tsx:159
+#: src/screens/Settings/AboutSettings.tsx:162
 msgctxt "toast"
 msgid "Developer mode disabled"
 msgstr ""
 
-#: src/screens/Settings/AboutSettings.tsx:153
+#: src/screens/Settings/AboutSettings.tsx:156
 msgctxt "toast"
 msgid "Developer mode enabled"
 msgstr ""
@@ -6600,10 +6592,13 @@ msgstr "Find some friends to start getting notifications!"
 msgid "Find your friends"
 msgstr ""
 
-#: src/screens/Onboarding/StepFindContactsIntro/index.tsx:46
 #: src/screens/Settings/FindContactsSettings.tsx:139
 msgid "Find your friends on Bluesky by verifying your phone number and matching with your contacts. We protect your information and you control what happens next. <0>Learn more</0>"
 msgstr ""
+
+#: src/screens/Onboarding/StepFindContactsIntro/index.tsx:46
+msgid "Find your friends on ChapChap by verifying your phone number and matching with your contacts. We protect your information and you control what happens next. <0>Learn more</0>"
+msgstr "Find your friends on ChapChap by verifying your phone number and matching with your contacts. We protect your information and you control what happens next. <0>Learn more</0>"
 
 #: src/screens/Onboarding/StepFinished/ValuePropositionPager.shared.tsx:31
 msgid "Find your people"
@@ -7096,7 +7091,7 @@ msgstr ""
 
 #: src/components/MediaPreview.tsx:188
 #: src/components/Post/Embed/VideoEmbed/GifPresentationControls.tsx:93
-#: src/features/postImage/components/StoryImage.tsx:881
+#: src/features/postImage/components/StoryImage.tsx:904
 msgid "GIF"
 msgstr ""
 
@@ -7117,7 +7112,7 @@ msgstr ""
 #: src/components/Layout/Header/index.tsx:146
 #: src/components/moderation/ScreenHider.tsx:158
 #: src/components/moderation/ScreenHider.tsx:169
-#: src/features/postImage/PostImageScreen.tsx:297
+#: src/features/postImage/PostImageScreen.tsx:306
 #: src/screens/Login/components/AuthLayout/Header/index.tsx:113
 #: src/screens/Login/components/ConfirmHostingProviderDialog.tsx:160
 #: src/screens/Login/components/ConfirmHostingProviderDialog.tsx:163
@@ -7748,13 +7743,13 @@ msgstr "Image {0}"
 msgid "Image {0} of {1}"
 msgstr ""
 
-#: src/screens/Settings/AboutSettings.tsx:75
+#: src/screens/Settings/AboutSettings.tsx:78
 msgid "Image cache cleared"
 msgstr ""
 
 #. Android-only toast message which includes amount of space freed using localized number formatting
 #. placeholder {0}: i18n.number( Math.abs(sizeDiffBytes / 1024 / 1024), { notation: 'compact', style: 'unit', unit: 'megabyte', }, )
-#: src/screens/Settings/AboutSettings.tsx:61
+#: src/screens/Settings/AboutSettings.tsx:64
 msgid "Image cache cleared, freed {0}"
 msgstr ""
 
@@ -7793,7 +7788,7 @@ msgstr "Image options"
 msgid "Image saved"
 msgstr ""
 
-#: src/features/postImage/PostImageScreen.tsx:285
+#: src/features/postImage/PostImageScreen.tsx:294
 msgid "Image saved to your photos"
 msgstr "Image saved to your photos"
 
@@ -7940,12 +7935,12 @@ msgstr "Increment counter"
 msgid "Input new password"
 msgstr ""
 
-#: src/features/postImage/PostImageScreen.tsx:236
+#: src/features/postImage/PostImageScreen.tsx:245
 msgid "Instagram isn’t installed"
 msgstr "Instagram isn’t installed"
 
 #. Title of the screen that shares a post to Instagram Stories
-#: src/features/postImage/PostImageScreen.tsx:311
+#: src/features/postImage/PostImageScreen.tsx:320
 msgid "Instagram Story"
 msgstr "Instagram Story"
 
@@ -8143,11 +8138,6 @@ msgstr ""
 msgid "Job ID: {0}"
 msgstr ""
 
-#. Link to a page with job openings at Bluesky
-#: src/view/com/auth/SplashScreen.web.tsx:179
-msgid "Jobs"
-msgstr ""
-
 #: src/components/dms/ChatInvite/Root.tsx:118
 #: src/components/intents/GroupChatJoinDialog.tsx:301
 msgid "Join"
@@ -8310,10 +8300,6 @@ msgstr "Learn more about <0>how to use advanced search</0>."
 
 #: src/components/ageAssurance/AgeAssuranceDismissibleFeedBanner.tsx:66
 msgid "Learn more about age assurance"
-msgstr ""
-
-#: src/view/com/auth/SplashScreen.web.tsx:167
-msgid "Learn more about Bluesky"
 msgstr ""
 
 #: src/components/contacts/components/InviteInfo.tsx:33
@@ -9720,8 +9706,8 @@ msgstr ""
 #. Story background option: a starry night sky
 #. Story background option: a starry night sky
 #: src/features/inviteFriends/components/ThemePicker.tsx:33
-#: src/features/postImage/PostImageScreen.tsx:464
-#: src/features/postImage/PostImageScreen.tsx:470
+#: src/features/postImage/PostImageScreen.tsx:494
+#: src/features/postImage/PostImageScreen.tsx:500
 msgid "Night"
 msgstr "Night"
 
@@ -9740,8 +9726,8 @@ msgid "No actions match this filter"
 msgstr "No actions match this filter"
 
 #: src/screens/Onboarding/StepFinished/ValuePropositionPager.shared.tsx:42
-msgid "No ads, no invasive tracking, no engagement traps. Bluesky respects your time and attention."
-msgstr ""
+msgid "No ads, no invasive tracking, no engagement traps. ChapChap respects your time and attention."
+msgstr "No ads, no invasive tracking, no engagement traps. ChapChap respects your time and attention."
 
 #: src/screens/Settings/AppPasswords.tsx:109
 msgid "No app passwords yet"
@@ -10199,7 +10185,7 @@ msgstr "on {appName}"
 #. The app a publication is on, e.g. "on Leaflet". The app name includes its icon.
 #. The app a publication is on, e.g. "on Leaflet". The app name includes its icon.
 #. placeholder {0}: provider.name
-#: src/components/atmosphere/PhotoCard/index.tsx:182
+#: src/components/atmosphere/PhotoCard/index.tsx:186
 #: src/components/atmosphere/PhotoCard/PhotoCardListItem.tsx:103
 #: src/components/atmosphere/StandardSite/PublicationCard.tsx:228
 #: src/components/atmosphere/StandardSite/PublicationCardListItem.tsx:107
@@ -10429,7 +10415,7 @@ msgstr ""
 #. Accessibility label for a link to a photo gallery. {title} is its name, written by its author.
 #. Accessibility label for a link to a photo gallery. {title} is its name, written by its author.
 #. placeholder {0}: view.title
-#: src/components/atmosphere/PhotoCard/index.tsx:77
+#: src/components/atmosphere/PhotoCard/index.tsx:81
 #: src/components/atmosphere/PhotoCard/PhotoCardListItem.tsx:54
 msgid "Open gallery: {0}"
 msgstr "Open gallery: {0}"
@@ -10498,7 +10484,7 @@ msgstr ""
 msgid "Open pack"
 msgstr ""
 
-#: src/components/atmosphere/PhotoCard/index.tsx:82
+#: src/components/atmosphere/PhotoCard/index.tsx:86
 #: src/components/atmosphere/PhotoCard/PhotoCardListItem.tsx:59
 msgid "Open photo gallery"
 msgstr "Open photo gallery"
@@ -10629,16 +10615,22 @@ msgid "Opens device gallery to select up to {MAX_GALLERY_IMAGES, plural, other {
 msgstr "Opens device gallery to select up to {MAX_GALLERY_IMAGES, plural, other {# images}}, or a single video or GIF."
 
 #: src/screens/Messages/JoinRequest.tsx:309
-#: src/view/com/auth/NativeSplashScreen.tsx:141
-#: src/view/com/auth/SplashScreen.web.tsx:110
 msgid "Opens flow to create a new Bluesky account"
 msgstr ""
 
+#: src/view/com/auth/NativeSplashScreen.tsx:141
+#: src/view/com/auth/SplashScreen.web.tsx:110
+msgid "Opens flow to create a new ChapChap account"
+msgstr "Opens flow to create a new ChapChap account"
+
 #: src/screens/Messages/JoinRequest.tsx:295
-#: src/view/com/auth/NativeSplashScreen.tsx:170
-#: src/view/com/auth/SplashScreen.web.tsx:124
 msgid "Opens flow to sign in to your existing Bluesky account"
 msgstr ""
+
+#: src/view/com/auth/NativeSplashScreen.tsx:170
+#: src/view/com/auth/SplashScreen.web.tsx:124
+msgid "Opens flow to sign in to your existing ChapChap account"
+msgstr "Opens flow to sign in to your existing ChapChap account"
 
 #: src/components/images/Gallery/index.tsx:305
 msgid "Opens full image"
@@ -11545,8 +11537,8 @@ msgstr ""
 #: src/components/PolicyUpdateOverlay/updates/202508/index.tsx:36
 #: src/components/PolicyUpdateOverlay/updates/202508/index.tsx:103
 #: src/Navigation.tsx:410
-#: src/screens/Settings/AboutSettings.tsx:103
 #: src/screens/Settings/AboutSettings.tsx:106
+#: src/screens/Settings/AboutSettings.tsx:109
 #: src/view/screens/PrivacyPolicy.tsx:25
 #: src/view/shell/Drawer.tsx:885
 #: src/view/shell/Drawer.tsx:886
@@ -11810,10 +11802,6 @@ msgstr "Read our Community Guidelines"
 #: src/screens/ModerationInbox/Notice.tsx:299
 msgid "Read our Terms of Service"
 msgstr "Read our Terms of Service"
-
-#: src/view/com/auth/SplashScreen.web.tsx:172
-msgid "Read the Bluesky blog"
-msgstr ""
 
 #: src/screens/Signup/StepInfo/Policies.tsx:53
 #: src/screens/Signup/StepInfo/Policies.tsx:79
@@ -12155,12 +12143,12 @@ msgstr "Remove your recommendation"
 msgid "Remove your verification for this account?"
 msgstr ""
 
-#: src/components/Post/Embed/index.tsx:294
-#: src/features/postImage/components/StoryImage.tsx:1172
+#: src/components/Post/Embed/index.tsx:309
+#: src/features/postImage/components/StoryImage.tsx:1195
 msgid "Removed by author"
 msgstr ""
 
-#: src/components/Post/Embed/index.tsx:292
+#: src/components/Post/Embed/index.tsx:307
 msgid "Removed by you"
 msgstr ""
 
@@ -12902,7 +12890,7 @@ msgstr ""
 msgid "Save QR code"
 msgstr ""
 
-#: src/features/postImage/PostImageScreen.tsx:323
+#: src/features/postImage/PostImageScreen.tsx:332
 msgid "Save the image to your photos"
 msgstr "Save the image to your photos"
 
@@ -13159,10 +13147,6 @@ msgstr ""
 msgid "See how often your posts were seen."
 msgstr "See how often your posts were seen."
 
-#: src/view/com/auth/SplashScreen.web.tsx:177
-msgid "See jobs at Bluesky"
-msgstr ""
-
 #: src/components/FeedInterstitials.tsx:496
 #: src/components/FeedInterstitials.tsx:555
 #: src/components/interstitials/FeedTrendingTopics.tsx:117
@@ -13405,8 +13389,8 @@ msgstr ""
 
 #: src/components/SendErrorReportDialog.tsx:60
 #: src/components/SendErrorReportDialog.tsx:64
-#: src/screens/Settings/AboutSettings.tsx:126
 #: src/screens/Settings/AboutSettings.tsx:129
+#: src/screens/Settings/AboutSettings.tsx:132
 msgid "Send error report"
 msgstr "Send error report"
 
@@ -13588,7 +13572,7 @@ msgstr ""
 #: src/components/Post/Embed/ImageContextMenu.tsx:74
 #: src/components/PostControls/PostMenu/PostMenuControlItems.tsx:159
 #: src/components/StarterPack/QrCodeDialog.tsx:192
-#: src/features/postImage/PostImageScreen.tsx:500
+#: src/features/postImage/PostImageScreen.tsx:530
 #: src/screens/Hashtag.tsx:132
 #: src/screens/Messages/components/InviteLinkDialog.tsx:413
 #: src/screens/Messages/components/InviteLinkDialog.tsx:424
@@ -13606,7 +13590,7 @@ msgid "Share anyway"
 msgstr ""
 
 #: src/components/PostControls/ShareMenu/ShareSheetItems.tsx:130
-#: src/features/postImage/PostImageScreen.tsx:316
+#: src/features/postImage/PostImageScreen.tsx:325
 #: src/Navigation.tsx:330
 msgid "Share as image"
 msgstr "Share as image"
@@ -13665,7 +13649,7 @@ msgstr "Share Profile"
 msgid "Share QR code"
 msgstr ""
 
-#: src/features/postImage/PostImageScreen.tsx:493
+#: src/features/postImage/PostImageScreen.tsx:523
 msgid "Share the image"
 msgstr "Share the image"
 
@@ -13690,7 +13674,7 @@ msgstr "Share this Starter Pack and help people join your community on Bluesky."
 msgid "Share to {label}"
 msgstr "Share to {label}"
 
-#: src/features/postImage/PostImageScreen.tsx:487
+#: src/features/postImage/PostImageScreen.tsx:517
 msgid "Share to Instagram"
 msgstr "Share to Instagram"
 
@@ -13698,7 +13682,7 @@ msgstr "Share to Instagram"
 msgid "Share to Instagram Story"
 msgstr "Share to Instagram Story"
 
-#: src/features/postImage/PostImageScreen.tsx:480
+#: src/features/postImage/PostImageScreen.tsx:510
 msgid "Share to your Instagram Story"
 msgstr "Share to your Instagram Story"
 
@@ -14387,8 +14371,8 @@ msgstr ""
 msgid "Status by {name}"
 msgstr "Status by {name}"
 
-#: src/screens/Settings/AboutSettings.tsx:111
 #: src/screens/Settings/AboutSettings.tsx:114
+#: src/screens/Settings/AboutSettings.tsx:117
 msgid "Status Page"
 msgstr ""
 
@@ -14650,8 +14634,8 @@ msgid "System"
 msgstr ""
 
 #: src/screens/Log.tsx:49
-#: src/screens/Settings/AboutSettings.tsx:118
 #: src/screens/Settings/AboutSettings.tsx:121
+#: src/screens/Settings/AboutSettings.tsx:124
 #: src/screens/Settings/Settings.tsx:473
 msgid "System log"
 msgstr ""
@@ -14807,8 +14791,8 @@ msgstr ""
 #: src/components/PolicyUpdateOverlay/updates/202508/index.tsx:31
 #: src/components/PolicyUpdateOverlay/updates/202508/index.tsx:98
 #: src/Navigation.tsx:415
-#: src/screens/Settings/AboutSettings.tsx:95
 #: src/screens/Settings/AboutSettings.tsx:98
+#: src/screens/Settings/AboutSettings.tsx:101
 #: src/view/screens/TermsOfService.tsx:25
 #: src/view/shell/Drawer.tsx:878
 #: src/view/shell/Drawer.tsx:880
@@ -15533,7 +15517,7 @@ msgstr ""
 msgid "This person is blocking you"
 msgstr "This person is blocking you"
 
-#: src/features/postImage/PostImageScreen.tsx:345
+#: src/features/postImage/PostImageScreen.tsx:354
 msgid "This post can’t be shared as an image."
 msgstr "This post can’t be shared as an image."
 
@@ -16642,8 +16626,8 @@ msgid "Verifying..."
 msgstr ""
 
 #. placeholder {0}: env.APP_VERSION
-#: src/screens/Settings/AboutSettings.tsx:145
-#: src/screens/Settings/AboutSettings.tsx:174
+#: src/screens/Settings/AboutSettings.tsx:148
+#: src/screens/Settings/AboutSettings.tsx:177
 msgid "Version {0}"
 msgstr ""
 
@@ -16914,7 +16898,7 @@ msgstr ""
 msgid "View profile banner"
 msgstr "View profile banner"
 
-#: src/components/atmosphere/PhotoCard/index.tsx:328
+#: src/components/atmosphere/PhotoCard/index.tsx:332
 #: src/components/atmosphere/PhotoCard/PhotoCardListItem.tsx:93
 #: src/components/atmosphere/StandardSite/Document.tsx:313
 #: src/components/atmosphere/StandardSite/DocumentListItem.tsx:140
