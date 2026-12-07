@@ -31,10 +31,26 @@ blocked_tokens = re.compile(
 request_namespaces = re.compile(r'(?:chat|app)\.bsky\.[a-z0-9_.]+', re.IGNORECASE)
 service_did = re.compile(r'did:plc:[a-z2-7]{20,}', re.IGNORECASE)
 proxy_header = re.compile(r'''[\"']atproto-proxy[\"']''', re.IGNORECASE)
+blocked_brand = re.compile(
+    r'''(?ix)
+    did:plc:(?:z72i7hdynmk6r22z27h6tvur|yofh3kx63drvfljkibw5zuxo|oisofpd7lj26yvgiivf3lxsi|p2cp5gopk7mgjegy6wadk3ep|ragtjsm2j2vknwkz3zp4oxrd|vpkhqolt662uhesyj6nxm7ys|3jpt2mvvsumj2r7eqk4gzzjz|vjug55kidv6sye7ykr5faxxn|tgqseeot47ymot4zro244fj3|2dzyut5lxna5ljiaasgeuffz|q6gjnaw2blty4crticxkmujt|qrz3lhbyuxbeilrc6nekdqme|wqowuobffl66jv3kpsvo7ak4)
+    |did:web:api\\.bsky\\.app
+    |(?:[a-z0-9-]+\\.)*bsky\\.team
+    |(?:[a-z0-9-]+\\.)*bsky\\.social
+    |blueskyweb
+    |trending\\.bsky\\.app
+    '''
+)
 violations = []
 
 for path in source.rglob('*'):
-    if not path.is_file() or '__tests__' in path.parts or path.name.endswith(('.test.ts', '.test.tsx')):
+    if (
+        not path.is_file()
+        or '__tests__' in path.parts
+        or 'lexicons' in path.parts
+        or 'locales' in path.parts
+        or path.name.endswith(('.test.ts', '.test.tsx'))
+    ):
         continue
     try:
         lines = path.read_text().splitlines()
@@ -54,7 +70,8 @@ for path in source.rglob('*'):
         xrpc = target_line and bool(request_namespaces.search(line))
         service_did_target = target_line and bool(service_did.search(line))
         proxy_header_target = bool(proxy_header.search(line))
-        if bad_urls or (fragment and not urls) or xrpc or service_did_target or proxy_header_target:
+        brand_reference = bool(blocked_brand.search(line))
+        if bad_urls or (fragment and not urls) or xrpc or service_did_target or proxy_header_target or brand_reference:
             violations.append(f'{path}:{number}: {bad_urls[0] if bad_urls else line.strip()}')
 
 if violations:

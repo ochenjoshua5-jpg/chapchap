@@ -3,19 +3,19 @@
 import {createSinglePathSVG} from './TEMPLATE'
 
 export const SquareArrowTopRight_Stroke2_Corner0_Rounded = createSinglePathSVG({
-  path: 'M14 5a1 1 0 1 1 0-2h6a1 1 0 0 1 1 1v6a1 1 0 1 1-2 0V6.414l-7.293 7.293a1 1 0 0 1-1.414-1.414L17.586 5H14ZM3 6a1 1 0 0 1 1-1h5a1 1 0 0 1 0 2H5v12h12v-4a1 1 0 1 1 2 0v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6Z',
+  path: 'M19.5 3h-15A1.5 1.5 0 0 0 3 4.5v15A1.5 1.5 0 0 0 4.5 21h15a1.5 1.5 0 0 0 1.5-1.5v-15A1.5 1.5 0 0 0 19.5 3Zm0 16.5h-15v-15h15ZM8.47 15.53a.75.75 0 0 1 0-1.06l4.72-4.72H10.5a.75.75 0 0 1 0-1.5H15a.75.75 0 0 1 .75.75v4.5a.75.75 0 0 1-1.5 0v-2.69l-4.72 4.72a.75.75 0 0 1-1.06 0Z',
   viewBox: '0 0 24 24',
   glyph: 'SquareArrowTopRight_Stroke2_Corner0_Rounded',
 })
 
 export const SquareBehindSquare_Stroke2_Corner2_Rounded = createSinglePathSVG({
-  path: 'M20 4.25a.25.25 0 0 0-.25-.25h-9.5a.25.25 0 0 0-.25.25v9.5c0 .138.112.25.25.25h9.5a.25.25 0 0 0 .25-.25zM4 19.75c0 .138.112.25.25.25h9.5a.25.25 0 0 0 .25-.25V16h-3.75A2.25 2.25 0 0 1 8 13.75V10H4.25a.25.25 0 0 0-.25.25zm18-6A2.25 2.25 0 0 1 19.75 16H16v3.75A2.25 2.25 0 0 1 13.75 22h-9.5A2.25 2.25 0 0 1 2 19.75v-9.5A2.25 2.25 0 0 1 4.25 8H8V4.25A2.25 2.25 0 0 1 10.25 2h9.5A2.25 2.25 0 0 1 22 4.25z',
+  path: 'M20.25 3h-12a.75.75 0 0 0-.75.75V7.5H3.75a.75.75 0 0 0-.75.75v12a.75.75 0 0 0 .75.75h12a.75.75 0 0 0 .75-.75V16.5h3.75a.75.75 0 0 0 .75-.75v-12a.75.75 0 0 0-.75-.75ZM15 19.5H4.5V9H15Zm4.5-4.5h-3V8.25a.75.75 0 0 0-.75-.75H9v-3h10.5Z',
   viewBox: '0 0 24 24',
   glyph: 'SquareBehindSquare_Stroke2_Corner2_Rounded',
 })
 
 export const SquareBehindSquare4_Stroke2_Corner0_Rounded = createSinglePathSVG({
-  path: 'M8 8V3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-5v5a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1h5Zm1 8a1 1 0 0 1-1-1v-5H4v10h10v-4H9Z',
+  path: 'M20.25 3h-12a.75.75 0 0 0-.75.75V7.5H3.75a.75.75 0 0 0-.75.75v12a.75.75 0 0 0 .75.75h12a.75.75 0 0 0 .75-.75V16.5h3.75a.75.75 0 0 0 .75-.75v-12a.75.75 0 0 0-.75-.75ZM15 19.5H4.5V9H15Zm4.5-4.5h-3V8.25a.75.75 0 0 0-.75-.75H9v-3h10.5Z',
   viewBox: '0 0 24 24',
   glyph: 'SquareBehindSquare4_Stroke2_Corner0_Rounded',
 })

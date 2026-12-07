@@ -1,8 +1,8 @@
 # Asset licensing
 
-The [MIT license](./LICENSE) in this repository covers our source code. It does not cover every file in the tree.
+This repository is the ChapChap application, based on upstream social-app code. The [MIT license](./LICENSE) retains the copyright and terms shown in that file; this document does not change them or relicense upstream material. The MIT license does not cover every asset in the tree.
 
-Some of the images, icons, fonts, and brand assets here are licensed to Bluesky Social PBC by third parties, or are our trademarks, or are third-party trademarks. We cannot pass those rights on to you. This document identifies them and names who holds them.
+ChapChap-specific visual identity assets live in `assets/chapchap/`. Other artwork, icons, fonts, and brand assets may be inherited from upstream or licensed to Bluesky Social PBC by third parties, or may be third-party marks. ChapChap cannot pass those rights on. This document distinguishes the ChapChap assets from the inherited and third-party material and names known rights holders.
 
 ## This is not a license change
 
@@ -16,8 +16,10 @@ For the assets Bluesky itself owns, we are not treating anyone's past use as bad
 
 | Where | Rights holder | Our MIT license covers it? | If you fork |
 |---|---|---|---|
+| [`assets/chapchap/`](#chapchap-owned-brand-assets) | ChapChap project | No — project brand assets | **Keep only with ChapChap permission** |
 | [`assets/illustrations/`](#1-commissioned-artwork--licensed-to-bluesky-only) | Owen D. Pomery, via Brilliant Artists Ltd | No | Replace |
-| [`assets/icons/ui/`](#2-licensed-icon-system--not-ours-to-pass-on) and Central icon glyphs in `bskyembed/assets/` except the Starter Pack mark | Iconists (David & Storm GbR) | No | Source your own |
+| Remaining Central glyphs in `bskyembed/assets/` except the Starter Pack mark, and any raw Central artwork in `assets/icons/custom/` | Iconists (David & Storm GbR) | No | Replace or obtain your own license |
+| [`assets/icons/ui/`](#6-third-party-assets-you-may-redistribute) | Phosphor Icons | Separate — MIT | **Keep, with the notice** |
 | [Bluesky-owned marks](#3-bluesky-trademarks-and-brand-assets) — app icons, logos, favicons, Attie | Bluesky Social PBC | No | Replace |
 | [`assets/kawaii.png`, `assets/kawaii_smol.png`](#4-community-and-contest-artwork--credited-but-not-ours-to-license) | [@sawaratsuki.bsky.social](https://bsky.app/profile/sawaratsuki.bsky.social) | No | Replace or remove |
 | [`assets/icons/brands/AppleLogo.svg`](#5-third-party-trademarks) | Apple Inc. | No | Rests on your own basis |
@@ -37,6 +39,12 @@ Assets are scoped by directory wherever possible, so that adding a file to a car
 
 ---
 
+## ChapChap-owned brand assets
+
+**`assets/chapchap/`** contains ChapChap's product icon, splash icon, and splash artwork, referenced from `app.config.js`. These identify the ChapChap app and are distinct from the inherited Bluesky marks listed below. They are not covered by the upstream MIT license. ChapChap retains these assets and does not grant permission to reuse the brand identity merely by including them in this repository.
+
+Other assets (including `assets/app-icons/`, the root `assets/logo.png`, and artwork in `assets/images/`) are not included in this ChapChap-owned carve-out unless specifically identified; their rights are described in the remaining sections or remain under provenance review.
+
 ## 1. Commissioned artwork — licensed to Bluesky only
 
 **`assets/illustrations/`**
@@ -49,15 +57,15 @@ The landing-screen illustration, in light and dark variants, used by `src/view/c
 
 See [`assets/illustrations/README.md`](./assets/illustrations/README.md).
 
-## 2. Licensed icon system — not ours to pass on
+## 2. Remaining Central icon system assets — not ours to pass on
 
-**`assets/icons/ui/` and the Central icon glyphs in `bskyembed/assets/`, except `bskyembed/assets/starterPack.svg`**
+**Remaining Central glyphs in `bskyembed/assets/`, except `bskyembed/assets/starterPack.svg`, and any raw Central artwork in `assets/icons/custom/`**
 
-**Rights holder: Iconists (David & Storm GbR).** The user-interface glyphs in `assets/icons/ui/`, plus copies of several in `bskyembed/assets/`, come from their [Central icon system](https://iconists.co/central). Bluesky Social PBC licenses them for use in our own products. **That license is for our own use. It does not include the right to pass any rights to the icons on to you.**
+**Rights holder: Iconists (David & Storm GbR).** These assets come from their [Central icon system](https://iconists.co/central). Bluesky Social PBC licenses them for use in its own products. **That license is for Bluesky's own use and does not include the right to pass rights to these icons on to you.**
 
-The fact that we have our own license does not mean that you cannot use these icons. It means that any right you have to use them has to come from Iconists, not us. Licenses are available from [iconists.co](https://iconists.co), and there are openly licensed alternatives if you prefer that.
+The Central glyphs formerly in `assets/icons/ui/` have been replaced by adapted Phosphor Icons under the MIT license; see [`NOTICE.md`](./NOTICE.md#phosphor-icons). This does not change the status of Central assets remaining in `bskyembed/assets/` or `assets/icons/custom/`.
 
-The policy directories keep exceptions out of this license scope. `assets/icons/brands/` and `assets/icons/community/` are described below, and `assets/icons/flags/` is covered by [Section 6](#6-third-party-assets-you-may-redistribute).
+The policy directories keep other exceptions out of this scope. `assets/icons/brands/` and `assets/icons/community/` are described below, and `assets/icons/flags/` is covered by [Section 6](#6-third-party-assets-you-may-redistribute).
 
 See [`assets/icons/README.md`](./assets/icons/README.md).
 
@@ -146,6 +154,7 @@ These are licensed on terms that permit redistribution. Nothing in this document
 |---|---|---|---|---|
 | Inter typeface | `assets/fonts/inter/`, `bskyogcard/src/assets/fonts/Inter-*.ttf` | The Inter Project Authors | SIL Open Font License 1.1 | [`OFL.txt`](./assets/fonts/inter/OFL.txt) |
 | Noto Sans families (OG card service) | Downloaded by `bskyogcard/scripts/install-fonts.ts` | Adobe, Google LLC, and The Noto Project Authors | SIL Open Font License 1.1 | [`README.md`](./bskyogcard/src/assets/fonts/README.md) |
+| Phosphor Icons (adapted glyphs) | `assets/icons/ui/` | Phosphor Icons | MIT | [`NOTICE.md`](./NOTICE.md#phosphor-icons) |
 | country-flag-icons | `assets/icons/flags/` | @catamphetamine | MIT | [`LICENSE`](./assets/icons/flags/LICENSE) |
 | Material Icons | `bskyweb/static/media/MaterialIcons.*.ttf` | Google, Inc. | Apache License 2.0 | [`NOTICE.md`](./NOTICE.md) |
 

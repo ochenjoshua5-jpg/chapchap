@@ -22,7 +22,7 @@ import {type RichText as RichTextType} from '@bsky/sdk/richtext'
 import {useLingui} from '@lingui/react/macro'
 import {useQueryClient} from '@tanstack/react-query'
 
-import {DISCOVER_FEED_URI, KNOWN_SHUTDOWN_FEEDS} from '#/lib/constants'
+import {DISCOVER_FEED_URI} from '#/lib/constants'
 import {useBottomBarOffset} from '#/lib/hooks/useBottomBarOffset'
 import {useInitialNumToRender} from '#/lib/hooks/useInitialNumToRender'
 import {useNonReactiveCallback} from '#/lib/hooks/useNonReactiveCallback'
@@ -79,7 +79,6 @@ import {app} from '#/lexicons'
 import * as bsky from '#/types/bsky'
 import {ComposerPrompt} from '../feeds/ComposerPrompt'
 import {DiscoverFallbackHeader} from './DiscoverFallbackHeader'
-import {FeedShutdownMsg} from './FeedShutdownMsg'
 import {PostFeedErrorMessage} from './PostFeedErrorMessage'
 import {PostFeedItem} from './PostFeedItem'
 import {ShowLessFollowup} from './ShowLessFollowup'
@@ -100,10 +99,6 @@ type FeedRow =
     }
   | {
       type: 'loadMoreError'
-      key: string
-    }
-  | {
-      type: 'feedShutdownMsg'
       key: string
     }
   | {
@@ -465,12 +460,6 @@ let PostFeed = ({
     }
 
     let arr: FeedRow[] = []
-    if (KNOWN_SHUTDOWN_FEEDS.includes(feedUriOrActorDid)) {
-      arr.push({
-        type: 'feedShutdownMsg',
-        key: 'feedShutdownMsg',
-      })
-    }
     if (isFetched) {
       if (isError && isEmpty) {
         arr.push({
@@ -844,8 +833,6 @@ let PostFeed = ({
         )
       } else if (row.type === 'loading') {
         return <PostFeedSkeleton />
-      } else if (row.type === 'feedShutdownMsg') {
-        return <FeedShutdownMsg feedUri={feedUriOrActorDid} />
       } else if (row.type === 'description') {
         return (
           <RichText

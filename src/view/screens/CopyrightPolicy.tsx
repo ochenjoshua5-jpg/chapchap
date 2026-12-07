@@ -30,8 +30,8 @@ export const CopyrightPolicyScreen = (_props: Props) => {
               The Copyright Policy has been moved to{' '}
               <TextLink
                 style={pal.link}
-                href="https://chapchap.app/about/support/copyright"
-                text="bsky.social/about/support/copyright"
+                href="/support"
+                text="chapchap.app/support"
               />
             </Trans>
           </Text>

@@ -3,28 +3,25 @@
 import {createSinglePathSVG} from './TEMPLATE'
 
 export const Message_Stroke1_Corner0_Rounded_Filled = createSinglePathSVG({
-  path: 'M9 1h32a8 8 0 0 1 8 8v21.333a8 8 0 0 1-8 8H27.667L14.333 49V38.333H9a8 8 0 0 1-8-8V9a8 8 0 0 1 8-8Z',
-  viewBox: '0 0 50 50',
-  strokeWidth: 2,
-  strokeLinecap: 'square',
-  strokeLinejoin: 'round',
+  path: 'M21.75 12a9.75 9.75 0 0 1-14.332 8.608l-3.193 1.064a1.5 1.5 0 0 1-1.897-1.897l1.064-3.192A9.75 9.75 0 1 1 21.75 12Z',
+  viewBox: '0 0 24 24',
   glyph: 'Message_Stroke1_Corner0_Rounded_Filled',
 })
 
 export const Message_Stroke2_Corner0_Rounded = createSinglePathSVG({
-  path: 'M19.55 12a7.55 7.55 0 1 0-14.33 3.329c.142.287.193.623.125.957l-.618 3.007 3.131-.585.12-.018c.277-.029.552.022.793.137h0A7.5 7.5 0 0 0 12 19.55 7.55 7.55 0 0 0 19.55 12Zm2 0a9.55 9.55 0 0 1-13.48 8.703l-3.741.7a1.476 1.476 0 0 1-1.717-1.746l.741-3.608A9.55 9.55 0 1 1 21.55 12Z',
+  path: 'M12 2.25a9.75 9.75 0 0 0-8.608 14.333l-1.064 3.192a1.5 1.5 0 0 0 1.897 1.897l3.193-1.064A9.75 9.75 0 1 0 12 2.25Zm0 18a8.24 8.24 0 0 1-4.13-1.107.75.75 0 0 0-.614-.063L3.75 20.25l1.17-3.506a.75.75 0 0 0-.063-.613A8.25 8.25 0 1 1 12 20.25Z',
   viewBox: '0 0 24 24',
   glyph: 'Message_Stroke2_Corner0_Rounded',
 })
 
 export const Message_Stroke2_Corner0_Rounded_Filled = createSinglePathSVG({
-  path: 'M21.55 12a9.55 9.55 0 0 1-13.48 8.703l-3.741.7a1.476 1.476 0 0 1-1.717-1.746l.741-3.608A9.55 9.55 0 1 1 21.55 12Z',
+  path: 'M21.75 12a9.75 9.75 0 0 1-14.332 8.608l-3.193 1.064a1.5 1.5 0 0 1-1.897-1.897l1.064-3.192A9.75 9.75 0 1 1 21.75 12Z',
   viewBox: '0 0 24 24',
   glyph: 'Message_Stroke2_Corner0_Rounded_Filled',
 })
 
 export const MessagePlus_Stroke2_Corner0_Rounded = createSinglePathSVG({
-  path: 'M19.55 12a7.55 7.55 0 1 0-14.33 3.329c.142.287.193.623.125.957l-.618 3.007 3.131-.585.12-.018c.277-.029.552.022.793.137A7.55 7.55 0 0 0 19.55 12Zm2 0a9.55 9.55 0 0 1-13.48 8.703l-3.741.7a1.476 1.476 0 0 1-1.717-1.746l.741-3.608A9.55 9.55 0 1 1 21.55 12ZM11 14.85V13H9.15a1 1 0 1 1 0-2H11V9.15a1 1 0 0 1 2 0V11h1.85a1 1 0 0 1 0 2H13v1.85a1 1 0 0 1-2 0Z',
+  path: 'M12 2.25a9.75 9.75 0 0 0-8.608 14.333l-1.064 3.192a1.5 1.5 0 0 0 1.897 1.897l3.193-1.064A9.75 9.75 0 1 0 12 2.25Zm0 18a8.24 8.24 0 0 1-4.13-1.107.75.75 0 0 0-.614-.063L3.75 20.25l1.17-3.506a.75.75 0 0 0-.063-.613A8.25 8.25 0 1 1 12 20.25Z',
   viewBox: '0 0 24 24',
   glyph: 'MessagePlus_Stroke2_Corner0_Rounded',
 })

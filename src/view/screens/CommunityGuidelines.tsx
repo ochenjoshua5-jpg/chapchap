@@ -33,8 +33,8 @@ export const CommunityGuidelinesScreen = (_props: Props) => {
               The Community Guidelines have been moved to{' '}
               <TextLink
                 style={pal.link}
-                href="https://chapchap.app/about/support/community-guidelines"
-                text="bsky.social/about/support/community-guidelines"
+                href="/support/community-guidelines"
+                text="chapchap.app/support/community-guidelines"
               />
             </Trans>
           </Text>

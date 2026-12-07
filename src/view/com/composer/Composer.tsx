@@ -442,7 +442,11 @@ export const ComposePost = ({
   )
 
   const selectVideo = useCallback(
-    async (postId: string, asset: ImagePickerAsset) => {
+    async (_postId: string, _asset: ImagePickerAsset) => {
+      Toast.show(l`Video and GIF uploads are currently unavailable.`, {
+        type: 'warning',
+      })
+      return
       /*
        * Share-extension deeplinks deliver a video URI without duration, so
        * probe before we decide whether to compress. The picker and web paste

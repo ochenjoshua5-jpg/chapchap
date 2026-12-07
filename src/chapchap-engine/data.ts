@@ -1003,7 +1003,7 @@ export function createChapchapData(
       await request(
         c,
         '/rest/v1/chapchap_blobs',
-        {method: 'POST', body: JSON.stringify([{content_type: type, size: bytes.length, path, bytes: b64}])},
+        {method: 'POST', body: JSON.stringify([{owner_id: profile.id, content_type: type, size: bytes.length, path, bytes: b64}])},
         accessToken,
       )
       return {

@@ -30,8 +30,8 @@ export const PrivacyPolicyScreen = (_props: Props) => {
               The Privacy Policy has been moved to{' '}
               <TextLink
                 style={pal.link}
-                href="https://chapchap.app/about/support/privacy-policy"
-                text="bsky.social/about/support/privacy-policy"
+                href="/support/privacy"
+                text="chapchap.app/support/privacy"
               />
             </Trans>
           </Text>

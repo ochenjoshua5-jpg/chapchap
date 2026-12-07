@@ -1,7 +1,7 @@
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals'
 import {act, renderHook} from '@testing-library/react-native'
 
-import {DISCOVER_FEED_URI, PROD_DEFAULT_FEED} from '#/lib/constants'
+import {DISCOVER_FEED_URI} from '#/lib/constants'
 import {type FeedSourceFeedInfo} from '#/state/queries/feed'
 import {type FeedPostSliceItem} from '#/state/queries/post-feed'
 import {getItemsForFeedback} from '#/view/com/posts/PostFeed'
@@ -223,7 +223,7 @@ describe('useFeedFeedback', () => {
 describe('useFeedFeedbackCore', () => {
   it('sends publication clicks and unspecced feedback to the first-party publication feed', () => {
     const publications = feed(
-      PROD_DEFAULT_FEED('atmosphere-publications'),
+      DISCOVER_FEED_URI,
       'did:web:discover.bsky.app',
     )
     const {result} = renderHook(() =>

@@ -27,28 +27,23 @@ export function Content({state}: {state: PolicyUpdateState}) {
   const links = {
     terms: {
       overridePresentation: false,
-      to: `https://chapchap.app/about/support/tos`,
+      to: `/support/tos`,
       label: _(msg`Terms of Service`),
     },
     privacy: {
       overridePresentation: false,
-      to: `https://chapchap.app/about/support/privacy-policy`,
+      to: `/support/privacy`,
       label: _(msg`Privacy Policy`),
     },
     copyright: {
       overridePresentation: false,
-      to: `https://chapchap.app/about/support/copyright`,
+      to: `/support`,
       label: _(msg`Copyright Policy`),
     },
     guidelines: {
       overridePresentation: false,
-      to: `https://chapchap.app/about/support/community-guidelines`,
+      to: `/support/community-guidelines`,
       label: _(msg`Community Guidelines`),
-    },
-    blog: {
-      overridePresentation: false,
-      to: `https://chapchap.app/about/blog/08-14-2025-updated-terms-and-policies`,
-      label: _(msg`Our blog post`),
     },
   }
   const linkButtonStyles = {
@@ -59,7 +54,7 @@ export function Content({state}: {state: PolicyUpdateState}) {
 
   const label = IS_ANDROID
     ? _(
-        msg`We’re updating our Terms of Service, Privacy Policy, and Copyright Policy, effective September 15th, 2025. We're also updating our Community Guidelines, and we want your input! These new guidelines will take effect on October 15th, 2025. Learn more about these changes and how to share your thoughts with us by reading our blog post.`,
+        msg`We’re updating our Terms of Service, Privacy Policy, and Copyright Policy, effective September 15th, 2025. We're also updating our Community Guidelines, and we want your input! These new guidelines will take effect on October 15th, 2025. Review the policy links above and share your thoughts with us.`,
       )
     : _(msg`We're updating our policies`)
 
@@ -72,12 +67,6 @@ export function Content({state}: {state: PolicyUpdateState}) {
           <View style={[a.gap_sm]}>
             <Text emoji style={[a.text_2xl, a.font_semi_bold, a.leading_snug]}>
               <Trans>Hey there 👋</Trans>
-            </Text>
-            <Text style={[a.leading_snug, a.text_md]}>
-              <Trans>
-                We’re updating our Terms of Service, Privacy Policy, and
-                Copyright Policy, effective September 15th, 2025.
-              </Trans>
             </Text>
             <Text style={[a.leading_snug, a.text_md]}>
               <Trans>
@@ -106,11 +95,6 @@ export function Content({state}: {state: PolicyUpdateState}) {
             <Link {...links.copyright} {...linkButtonStyles}>
               <ButtonText>
                 <Trans>Copyright Policy</Trans>
-              </ButtonText>
-            </Link>
-            <Link {...links.blog} {...linkButtonStyles}>
-              <ButtonText>
-                <Trans>Read our blog post</Trans>
               </ButtonText>
             </Link>
           </View>

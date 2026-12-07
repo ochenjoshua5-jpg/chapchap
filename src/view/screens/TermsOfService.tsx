@@ -29,8 +29,8 @@ export const TermsOfServiceScreen = (_props: Props) => {
             <Trans>The Terms of Service have been moved to</Trans>{' '}
             <TextLink
               style={pal.link}
-              href="https://chapchap.app/about/support/tos"
-              text="bsky.social/about/support/tos"
+              href="/support/tos"
+              text="chapchap.app/support/tos"
             />
           </Text>
         </View>
