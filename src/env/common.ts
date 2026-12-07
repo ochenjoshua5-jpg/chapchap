@@ -160,3 +160,23 @@ export const APP_CONFIG_PROD_URL = `https://app-config.workers.bsky.app`
 export const APP_CONFIG_URL = IS_DEV
   ? (APP_CONFIG_DEV_URL ?? APP_CONFIG_PROD_URL)
   : APP_CONFIG_PROD_URL
+
+/**
+ * When set to `supabase`, the session layer uses the ChapChap Supabase
+ * backend (ChapChapSession + engine data layer) instead of PasswordSession
+ * and Bluesky services. Any other value keeps the existing Bluesky stack.
+ */
+export const CHAPCHAP_BACKEND: string | undefined =
+  process.env.EXPO_PUBLIC_CHAPCHAP_BACKEND
+
+/**
+ * Safe default for deployed builds: when `true` (the default), all deferred
+ * / Growthbook-gated features and direct messages are hidden or empty by
+ * default, so a deployed PWA ships with DMs OFF and no half-baked surfaces.
+ * Set `EXPO_PUBLIC_CHAPCHAP_DEFERRED_FEATURES_OFF=false` to opt into the
+ * full feature set. Wiring this flag into the Messages tab navigation is
+ * intentionally deferred until the change can be typechecked and tested
+ * against a real build (see deployment notes).
+ */
+export const CHAPCHAP_DEFERRED_FEATURES_OFF: boolean =
+  process.env.EXPO_PUBLIC_CHAPCHAP_DEFERRED_FEATURES_OFF !== 'false'
