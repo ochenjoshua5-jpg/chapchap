@@ -1,10 +1,14 @@
-# AGENTS.md – Bluesky Social App Development Guide
+# AGENTS.md – ChapChap Development Guide
 
-This document provides guidance for working effectively in the Bluesky Social app codebase.
+This document provides guidance for working effectively in the ChapChap codebase.
 
 ## Project Overview
 
-Bluesky Social is a cross-platform social media application built with React Native and Expo. It runs on iOS, Android, and Web, connecting to the AT Protocol (atproto) decentralized social network.
+ChapChap is a cross-platform social application built with React Native and Expo for iOS, Android, and web. Its backend is Supabase, accessed through the ChapChap engine in `src/chapchap-engine`.
+
+**Backend boundary:** Do not use Bluesky or atproto endpoints, DIDs, feeds, or network services. Route supported backend operations through the configured ChapChap Supabase project and `src/chapchap-engine`. Do not introduce a fallback to a Bluesky/PDS service. Protocol and lexicon source identifiers may remain where required for compatibility, but must not be used as network destinations or remote feeds.
+
+**Required finishing check:** `pnpm lint` must pass before finishing any task. This command includes `scripts/check-no-bluesky-backend.sh`, which guards against prohibited backend targets. Do not bypass or weaken this check to make a task pass.
 
 **Tech Stack:**
 
@@ -28,16 +32,14 @@ pnpm android            # Run on Android
 pnpm ios                # Run on iOS
 
 # Testing & Quality
-# IMPORTANT: Always use these pnpm scripts, never call the underlying tools directly
 pnpm test               # Run Jest tests
-pnpm lint               # Run Oxlint
+pnpm lint               # Oxlint plus repository checks; required before finishing
 pnpm typecheck          # Run TypeScript type checking
 pnpm prettier           # Run Prettier for code formatting
 
-# Internationalization
-# DO NOT run these commands - extraction and compilation are handled by CI
-pnpm intl:extract       # Extract translation strings (nightly CI job)
-pnpm intl:compile       # Compile translations for runtime (nightly CI job)
+# Internationalization (run when changing user-facing strings)
+pnpm intl:extract       # Extract English translation strings
+pnpm intl:compile       # Compile translations for runtime
 
 # Build
 pnpm build-web          # Build web version
@@ -365,7 +367,7 @@ function MyComponent() {
   return (
     <Text>
       <Trans>
-        Welcome to <Text style={a.font_bold}>Bluesky</Text>, {name}!
+        Welcome to <Text style={a.font_bold}>ChapChap</Text>, {name}!
       </Trans>
     </Text>
   )
@@ -411,8 +413,8 @@ is a good canonical reference (it uses `createQueryKey`, matching key roots,
   mutations, `use[Name]CacheMutation` for helpers that mutate cached data directly.
 - Stale times come from `STALE` in `src/state/queries/index.ts`: `STALE.SECONDS.FIFTEEN`,
   `STALE.MINUTES.ONE`, `STALE.MINUTES.FIVE`, `STALE.HOURS.ONE`, `STALE.INFINITY`.
-- Paginated atproto APIs (those returning a `cursor`) use `useInfiniteQuery` with
-  `getNextPageParam: page => page.cursor`; flatten results with
+- Paginated ChapChap backend APIs that return a `cursor` use `useInfiniteQuery`
+  with `getNextPageParam: page => page.cursor`; flatten results with
   `data?.pages.flatMap(page => page.items) ?? []`.
 - Persist a query across restarts by passing options:
   `createQueryKey(root, args, {persistedVersion: n})`. Bumping `n` clears the old
@@ -428,8 +430,9 @@ e.g. `useAutoplayDisabled()` / `useSetAutoplayDisabled()`.
 
 ### Session State
 
-`import {useSession, useAgent} from '#/state/session'`. `useSession()` gives
-`hasSession` and `currentAccount`; `useAgent()` gives the atproto agent for API calls.
+`import {useSession} from '#/state/session'`. `useSession()` gives
+`hasSession` and `currentAccount`. Use the ChapChap engine and its Supabase-backed
+clients for supported API calls; do not add an atproto agent or remote feed.
 
 ## Navigation
 
