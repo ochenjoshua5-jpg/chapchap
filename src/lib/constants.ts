@@ -1,23 +1,19 @@
 import {type Insets, Platform} from 'react-native'
 import {type Service} from '@atproto/lex'
-import {api} from '@bsky/sdk'
 
-import {BLUESKY_PROXY_DID, CHAT_PROXY_DID, IS_DEV, MOD_PROXY_DID} from '#/env'
+import {CHAPCHAP_PROXY_DID, IS_DEV} from '#/env'
 import {type app} from '#/lexicons'
 
 export const LOCAL_DEV_SERVICE =
   Platform.OS === 'android' ? 'http://10.0.2.2:2583' : 'http://localhost:2583'
-export const STAGING_SERVICE = 'https://staging.bsky.dev'
-export const BSKY_SERVICE = 'https://bsky.social'
-export const BSKY_SERVICE_DID = 'did:web:bsky.social'
-export const PUBLIC_BSKY_SERVICE = 'https://public.api.bsky.app'
-export const DEFAULT_SERVICE = BSKY_SERVICE
+export const CHAPCHAP_SERVICE =
+  process.env.EXPO_PUBLIC_SUPABASE_URL ?? 'https://invalid.invalid'
 const HELP_DESK_LANG = 'en-us'
 export const HELP_DESK_URL = `https://blueskyweb.zendesk.com/hc/${HELP_DESK_LANG}`
-export const CHAT_SERVICE = 'https://api.bsky.chat'
-export const EMBED_SERVICE = 'https://embed.bsky.app'
+export const CHAT_SERVICE = CHAPCHAP_SERVICE
+export const EMBED_SERVICE = CHAPCHAP_SERVICE
 export const EMBED_SCRIPT = `${EMBED_SERVICE}/static/embed.js`
-export const BSKY_DOWNLOAD_URL = 'https://bsky.app/download'
+export const BSKY_DOWNLOAD_URL = 'https://chapchap.app/download'
 export const STARTER_PACK_DEFAULT_SIZE = 150
 export const STARTER_PACK_MAX_SIZE = 500
 export const CARD_ASPECT_RATIO = 1200 / 630
@@ -86,7 +82,7 @@ export function IS_TEST_USER(handle?: string) {
 }
 
 export function IS_PROD_SERVICE(url?: string) {
-  return url && url !== STAGING_SERVICE && !url.startsWith(LOCAL_DEV_SERVICE)
+  return url && url.startsWith(CHAPCHAP_SERVICE)
 }
 
 export const PROD_DEFAULT_FEED = (rkey: string) =>
@@ -120,9 +116,9 @@ export const IMAGE_SIZE_CONFIG_2K_1MB = {
 }
 
 export const STAGING_LINK_META_PROXY =
-  'https://cardyb.staging.bsky.dev/v1/extract?url='
+  `${CHAPCHAP_SERVICE}/functions/v1/link-meta?url=`
 
-export const PROD_LINK_META_PROXY = 'https://cardyb.bsky.app/v1/extract?url='
+export const PROD_LINK_META_PROXY = `${CHAPCHAP_SERVICE}/functions/v1/link-meta?url=`
 
 export function LINK_META_PROXY(_serviceUrl: string) {
   if (IS_DEV) {
@@ -133,16 +129,16 @@ export function LINK_META_PROXY(_serviceUrl: string) {
 }
 
 export const STAGING_LINK_FAVICON_PROXY =
-  'https://cardyb.staging.bsky.dev/v1/favicon?url='
+  `${CHAPCHAP_SERVICE}/functions/v1/link-favicon?url=`
 
-export const PROD_LINK_FAVICON_PROXY = 'https://cardyb.bsky.app/v1/favicon?url='
+export const PROD_LINK_FAVICON_PROXY = `${CHAPCHAP_SERVICE}/functions/v1/link-favicon?url=`
 
 /** Serves a page's favicon as a PNG, at most 64px. */
 export function LINK_FAVICON_PROXY() {
   return IS_DEV ? STAGING_LINK_FAVICON_PROXY : PROD_LINK_FAVICON_PROXY
 }
 
-export const STATUS_PAGE_URL = 'https://status.bsky.app/'
+export const STATUS_PAGE_URL = `${CHAPCHAP_SERVICE}/`
 
 // Hitslop constants
 export const createHitslop = (size: number): Insets => ({
@@ -201,7 +197,7 @@ export const KNOWN_SHUTDOWN_FEEDS = [
   'at://did:plc:wqowuobffl66jv3kpsvo7ak4/app.bsky.feed.generator/the-algorithm', // for you by skygaze
 ]
 
-export const GIF_SERVICE = 'https://gifs.bsky.app'
+export const GIF_SERVICE = `${CHAPCHAP_SERVICE}/functions/v1/gif`
 
 export const GIF_KLIPY_SEARCH = (params: string) =>
   `${GIF_SERVICE}/klipy/v2/search?${params}`
@@ -210,8 +206,8 @@ export const GIF_KLIPY_FEATURED = (params: string) =>
 
 export const MAX_LABELERS = 20
 
-export const VIDEO_SERVICE = 'https://video.bsky.app'
-export const VIDEO_SERVICE_DID = 'did:web:video.bsky.app'
+export const VIDEO_SERVICE = CHAPCHAP_SERVICE
+export const VIDEO_SERVICE_DID = 'did:web:chapchap.app'
 
 export const VIDEO_MAX_DURATION_MS = 10 * 60 * 1000 // 10 minutes in milliseconds
 /**
@@ -237,71 +233,34 @@ export const urls = {
   website: {
     blog: {
       findFriendsAnnouncement:
-        'https://bsky.social/about/blog/12-16-2025-find-friends',
-      initialVerificationAnnouncement: `https://bsky.social/about/blog/04-21-2025-verification`,
-      searchTipsAndTricks: 'https://bsky.social/about/blog/05-31-2024-search',
+        'https://chapchap.app/about/blog/12-16-2025-find-friends',
+      initialVerificationAnnouncement: `https://chapchap.app/about/blog/04-21-2025-verification`,
+      searchTipsAndTricks: 'https://chapchap.app/about/blog/05-31-2024-search',
     },
     support: {
       findFriendsPrivacyPolicy:
-        'https://bsky.social/about/support/find-friends-privacy-policy',
+        'https://chapchap.app/about/support/find-friends-privacy-policy',
     },
   },
 }
 
-export const PUBLIC_APPVIEW = 'https://api.bsky.app'
-export const PUBLIC_APPVIEW_DID = 'did:web:api.bsky.app'
-export const PUBLIC_STAGING_APPVIEW_DID = 'did:web:api.staging.bsky.dev'
-
-export const DEV_ENV_APPVIEW =
-  process.env.EXPO_PUBLIC_DEV_ENV_APPVIEW_URL || 'http://localhost:2584'
-
-// temp hack for e2e - esb
-export const BLUESKY_PROXY_HEADER = {
-  value: `${BLUESKY_PROXY_DID}#bsky_appview`,
-  get() {
-    return this.value as Service
-  },
-  set(value: string) {
-    this.value = value
-  },
-}
+export const PUBLIC_APPVIEW = CHAPCHAP_SERVICE
+export const PUBLIC_APPVIEW_DID = 'did:web:chapchap.app'
+export const PUBLIC_STAGING_APPVIEW_DID = 'did:web:chapchap.app'
 
 /**
- * The chat service's proxy target, in the `did#service_id` form a lex client's
- * `service` option takes. A client constructed with it emits `atproto-proxy:
- * <this value>` on every request, which is what routes `chat.bsky.*` calls to
- * the chat service.
- *
- * The DID comes from the env-configurable `CHAT_PROXY_DID` (via
- * `EXPO_PUBLIC_CHAT_PROXY_DID`) rather than a hard-coded constant, so the
- * target can be retargeted per environment.
+ * ChapChap moderation routing target. A lex client's `service` option uses
+ * the DID/service-id pair for this request; deployment must expose this service
+ * on the configured ChapChap DID.
  */
-export const CHAT_PROXY_SERVICE: Service = `${CHAT_PROXY_DID}#bsky_chat`
+export const MOD_PROXY_SERVICE: Service = `${CHAPCHAP_PROXY_DID}#chapchap_moderation`
 
-/**
- * Moderation service, in the `did#service_id` form a lex client's per-call
- * `service` option takes. Passing it emits `atproto-proxy: <this value>` on that
- * one request. The DID defaults to Bluesky's labeler but can be overridden for
- * local Ozone development.
- *
- * Reports and appeals aimed at a DIFFERENT labeler build their own value from
- * that labeler's creator did instead, so this is a per-call option rather than a
- * client-level one like {@link CHAT_PROXY_SERVICE}.
- */
-export const MOD_PROXY_SERVICE: Service = `${MOD_PROXY_DID || api.moderation.did}#atproto_labeler`
-
-/**
- * The notification service's proxy target, in the `did#service_id` form a lex
- * client's per-call `service` option takes. Passing it emits `atproto-proxy:
- * <this value>` on that one request, which is what routes push registration to
- * the notification service (replaces the old
- * `BLUESKY_NOTIF_SERVICE_HEADERS`).
- */
-export const NOTIF_SERVICE: Service = `${BLUESKY_PROXY_DID}#bsky_notif`
+/** ChapChap notification routing target for push registration requests. */
+export const NOTIF_SERVICE: Service = `${CHAPCHAP_PROXY_DID}#bsky_notif`
 
 export const webLinks = {
-  tos: `https://bsky.social/about/support/tos`,
-  privacy: `https://bsky.social/about/support/privacy-policy`,
-  community: `https://bsky.social/about/support/community-guidelines`,
-  communityDeprecated: `https://bsky.social/about/support/community-guidelines-deprecated`,
+  tos: `https://chapchap.app/about/support/tos`,
+  privacy: `https://chapchap.app/about/support/privacy-policy`,
+  community: `https://chapchap.app/about/support/community-guidelines`,
+  communityDeprecated: `https://chapchap.app/about/support/community-guidelines-deprecated`,
 }

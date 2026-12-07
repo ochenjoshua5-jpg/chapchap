@@ -7641,8 +7641,8 @@ msgstr "Entendo"
 
 #. placeholder {0}: currentAccount.handle
 #: src/components/contacts/screens/ViewMatches.tsx:586
-msgid "I'm on Bluesky as {0} - come find me! https://bsky.app/download"
-msgstr "Estou no Bluesky como {0} - vem ter comigo! https://bsky.app/download"
+msgid "I'm on Bluesky as {0} - come find me! https://chapchap.app/download"
+msgstr "Estou no Bluesky como {0} - vem ter comigo! https://chapchap.app/download"
 
 #: src/components/Lightbox/Lightbox.web.tsx:252
 msgid "If alt text is long, toggles alt text expanded state"

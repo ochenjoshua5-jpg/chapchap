@@ -20,7 +20,7 @@ export function createWidgetTopicUrl(
   link: string,
   {rank, recId}: {rank: number; recId?: string},
 ): string {
-  const url = new URL(link, 'https://bsky.app')
+  const url = new URL(link, 'https://chapchap.app')
   url.searchParams.set(PARAMS.src, REF_SRC)
   url.searchParams.set(PARAMS.rank, String(rank))
   if (recId) {

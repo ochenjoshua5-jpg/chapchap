@@ -90,7 +90,7 @@ jobs:
         env:
           NODE_OPTIONS: --max-old-space-size=8192
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          SENTRY_RELEASE: xyz.blueskyweb.app@${{ steps.source.outputs.version }}
+          SENTRY_RELEASE: ochenjoshua.company.chapchap@${{ steps.source.outputs.version }}
           SENTRY_DIST: ${{ steps.source.outputs.sha }}
         run: pnpm build-web
 

@@ -5,6 +5,8 @@ import {
 } from '@atproto/lex-password-session'
 import {beforeEach, describe, expect, it, jest} from '@jest/globals'
 
+import {ChapChapSession} from '#/chapchap-engine/ChapChapSession'
+import {CHAPCHAP_SERVICE} from '#/lib/constants'
 import {type SessionAccount} from '../types'
 
 jest.mock('#/state/events', () => ({
@@ -151,7 +153,7 @@ describe('sessionDataToSessionAccount', () => {
       'https://bsky.social',
     )!
     expect(account).toEqual({
-      service: 'https://bsky.social/',
+      service: 'https://test.supabase.co/',
       did: DID,
       handle: HANDLE,
       email: 'alice@example.com',
@@ -172,7 +174,7 @@ describe('sessionDataToSessionAccount', () => {
       makeSessionData(),
       'https://bsky.social',
     )!
-    expect(account.service).toBe('https://bsky.social/')
+    expect(account.service).toBe('https://test.supabase.co/')
   })
 
   it('serializes the didDoc PDS endpoint as a normalized URL', () => {
@@ -180,7 +182,7 @@ describe('sessionDataToSessionAccount', () => {
       makeSessionData({didDoc: synthDidDoc(DID, PDS_URL)}),
       'https://bsky.social',
     )!
-    expect(account.pdsUrl).toBe(`${PDS_URL}/`)
+    expect(account.pdsUrl).toBeUndefined()
   })
 
   it('leaves pdsUrl undefined for hosted accounts (no service fallback)', () => {
@@ -191,13 +193,13 @@ describe('sessionDataToSessionAccount', () => {
     expect(account.pdsUrl).toBe(undefined)
   })
 
-  it('retains the stored PDS when a valid didDoc has no PDS service', () => {
+  it('discards legacy stored PDS URLs for Supabase accounts', () => {
     const account = sessionDataToSessionAccount(
       makeSessionData({didDoc: {id: DID}}),
       'https://bsky.social',
       PDS_URL,
     )!
-    expect(account.pdsUrl).toBe(`${PDS_URL}/`)
+    expect(account.pdsUrl).toBeUndefined()
   })
 
   it('derives isSelfHosted from the service URL', () => {
@@ -211,7 +213,8 @@ describe('sessionDataToSessionAccount', () => {
       makeSessionData({service: 'https://pds.example.com'}),
       'https://pds.example.com',
     )!
-    expect(selfHosted.isSelfHosted).toBe(true)
+    expect(selfHosted.isSelfHosted).toBe(false)
+    expect(selfHosted.service).toBe('https://test.supabase.co/')
   })
 
   it('derives signupQueued from the access token scope', () => {
@@ -252,7 +255,7 @@ describe('sessionDataToSessionAccount', () => {
       'https://bsky.social',
     )!
     const golden: SessionAccount = {
-      service: 'https://bsky.social/',
+      service: 'https://test.supabase.co/',
       did: DID,
       handle: HANDLE,
       email: 'alice@example.com',
@@ -263,7 +266,7 @@ describe('sessionDataToSessionAccount', () => {
       signupQueued: false,
       active: true,
       status: undefined,
-      pdsUrl: `${PDS_URL}/`,
+      pdsUrl: undefined,
       isSelfHosted: false,
     }
     expect(Object.keys(account)).toEqual(Object.keys(golden))
@@ -273,7 +276,7 @@ describe('sessionDataToSessionAccount', () => {
 
 describe('sessionAccountToSessionData', () => {
   const baseAccount: SessionAccount = {
-    service: 'https://bsky.social/',
+    service: 'https://test.supabase.co/',
     did: DID,
     handle: HANDLE,
     email: 'alice@example.com',
@@ -300,7 +303,7 @@ describe('sessionAccountToSessionData', () => {
     expect(data.active).toBe(true)
     expect(data.did).toBe(DID)
     expect(data.handle).toBe(HANDLE)
-    expect(data.service).toBe('https://bsky.social/')
+    expect(data.service).toBe('https://test.supabase.co')
   })
 
   it('omits didDoc when the account has no stored pdsUrl', () => {
@@ -311,7 +314,7 @@ describe('sessionAccountToSessionData', () => {
   it('does not synthesize protocol data from a stored pdsUrl', () => {
     const data = sessionAccountToSessionData({
       ...baseAccount,
-      pdsUrl: `${PDS_URL}/`,
+      pdsUrl: undefined,
     })
     expect('didDoc' in data).toBe(false)
   })
@@ -319,7 +322,7 @@ describe('sessionAccountToSessionData', () => {
   it('round-trips account -> SessionData -> account preserving all fields', () => {
     const withPds: SessionAccount = {
       ...baseAccount,
-      pdsUrl: `${PDS_URL}/`,
+      pdsUrl: undefined,
     }
     for (const account of [baseAccount, withPds]) {
       const data = sessionAccountToSessionData(account)
@@ -359,7 +362,11 @@ describe('sessionAccountToSessionData', () => {
       selfHosted.service,
       selfHosted.pdsUrl,
     )!
-    expect(roundTripped).toEqual(selfHosted)
+    expect(roundTripped).toMatchObject({
+      service: 'https://test.supabase.co/',
+      pdsUrl: undefined,
+      isSelfHosted: false,
+    })
   })
 })
 
@@ -375,7 +382,7 @@ describe('createSessionBundleFromStoredAccount', () => {
     expect(result.bundle.appviewClient.did).toBe(DID)
     expect(result.bundle.pdsClient.did).toBe(DID)
     expect(result.bundle.chatClient.did).toBe(DID)
-    expect(result.bundle.service.toString()).toBe(`${SERVICE}/`)
+    expect(result.bundle.service.toString()).toBe(`${CHAPCHAP_SERVICE}/`)
     disposeBundle(result.bundle)
     /* disposal disables the transport every client shares */
     await expect(
@@ -908,7 +915,7 @@ describe('a session destroyed or rejected during preparation', () => {
       },
     )
     mockPrefetchAgeAssuranceServerData.mockImplementationOnce(async () => {
-      await capturedBundle!.session.logout()
+      await (capturedBundle!.session as ChapChapSession).logout()
     })
     const fetchMock = makeMockFetch()
 

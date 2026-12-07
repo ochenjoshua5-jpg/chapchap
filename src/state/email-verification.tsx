@@ -1,6 +1,6 @@
 import {createContext, useContext, useMemo} from 'react'
 
-import {BSKY_SERVICE} from '#/lib/constants'
+import {CHAPCHAP_SERVICE} from '#/lib/constants'
 import {getHostnameFromUrl} from '#/lib/strings/url-helpers'
 import {STALE} from '#/state/queries'
 import {useProfileQuery} from '#/state/queries/profile'
@@ -34,7 +34,7 @@ export function Provider({children}: {children: React.ReactNode}) {
   const isSelfHost =
     currentAccount &&
     getHostnameFromUrl(currentAccount.service) !==
-      getHostnameFromUrl(BSKY_SERVICE)
+      getHostnameFromUrl(CHAPCHAP_SERVICE)
 
   const needsEmailVerification =
     !isSelfHost &&

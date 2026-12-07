@@ -2,12 +2,12 @@ import {type AtIdentifierString, AtUri} from '@atproto/syntax'
 import {parse} from 'psl'
 import TLDs from 'tlds'
 
-import {BSKY_SERVICE} from '#/lib/constants'
+import {CHAPCHAP_SERVICE} from '#/lib/constants'
 import {isInvalidHandle} from '#/lib/strings/handles'
 import {startUriToStarterPackUri} from '#/lib/strings/starter-pack'
 import {logger} from '#/logger'
 
-export const BSKY_APP_HOST = 'https://bsky.app'
+export const BSKY_APP_HOST = 'https://chapchap.app'
 export const BSKY_HOSTING_ENDSWITH = '.host.bsky.network'
 const BSKY_TRUSTED_HOSTS = [
   'bsky\\.app',
@@ -62,7 +62,7 @@ export function makeRecordUri(
 export function toNiceDomain(url: string): string {
   try {
     const urlp = new URL(url)
-    if (`https://${urlp.host}` === BSKY_SERVICE) {
+    if (`https://${urlp.host}` === CHAPCHAP_SERVICE) {
       return 'Bluesky Social'
     }
     return urlp.host ? urlp.host : url
@@ -90,7 +90,7 @@ export function toShortUrl(url: string): string {
 
 export function toShareUrl(url: string): string {
   if (!url.startsWith('https')) {
-    const urlp = new URL('https://bsky.app')
+    const urlp = new URL('https://chapchap.app')
     urlp.pathname = url
     url = urlp.toString()
   }
@@ -115,14 +115,14 @@ export function toNiceHostingUrl(url: string): string {
 
 /**
  * Whether the given service URL points at a Bluesky-operated PDS. True when the
- * host is `bsky.social` (the {@link BSKY_SERVICE} host) or ends with
+ * host is `bsky.social` (the {@link CHAPCHAP_SERVICE} host) or ends with
  * `.host.bsky.network`. Returns false if the URL can't be parsed.
  */
 export function isBlueskyHostedUrl(url: string): boolean {
   try {
     const {host} = new URL(url)
     return (
-      host === new URL(BSKY_SERVICE).host ||
+      host === new URL(CHAPCHAP_SERVICE).host ||
       host.endsWith(BSKY_HOSTING_ENDSWITH)
     )
   } catch {
@@ -131,7 +131,16 @@ export function isBlueskyHostedUrl(url: string): boolean {
 }
 
 export function isBskyAppUrl(url: string): boolean {
-  return url.startsWith('https://bsky.app/')
+  try {
+    const parsed = new URL(url)
+    return (
+      parsed.protocol === 'https:' &&
+      (parsed.hostname === 'chapchap.app' ||
+        parsed.hostname.endsWith('.chapchap.app'))
+    )
+  } catch {
+    return false
+  }
 }
 
 export function isRelativeUrl(url: string): boolean {
@@ -140,7 +149,7 @@ export function isRelativeUrl(url: string): boolean {
 
 export function isBskyRSSUrl(url: string): boolean {
   return (
-    (url.startsWith('https://bsky.app/') || isRelativeUrl(url)) &&
+    (url.startsWith('https://chapchap.app/') || isRelativeUrl(url)) &&
     /\/rss\/?$/.test(url)
   )
 }
@@ -412,11 +421,21 @@ export function createProxiedUrl(url: string): string {
     return url
   }
 
-  return `https://go.bsky.app/redirect?u=${encodeURIComponent(url)}`
+  return `https://chapchap.app/redirect?u=${encodeURIComponent(url)}`
 }
 
 export function isShortLink(url: string): boolean {
-  return url.startsWith('https://go.bsky.app/')
+  try {
+    const parsed = new URL(url)
+    const parts = parsed.pathname.split('/').filter(Boolean)
+    return (
+      parsed.protocol === 'https:' &&
+      parsed.hostname === 'chapchap.app' &&
+      parts.length === 1
+    )
+  } catch {
+    return false
+  }
 }
 
 export function shortLinkToHref(url: string): string {

@@ -50,7 +50,6 @@ import {
   type CommonNavigatorParams,
   type FlatNavigatorParams,
   type HomeTabNavigatorParams,
-  type MessagesTabNavigatorParams,
   type MyProfileTabNavigatorParams,
   type NotificationsTabNavigatorParams,
   type RootNavigatorParams,
@@ -153,7 +152,6 @@ import {
 } from '#/screens/StarterPack/StarterPackScreen'
 import {Wizard} from '#/screens/StarterPack/Wizard'
 import TopicScreen from '#/screens/Topic'
-import {VideoFeed} from '#/screens/VideoFeed'
 import {type Theme, useBreakpoints, useTheme} from '#/alf'
 import {
   EmailDialogScreenID,
@@ -175,8 +173,6 @@ const NotificationsTab =
   createNativeStackNavigatorWithAuth<NotificationsTabNavigatorParams>()
 const MyProfileTab =
   createNativeStackNavigatorWithAuth<MyProfileTabNavigatorParams>()
-const MessagesTab =
-  createNativeStackNavigatorWithAuth<MessagesTabNavigatorParams>()
 const SecondaryTab = createNativeStackNavigatorWithAuth<CommonNavigatorParams>()
 const Flat = createNativeStackNavigatorWithAuth<FlatNavigatorParams>()
 const Tab = createBottomTabNavigator<BottomTabNavigatorParams>()
@@ -637,14 +633,6 @@ function commonScreens(Stack: typeof Flat, unreadCountLabel?: string) {
         options={{title: title(msg`Edit your Starter Pack`), requireAuth: true}}
       />
       <Stack.Screen
-        name="VideoFeed"
-        getComponent={() => VideoFeed}
-        options={{
-          title: title(msg`Video Feed`),
-          requireAuth: true,
-        }}
-      />
-      <Stack.Screen
         name="Bookmarks"
         getComponent={() => BookmarksScreen}
         options={{
@@ -690,10 +678,6 @@ function TabsNavigator({
       layout={layout}>
       <Tab.Screen name="HomeTab" getComponent={() => HomeTabNavigator} />
       <Tab.Screen name="SearchTab" getComponent={() => SearchTabNavigator} />
-      <Tab.Screen
-        name="MessagesTab"
-        getComponent={() => MessagesTabNavigator}
-      />
       <Tab.Screen
         name="NotificationsTab"
         getComponent={() => NotificationsTabNavigator}
@@ -907,24 +891,6 @@ function MyProfileTabNavigator() {
   )
 }
 
-function MessagesTabNavigator() {
-  const t = useTheme()
-  return (
-    <MessagesTab.Navigator
-      screenOptions={screenOptions(t)}
-      initialRouteName="Messages">
-      <MessagesTab.Screen
-        name="Messages"
-        getComponent={() => MessagesScreen}
-        options={({route}) => ({
-          requireAuth: true,
-          animationTypeForReplace: route.params?.animation ?? 'push',
-        })}
-      />
-      {commonScreens(MessagesTab as typeof Flat)}
-    </MessagesTab.Navigator>
-  )
-}
 
 /**
  * The FlatNavigator is used by Web to represent the routes

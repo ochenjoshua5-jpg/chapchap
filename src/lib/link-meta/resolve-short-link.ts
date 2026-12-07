@@ -5,10 +5,18 @@ export async function resolveShortLink(shortLink: string) {
   const to = setTimeout(() => controller.abort(), 2e3)
 
   try {
-    const res = await fetch(shortLink, {
+    const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL
+    const anonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY
+    if (!supabaseUrl || !anonKey) return shortLink
+    const code = new URL(shortLink).pathname.replace(/^\/+/, '')
+    const endpoint = new URL('/functions/v1/resolve-short-link', supabaseUrl)
+    endpoint.searchParams.set('code', code)
+    const res = await fetch(endpoint, {
       method: 'GET',
       headers: {
         Accept: 'application/json',
+        apikey: anonKey,
+        Authorization: `Bearer ${anonKey}`,
       },
       signal: controller.signal,
     })

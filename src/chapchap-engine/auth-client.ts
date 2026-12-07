@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
+import {jwtDecode} from 'jwt-decode'
 
 import {didForUser} from './auth'
 
@@ -74,6 +75,22 @@ function profileByHandlePath(handle: string): string {
   return `/rest/v1/chapchap_profiles?select=id%2Chandle%2Cschool_id%2Crole&handle=eq.${encodeURIComponent(handle)}&limit=1`
 }
 
+function requireTokens(result: AuthTokens): {accessToken: string; refreshToken: string} {
+  if (!result.access_token || !result.refresh_token || !result.user?.id) {
+    throw new Error('Malformed Supabase auth response')
+  }
+  return {accessToken: result.access_token, refreshToken: result.refresh_token}
+}
+
+function isTokenExpired(token: string): boolean {
+  try {
+    const payload = jwtDecode<{exp?: number}>(token)
+    return !payload.exp || Date.now() >= payload.exp * 1000
+  } catch {
+    return true
+  }
+}
+
 async function sessionFromTokens(
   accessToken: string,
   refreshToken: string,
@@ -145,7 +162,8 @@ export async function signIn(params: {
       body: JSON.stringify({email: params.email, password: params.password}),
     },
   )
-  return sessionFromTokens(result.access_token!, result.refresh_token!)
+  const tokens = requireTokens(result)
+  return sessionFromTokens(tokens.accessToken, tokens.refreshToken)
 }
 
 export async function refreshSession(
@@ -159,7 +177,8 @@ export async function refreshSession(
       body: JSON.stringify({refresh_token: refreshToken}),
     },
   )
-  return sessionFromTokens(result.access_token!, result.refresh_token!)
+  const tokens = requireTokens(result)
+  return sessionFromTokens(tokens.accessToken, tokens.refreshToken)
 }
 
 export async function getSession(
@@ -212,10 +231,15 @@ export async function loadSession(): Promise<ChapchapSession | null> {
   } catch {
     return null
   }
-  if (!parsed.accessToken) return null
+  if (!parsed.accessToken || !parsed.refreshToken) return null
   try {
-    return await sessionFromTokens(parsed.accessToken, parsed.refreshToken)
+    const session = isTokenExpired(parsed.accessToken)
+      ? await refreshSession(parsed.refreshToken)
+      : await sessionFromTokens(parsed.accessToken, parsed.refreshToken)
+    await storeSession(session)
+    return session
   } catch {
+    await clearSession()
     return null
   }
 }

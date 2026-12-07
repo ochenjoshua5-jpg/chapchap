@@ -51,7 +51,7 @@ function TrendingTopicsWidget(
   const secondaryTextColor = isDark ? '#AEBBC9' : '#536471'
   const borderColor = isDark ? '#2E4052' : '#E5E7EB'
   // Explore, tagged for `trendingWidget:explore:click` (see links.ts)
-  const rootDestination = 'https://bsky.app/search?ref_src=widget'
+  const rootDestination = 'https://chapchap.app/search?ref_src=widget'
 
   return (
     <Column

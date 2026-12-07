@@ -3,11 +3,11 @@ plugins {
   id 'expo-module-gradle-plugin'
 }
 
-group = 'xyz.blueskyweb.app.exporeceiveandroidintents'
+group = 'ochenjoshua.company.chapchap.exporeceiveandroidintents'
 version = '0.4.1'
 
 android {
-  namespace "xyz.blueskyweb.app.exporeceiveandroidintents"
+  namespace "ochenjoshua.company.chapchap.exporeceiveandroidintents"
   defaultConfig {
     versionCode 1
     versionName "0.4.1"

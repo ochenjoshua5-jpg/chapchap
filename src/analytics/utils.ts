@@ -1,6 +1,6 @@
 import {useMemo} from 'react'
 
-import {BSKY_SERVICE} from '#/lib/constants'
+import {CHAPCHAP_SERVICE} from '#/lib/constants'
 import {type SessionAccount} from '#/state/session'
 import {
   type MergeableMetadata,
@@ -31,7 +31,7 @@ export function accountToSessionMetadata(
   } else {
     return {
       did: account.did,
-      isBskyPds: account.service.startsWith(BSKY_SERVICE),
+      isBskyPds: account.service.startsWith(CHAPCHAP_SERVICE),
     }
   }
 }

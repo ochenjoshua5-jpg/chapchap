@@ -10,10 +10,7 @@ import {
   VIDEO_MAX_SIZE,
   VIDEO_MAX_SIZE_MB,
 } from '#/lib/constants'
-import {
-  usePhotoLibraryPermission,
-  useVideoLibraryPermission,
-} from '#/lib/hooks/usePermissions'
+import {usePhotoLibraryPermission} from '#/lib/hooks/usePermissions'
 import {openUnifiedPicker} from '#/lib/media/picker'
 import {blobToDataUri, extractDataUriMime} from '#/lib/media/util'
 import {MAX_GALLERY_IMAGES} from '#/view/com/composer/state/composer'
@@ -399,7 +396,6 @@ export function SelectMediaButton({
 }: SelectMediaButtonProps) {
   const {_} = useLingui()
   const {requestPhotoAccessIfNeeded} = usePhotoLibraryPermission()
-  const {requestVideoAccessIfNeeded} = useVideoLibraryPermission()
   const sheetWrapper = useSheetWrapper()
   const t = useTheme()
   const hasAutoOpened = useRef(false)
@@ -469,12 +465,9 @@ export function SelectMediaButton({
 
   const onPressSelectMedia = useCallback(async () => {
     if (IS_NATIVE) {
-      const [photoAccess, videoAccess] = await Promise.all([
-        requestPhotoAccessIfNeeded(),
-        requestVideoAccessIfNeeded(),
-      ])
+      const photoAccess = await requestPhotoAccessIfNeeded()
 
-      if (!photoAccess && !videoAccess) {
+      if (!photoAccess) {
         toast.show(_(msg`You need to allow access to your media library.`), {
           type: 'error',
         })
@@ -487,10 +480,7 @@ export function SelectMediaButton({
     }
 
     const {assets, canceled} = await sheetWrapper(
-      openUnifiedPicker({
-        selectionCountRemaining,
-        videoMaxDurationMs: VIDEO_MAX_DURATION_MS,
-      }),
+      openUnifiedPicker({selectionCountRemaining}),
     )
 
     if (canceled) return
@@ -499,7 +489,6 @@ export function SelectMediaButton({
   }, [
     _,
     requestPhotoAccessIfNeeded,
-    requestVideoAccessIfNeeded,
     sheetWrapper,
     processSelectedAssets,
     selectionCountRemaining,

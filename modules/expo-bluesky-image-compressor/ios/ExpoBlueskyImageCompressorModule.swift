@@ -7,7 +7,7 @@ public class ExpoBlueskyImageCompressorModule: Module {
    * else's. JS limits how many compressions run at once.
    */
   private let queue = DispatchQueue(
-    label: "xyz.blueskyweb.image-compressor",
+    label: "ochenjoshua.company.image-compressor",
     qos: .userInitiated,
     attributes: .concurrent
   )

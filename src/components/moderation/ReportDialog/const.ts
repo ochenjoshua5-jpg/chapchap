@@ -4,9 +4,9 @@ import {type ParsedReportSubject} from '#/components/moderation/ReportDialog/typ
 import {IS_ANDROID, IS_IOS, IS_WEB} from '#/env'
 import {com, tools} from '#/lexicons'
 
-export const DMCA_LINK = 'https://bsky.social/about/support/copyright'
-export const SUPPORT_PAGE = 'https://bsky.social/about/support'
-export const NCII_FORM = 'https://forms.bsky.app/f/ncii'
+export const DMCA_LINK = 'https://chapchap.app/about/support/copyright'
+export const SUPPORT_PAGE = 'https://chapchap.app/about/support'
+export const NCII_FORM = 'https://chapchap.app/f/ncii'
 
 /**
  * Identifies this client as the source of a report.

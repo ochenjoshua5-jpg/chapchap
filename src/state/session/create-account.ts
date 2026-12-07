@@ -1,10 +1,8 @@
 import {TID} from '@atproto/common-web'
 import {type Client} from '@atproto/lex'
-import {PasswordSession} from '@atproto/lex-password-session'
 import {toDatetimeString} from '@atproto/syntax'
 import {overwriteSavedFeeds, setPersonalDetails, upsertProfile} from '@bsky/sdk'
 
-import {CHAPCHAP_BACKEND} from '#/env'
 import {networkRetry} from '#/lib/async/retry'
 import {
   DISCOVER_SAVED_FEED,
@@ -68,34 +66,17 @@ export async function createSessionBundleAndCreateAccount(
     getDid: () => accountDid,
   })
 
-  let session: EngineSession
-  if (CHAPCHAP_BACKEND === 'supabase') {
-    session = await ChapChapSession.createAccount(
-      {
-        email,
-        password,
-        /* the lexicon types handle as `${string}.${string}`; user input is a plain string */
-        handle: handle as `${string}.${string}`,
-        inviteCode,
-        verificationPhone,
-        verificationCode,
-      },
-      {...hooks, service},
-    )
-  } else {
-    session = await PasswordSession.createAccount(
-      {
-        email,
-        password,
-        /* the lexicon types handle as `${string}.${string}`; user input is a plain string */
-        handle: handle as `${string}.${string}`,
-        inviteCode,
-        verificationPhone,
-        verificationCode,
-      },
-      {...hooks, service},
-    )
-  }
+  const session: EngineSession = await ChapChapSession.createAccount(
+    {
+      email,
+      password,
+      handle: handle as `${string}.${string}`,
+      inviteCode,
+      verificationPhone,
+      verificationCode,
+    },
+    {...hooks, service},
+  )
 
   bundle = buildBundle(session)
   registerBundleKillSwitch(bundle, hooks.kill)

@@ -25,14 +25,14 @@ module.exports = function (_config) {
   const IS_DEV = !IS_TESTFLIGHT && !IS_PRODUCTION
 
   const ASSOCIATED_DOMAINS = [
-    'applinks:bsky.app',
-    'applinks:staging.bsky.app',
-    'appclips:bsky.app',
-    'appclips:go.bsky.app', // Allows App Clip to work when scanning QR codes
-    // Password AutoFill offers credentials saved for either site (bsky.social
+    'applinks:chapchap.app',
+    'applinks:staging.chapchap.app',
+    'appclips:chapchap.app',
+    'appclips:go.chapchap.app', // Allows App Clip to work when scanning QR codes
+    // Password AutoFill offers credentials saved for either site (chapchap.app
     // is the account host). Both serve a matching apple-app-site-association.
-    'webcredentials:bsky.app',
-    'webcredentials:bsky.social',
+    'webcredentials:chapchap.app',
+    'webcredentials:chapchap.app',
     // When testing local services, enter an ngrok (et al) domain here. It must use a standard HTTP/HTTPS port.
     ...(IS_DEV || IS_TESTFLIGHT ? [] : []),
   ]
@@ -64,9 +64,9 @@ module.exports = function (_config) {
     expo: {
       version: VERSION,
       name: 'ChapChap',
-      slug: 'bluesky',
-      scheme: 'bluesky',
-      owner: 'blueskysocial',
+      slug: 'chapchap',
+      scheme: 'chapchap',
+      owner: 'ochenjoshua',
       runtimeVersion: {
         policy: 'appVersion',
       },
@@ -75,7 +75,7 @@ module.exports = function (_config) {
       primaryColor: '#5635B5',
       ios: {
         supportsTablet: true,
-        bundleIdentifier: 'xyz.blueskyweb.app',
+        bundleIdentifier: 'ochenjoshua.company.chapchap',
         appleTeamId: process.env.EXPO_APPLE_TEAM_ID,
         config: {
           usesNonExemptEncryption: false,
@@ -152,7 +152,7 @@ module.exports = function (_config) {
         entitlements: {
           'com.apple.developer.kernel.increased-memory-limit': true,
           'com.apple.developer.kernel.extended-virtual-addressing': true,
-          'com.apple.security.application-groups': ['group.app.bsky'],
+          'com.apple.security.application-groups': ['group.ochenjoshua.company.chapchap'],
           'com.apple.developer.usernotifications.communication': true,
           // 'com.apple.developer.device-information.user-assigned-device-name': true,
           'com.apple.developer.declared-age-range': true,
@@ -217,7 +217,7 @@ module.exports = function (_config) {
           backgroundColor: '#006AFF',
         },
         googleServicesFile: './google-services.json',
-        package: 'xyz.blueskyweb.app',
+        package: 'ochenjoshua.company.chapchap',
         blockedPermissions: ['android.permission.ACCESS_FINE_LOCATION'],
         intentFilters: [
           {
@@ -226,7 +226,7 @@ module.exports = function (_config) {
             data: [
               {
                 scheme: 'https',
-                host: 'bsky.app',
+                host: 'chapchap.app',
               },
               ...(IS_DEV
                 ? [
@@ -246,7 +246,7 @@ module.exports = function (_config) {
         favicon: './assets/favicon.png',
       },
       updates: {
-        url: 'https://updates.bsky.app/manifest',
+        url: 'https://u.expo.dev/TODO_CREATE_NEW_EAS_PROJECT',
         enabled: UPDATES_ENABLED,
         fallbackToCacheTimeout: 30000,
         codeSigningCertificate: UPDATES_ENABLED
@@ -320,8 +320,8 @@ module.exports = function (_config) {
         [
           'expo-widgets',
           {
-            bundleIdentifier: 'xyz.blueskyweb.app.BlueskyWidgets',
-            groupIdentifier: 'group.app.bsky',
+            bundleIdentifier: 'ochenjoshua.company.chapchap.ChapChapWidgets',
+            groupIdentifier: 'group.ochenjoshua.company.chapchap',
             enableAndroid: true,
             widgets: [
               {
@@ -606,33 +606,33 @@ module.exports = function (_config) {
               ios: {
                 appExtensions: [
                   {
-                    targetName: 'Share-with-Bluesky',
-                    bundleIdentifier: 'xyz.blueskyweb.app.Share-with-Bluesky',
+                    targetName: 'Share-with-ChapChap',
+                    bundleIdentifier: 'ochenjoshua.company.chapchap.Share-with-ChapChap',
                     entitlements: {
                       'com.apple.security.application-groups': [
-                        'group.app.bsky',
+                        'group.ochenjoshua.company.chapchap',
                       ],
                     },
                   },
                   {
-                    targetName: 'BlueskyNSE',
-                    bundleIdentifier: 'xyz.blueskyweb.app.BlueskyNSE',
+                    targetName: 'ChapChapNSE',
+                    bundleIdentifier: 'ochenjoshua.company.chapchap.ChapChapNSE',
                     entitlements: {
                       'com.apple.security.application-groups': [
-                        'group.app.bsky',
+                        'group.ochenjoshua.company.chapchap',
                       ],
                     },
                   },
                   {
-                    targetName: 'BlueskyClip',
-                    bundleIdentifier: 'xyz.blueskyweb.app.AppClip',
-                    parentBundleIdentifier: 'xyz.blueskyweb.app',
+                    targetName: 'ChapChapClip',
+                    bundleIdentifier: 'ochenjoshua.company.chapchap.AppClip',
+                    parentBundleIdentifier: 'ochenjoshua.company.chapchap',
                     entitlements: {
                       'com.apple.security.application-groups': [
-                        'group.app.bsky',
+                        'group.ochenjoshua.company.chapchap',
                       ],
                       'com.apple.developer.parent-application-identifiers': [
-                        '$(AppIdentifierPrefix)xyz.blueskyweb.app',
+                        '$(AppIdentifierPrefix)ochenjoshua.company.chapchap',
                       ],
                       'com.apple.developer.associated-domains':
                         ASSOCIATED_DOMAINS,
@@ -642,7 +642,8 @@ module.exports = function (_config) {
               },
             },
           },
-          projectId: '55bd077a-d905-4184-9c7f-94789ba0f302',
+          // TODO: Create a new EAS project and replace this placeholder project ID.
+          projectId: 'TODO_CREATE_NEW_EAS_PROJECT',
         },
       },
       experiments: {

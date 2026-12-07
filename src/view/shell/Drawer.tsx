@@ -70,7 +70,6 @@ import {
 } from '#/components/icons/MagnifyingGlass'
 import {
   Message_Stroke2_Corner0_Rounded as MessageIcon,
-  Message_Stroke2_Corner0_Rounded_Filled as MessageFilledIcon,
 } from '#/components/icons/Message'
 import {SettingsGear2_Stroke2_Corner0_Rounded as SettingsIcon} from '#/components/icons/Settings'
 import {
@@ -221,7 +220,6 @@ let DrawerContent = ({}: React.PropsWithoutRef<{}>): React.ReactNode => {
     isAtBookmarks,
     isAtNotifications,
     isAtMyProfile,
-    isAtMessages,
   } = useNavigationTabState()
   const {hasSession, currentAccount} = useSession()
   const inviteFriendsControl = useDialogControl()
@@ -271,11 +269,6 @@ let DrawerContent = ({}: React.PropsWithoutRef<{}>): React.ReactNode => {
   const onPressHome = useCallback(() => onPressTab('Home'), [onPressTab])
 
   const onPressSearch = useCallback(() => onPressTab('Search'), [onPressTab])
-
-  const onPressMessages = useCallback(
-    () => onPressTab('Messages'),
-    [onPressTab],
-  )
 
   const onPressNotifications = useCallback(
     () => onPressTab('Notifications'),
@@ -411,7 +404,6 @@ let DrawerContent = ({}: React.PropsWithoutRef<{}>): React.ReactNode => {
           <>
             <SearchMenuItem isActive={isAtSearch} onPress={onPressSearch} />
             <HomeMenuItem isActive={isAtHome} onPress={onPressHome} />
-            <ChatMenuItem isActive={isAtMessages} onPress={onPressMessages} />
             <NotificationsMenuItem
               isActive={isAtNotifications}
               onPress={onPressNotifications}
@@ -571,32 +563,6 @@ let HomeMenuItem = ({
   )
 }
 HomeMenuItem = memo(HomeMenuItem)
-
-let ChatMenuItem = ({
-  isActive,
-  onPress,
-}: {
-  isActive: boolean
-  onPress: () => void
-}): React.ReactNode => {
-  const {t: l} = useLingui()
-  const t = useTheme()
-  return (
-    <MenuItem
-      icon={
-        isActive ? (
-          <MessageFilledIcon style={[t.atoms.text]} width={iconWidth} />
-        ) : (
-          <MessageIcon style={[t.atoms.text]} width={iconWidth} />
-        )
-      }
-      label={l`Chat`}
-      bold={isActive}
-      onPress={onPress}
-    />
-  )
-}
-ChatMenuItem = memo(ChatMenuItem)
 
 let NotificationsMenuItem = ({
   isActive,
@@ -876,12 +842,12 @@ function ExtraLinks() {
       <InlineLinkText
         style={[a.text_md]}
         label={l`Terms of Service`}
-        to="https://bsky.social/about/support/tos">
+        to="https://chapchap.app/about/support/tos">
         <Trans>Terms of Service</Trans>
       </InlineLinkText>
       <InlineLinkText
         style={[a.text_md]}
-        to="https://bsky.social/about/support/privacy-policy"
+        to="https://chapchap.app/about/support/privacy-policy"
         label={l`Privacy Policy`}>
         <Trans>Privacy Policy</Trans>
       </InlineLinkText>

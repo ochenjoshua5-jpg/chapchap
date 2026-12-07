@@ -145,7 +145,7 @@ jobs:
           output: build.aab
           bump-build-number: "true"
           sentry-auth-token: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          sentry-release: xyz.blueskyweb.app@${{ steps.env.outputs.release-version }}
+          sentry-release: ochenjoshua.company.chapchap@${{ steps.env.outputs.release-version }}
           sentry-dist: ${{ steps.env.outputs.bundle-identifier }}
 
       - name: 📚 Get version from package.json

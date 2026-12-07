@@ -35,16 +35,15 @@ async function checkIsOnline(): Promise<boolean> {
     setTimeout(() => {
       controller.abort()
     }, 15e3)
-    const res = await fetch('https://public.api.bsky.app/xrpc/_health', {
+    const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL
+    const anonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY
+    if (!supabaseUrl || !anonKey) return false
+    const res = await fetch(`${supabaseUrl}/auth/v1/health`, {
       cache: 'no-store',
       signal: controller.signal,
+      headers: {apikey: anonKey},
     })
-    const json = await res.json()
-    if (json.version) {
-      return true
-    } else {
-      return false
-    }
+    return res.ok
   } catch (e) {
     return false
   }

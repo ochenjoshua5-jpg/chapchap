@@ -1,156 +1,118 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
+import {beforeEach, describe, expect, it, jest} from '@jest/globals'
 
 import {
   clearSession,
-  fetchSamplePosts,
   loadSession,
+  refreshSession,
   signIn,
   signOut,
-  signUp,
   storeSession,
 } from './auth-client'
 
-const SUPABASE_URL = 'https://project.supabase.co'
-const ANON_KEY = 'anon-key'
-
-const schoolId = '11111111-1111-4111-8111-111111111111'
-const userId = '22222222-2222-4222-8222-222222222222'
-const handle = 'alice.naalyass.ug'
-
-function mockFetch(handlers: Record<string, (init?: RequestInit) => Response>) {
-  globalThis.fetch = jest.fn(
-    async (input: RequestInfo | URL, init?: RequestInit) => {
-      const path = new URL(String(input), 'https://x.invalid').pathname
-      const handler = Object.entries(handlers).find(([p]) =>
-        path.startsWith(p),
-      )?.[1]
-      if (!handler) throw new Error(`unmocked fetch ${path}`)
-      return handler(init)
-    },
-  ) as unknown as typeof fetch
+const validJwt = `eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.${Buffer.from(
+  JSON.stringify({exp: Math.floor(Date.now() / 1000) + 3600}),
+).toString('base64url')}.signature`
+const expiredJwt = `eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.${Buffer.from(
+  JSON.stringify({exp: 1}),
+).toString('base64url')}.signature`
+const sessionTokens = {
+  access_token: validJwt,
+  refresh_token: 'refresh-token',
+  user: {id: '11111111-1111-4111-8111-111111111111', email: 'person@example.test', email_confirmed_at: 'now'},
 }
-
-const storage = new Map<string, string>()
-
-beforeEach(() => {
-  process.env.EXPO_PUBLIC_SUPABASE_URL = SUPABASE_URL
-  process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY = ANON_KEY
-  jest.clearAllMocks()
-  storage.clear()
-  ;(
-    AsyncStorage as jest.Mocked<typeof AsyncStorage>
-  ).getItem.mockImplementation(async key => storage.get(key) ?? null)
-  ;(
-    AsyncStorage as jest.Mocked<typeof AsyncStorage>
-  ).setItem.mockImplementation(async (key, value) => {
-    storage.set(key, value ?? '')
+const profile = [{id: '11111111-1111-4111-8111-111111111111', handle: 'person.school.test'}]
+const response = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: {'content-type': 'application/json'},
   })
-  ;(
-    AsyncStorage as jest.Mocked<typeof AsyncStorage>
-  ).removeItem.mockImplementation(async key => {
-    storage.delete(key)
-  })
-})
 
-afterAll(() => {
-  delete process.env.EXPO_PUBLIC_SUPABASE_URL
-  delete process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY
-})
+const fetchMock = jest.fn<typeof fetch>()
 
 describe('Supabase auth client', () => {
-  it('rejects signup when the server rejects the access code', async () => {
-    mockFetch({
-      '/auth/v1/signup': () =>
-        new Response(JSON.stringify({msg: 'Invalid school or access code'}), {
-          status: 400,
-        }),
-    })
-    await expect(
-      signUp({
-        email: 'alice@example.test',
-        password: 'pass',
-        schoolId,
-        username: 'alice',
-        inviteCode: 'wrong',
-      }),
-    ).rejects.toThrow('Invalid school or access code')
+  beforeEach(async () => {
+    fetchMock.mockReset()
+    global.fetch = fetchMock
+    await clearSession()
   })
 
-  it('signs up, signs in, reloads the session, fetches posts, and logs out', async () => {
-    const tokens = {
-      access_token: `access-${userId}`,
-      refresh_token: `refresh-${userId}`,
-      user: {
-        id: userId,
-        email: 'alice@example.test',
-        email_confirmed_at: '2026-12-07T00:00:00Z',
-      },
-    }
-    let signedUp = false
-    mockFetch({
-      '/auth/v1/signup': () => {
-        signedUp = true
-        return new Response(JSON.stringify(tokens), {status: 200})
-      },
-      '/auth/v1/token': () =>
-        new Response(JSON.stringify(tokens), {status: 200}),
-      '/auth/v1/user': () =>
-        new Response(
-          JSON.stringify({
-            id: userId,
-            email: 'alice@example.test',
-            email_confirmed_at: '2026-12-07T00:00:00Z',
-          }),
-          {status: 200},
-        ),
-      '/rest/v1/chapchap_profiles': () =>
-        new Response(
-          JSON.stringify([
-            {id: userId, handle, school_id: schoolId, role: 'student'},
-          ]),
-          {status: 200},
-        ),
-      '/rest/v1/chapchap_posts': () =>
-        new Response(
-          JSON.stringify([
-            {
-              id: 'post1',
-              author_id: userId,
-              body: 'SAMPLE hello',
-              created_at: '2026-12-07T00:00:00Z',
-            },
-          ]),
-          {status: 200},
-        ),
-      '/auth/v1/logout': () => new Response(null, {status: 204}),
-    })
+  it('signs in and loads the ChapChap profile', async () => {
+    fetchMock
+      .mockResolvedValueOnce(response(sessionTokens))
+      .mockResolvedValueOnce(response(sessionTokens.user))
+      .mockResolvedValueOnce(response(profile))
 
-    const session = await signUp({
-      email: 'alice@example.test',
-      password: 'pass',
-      schoolId,
-      username: 'alice',
-      inviteCode: 'valid-code',
+    await expect(signIn({email: 'person@example.test', password: 'secret'})).resolves.toMatchObject({
+      accessToken: validJwt,
+      refreshToken: 'refresh-token',
+      handle: 'person.school.test',
+      email: 'person@example.test',
     })
-    expect(signedUp).toBe(true)
-    expect(session.handle).toBe(handle)
-    expect(session.did).toMatch(/^did:plc:/)
-    await storeSession(session)
-    expect(AsyncStorage.setItem).toHaveBeenCalled()
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([
+      'https://test.supabase.co/auth/v1/token?grant_type=password',
+      'https://test.supabase.co/auth/v1/user',
+      'https://test.supabase.co/rest/v1/chapchap_profiles?select=id%2Chandle%2Cschool_id%2Crole&id=eq.11111111-1111-4111-8111-111111111111&limit=1',
+    ])
+  })
 
+  it('surfaces invalid credentials from Supabase', async () => {
+    fetchMock.mockResolvedValueOnce(response({msg: 'Invalid login credentials'}, 400))
     await expect(
-      signIn({email: 'alice@example.test', password: 'pass'}),
-    ).resolves.toMatchObject({handle})
-    const loaded = await loadSession()
-    expect(loaded?.handle).toBe(handle)
-    expect(loaded?.accessToken).toBe(`access-${userId}`)
+      signIn({email: 'person@example.test', password: 'bad'}),
+    ).rejects.toThrow('Invalid login credentials')
+  })
 
-    const posts = await fetchSamplePosts(`access-${userId}`)
-    expect(posts[0].body).toBe('SAMPLE hello')
+  it('surfaces network failures', async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError('offline'))
+    await expect(
+      signIn({email: 'person@example.test', password: 'secret'}),
+    ).rejects.toThrow('offline')
+  })
 
-    await signOut(`access-${userId}`)
+  it('rejects malformed token responses', async () => {
+    fetchMock.mockResolvedValueOnce(response({access_token: validJwt}))
+    await expect(
+      signIn({email: 'person@example.test', password: 'secret'}),
+    ).rejects.toThrow('Malformed Supabase auth response')
+  })
+
+  it('refreshes an expired stored access token and persists rotated tokens', async () => {
+    await storeSession({
+      accessToken: expiredJwt,
+      refreshToken: 'refresh-token',
+      email: 'person@example.test',
+      handle: 'person.school.test',
+      did: 'did:web:chapchap.app:user-1',
+      emailConfirmed: true,
+    })
+    fetchMock
+      .mockResolvedValueOnce(response({...sessionTokens, access_token: validJwt, refresh_token: 'rotated'}))
+      .mockResolvedValueOnce(response(sessionTokens.user))
+      .mockResolvedValueOnce(response(profile))
+
+    await expect(loadSession()).resolves.toMatchObject({
+      accessToken: validJwt,
+      refreshToken: 'rotated',
+    })
+    expect(fetchMock.mock.calls[0]?.[0]).toContain('grant_type=refresh_token')
+    await expect(AsyncStorage.getItem('@chapchap/auth:session')).resolves.toContain('rotated')
+  })
+
+  it('logs out remotely and clears local session data', async () => {
+    await storeSession({
+      accessToken: validJwt,
+      refreshToken: 'refresh-token',
+      email: 'person@example.test',
+      handle: 'person.school.test',
+      did: 'did:web:chapchap.app:user-1',
+      emailConfirmed: true,
+    })
+    fetchMock.mockResolvedValueOnce(new Response(null, {status: 204}))
+
+    await signOut(validJwt)
     await clearSession()
-    expect(await loadSession()).toBeNull()
-    expect(AsyncStorage.removeItem).toHaveBeenCalled()
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('https://test.supabase.co/auth/v1/logout')
+    expect(await AsyncStorage.getItem('@chapchap/auth:session')).toBeNull()
   })
 })

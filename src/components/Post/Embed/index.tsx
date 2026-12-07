@@ -53,7 +53,6 @@ import {ImageEmbed} from './ImageEmbed'
 import {ModeratedListEmbed} from './ListEmbed'
 import {PostPlaceholder as PostPlaceholderText} from './PostPlaceholder'
 import {type CommonProps, type EmbedProps, PostEmbedViewContext} from './types'
-import {VideoEmbed} from './VideoEmbed'
 
 export {PostEmbedViewContext} from './types'
 
@@ -164,14 +163,10 @@ function MediaEmbed({
         </ContentHider>
       )
     }
+    // Video/GIF embeds are intentionally not rendered until ChapChap has a
+    // supported media service.
     case 'video': {
-      return (
-        <ContentHider
-          modui={rest.moderation?.ui('contentMedia')}
-          activeStyle={[a.mt_sm]}>
-          <VideoEmbed embed={embed.view} post={rest.post} />
-        </ContentHider>
-      )
+      return null
     }
     default: {
       return null

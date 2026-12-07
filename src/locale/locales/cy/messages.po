@@ -7641,8 +7641,8 @@ msgstr "Rwy'n deall"
 
 #. placeholder {0}: currentAccount.handle
 #: src/components/contacts/screens/ViewMatches.tsx:586
-msgid "I'm on Bluesky as {0} - come find me! https://bsky.app/download"
-msgstr "Rwy ar Bluesky fel {0} - dewch i chwilio amdana i! https://bsky.app/download"
+msgid "I'm on Bluesky as {0} - come find me! https://chapchap.app/download"
+msgstr "Rwy ar Bluesky fel {0} - dewch i chwilio amdana i! https://chapchap.app/download"
 
 #: src/components/Lightbox/Lightbox.web.tsx:252
 msgid "If alt text is long, toggles alt text expanded state"

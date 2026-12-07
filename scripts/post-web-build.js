@@ -172,12 +172,12 @@ if (
   process.env.SENTRY_AUTH_TOKEN &&
   process.env.SENTRY_AUTH_TOKEN != 'unknown'
 ) {
-  const releasePackage = 'xyz.blueskyweb.app'
+  const releasePackage = 'ochenjoshua.company.chapchap'
   const release =
     process.env.SENTRY_RELEASE ||
     `${releasePackage}@${require(path.join(projectRoot, 'package.json')).version}`
   /*
-   * The runtime reports `xyz.blueskyweb.app@` + (EXPO_PUBLIC_RELEASE_VERSION
+   * The runtime reports `ochenjoshua.company.chapchap@` + (EXPO_PUBLIC_RELEASE_VERSION
    * || package.json version) (SENTRY_RELEASE in src/env/common.ts), so maps
    * uploaded under a bogus release never match incoming events. "null" and
    * "undefined" catch `jq -r '.version'` stringifying a missing package.json

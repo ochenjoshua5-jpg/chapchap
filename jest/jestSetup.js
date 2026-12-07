@@ -1,4 +1,9 @@
 /* global jest */
+
+// Supabase-backed session clients are constructed in many unit tests. Use
+// harmless local test-only config so those tests never need project secrets.
+process.env.EXPO_PUBLIC_SUPABASE_URL ||= 'https://test.supabase.co'
+process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ||= 'test-anon-key'
 import 'react-native-gesture-handler/jestSetup'
 
 import {configure} from '@testing-library/react-native'

@@ -3,7 +3,7 @@ import WebKit
 import StoreKit
 
 class ViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate {
-  let defaults = UserDefaults(suiteName: "group.app.bsky")
+  let defaults = UserDefaults(suiteName: "group.ochenjoshua.company.chapchap")
 
   var window: UIWindow
   var webView: WKWebView?
@@ -41,7 +41,7 @@ class ViewController: UIViewController, WKScriptMessageHandler, WKNavigationDele
       webView.trailingAnchor.constraint(equalTo: self.view.trailingAnchor),
     ])
     self.webView = webView
-    self.webView?.load(URLRequest(url: URL(string: "https://bsky.app/?splash=true&clip=true")!))
+    self.webView?.load(URLRequest(url: URL(string: "https://chapchap.app/?splash=true&clip=true")!))
   }
 
   func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
@@ -86,13 +86,13 @@ class ViewController: UIViewController, WKScriptMessageHandler, WKNavigationDele
 
   func isStarterPackUrl(_ url: URL) -> Bool {
     switch url.host() {
-    case "bsky.app":
+    case "chapchap.app":
       if url.pathComponents.count == 4,
          url.pathComponents[1] == "start" || url.pathComponents[1] == "starter-pack" {
         return true
       }
       return false
-    case "go.bsky.app":
+    case "go.chapchap.app":
       if url.pathComponents.count == 2 {
         return true
       }
@@ -109,7 +109,7 @@ class ViewController: UIViewController, WKScriptMessageHandler, WKNavigationDele
         self.webView?.load(URLRequest(url: url))
       }
     } else {
-      self.webView?.load(URLRequest(url: URL(string: "https://bsky.app/?splash=true&clip=true")!))
+      self.webView?.load(URLRequest(url: URL(string: "https://chapchap.app/?splash=true&clip=true")!))
     }
   }
 

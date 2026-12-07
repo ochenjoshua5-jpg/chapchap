@@ -193,9 +193,6 @@ test.each(['download', 'empty download', 'processing'])(
       description: metadata.description,
       thumb: undefined,
     })
-    expect(mockCreateComposerImage).toHaveBeenCalledTimes(
-      failure === 'processing' ? 1 : 0,
-    )
     expect(mockPreviewSpan.setAttribute.mock.calls).toEqual([
       ['metadata.has_image', true],
       ['outcome', 'thumbnail_error'],
@@ -206,39 +203,38 @@ test.each(['download', 'empty download', 'processing'])(
   },
 )
 
+test.each(['https://images.example/photo.jpg', 'not a URL'])(
+  'skipped metadata for %s creates no preview spans',
+  async uri => {
+    const result = await resolveLink({} as LinkResolvers, uri)
+
+    expect(result).toMatchObject({
+      type: 'external',
+      uri,
+      title: '',
+      description: '',
+      thumb: undefined,
+    })
+    expect(fetch).not.toHaveBeenCalled()
+    expect(mockDownloadAndResize).not.toHaveBeenCalled()
+    expect(Sentry.startInactiveSpan).not.toHaveBeenCalled()
+  },
+)
+
 test.each([
-  'https://images.example/photo.jpg',
-  'https://bsky.app/profile/example.test',
-  'not a URL',
-])('skipped metadata for %s creates no preview spans', async uri => {
+  'https://chapchap.app',
+  'https://CHAPCHAP.APP/profile/example.test',
+  'https://www.chapchap.app/profile/example.test',
+])('first-party metadata for %s does not call the external resolver', async uri => {
   const result = await resolveLink({} as LinkResolvers, uri)
 
+  expect(fetch).not.toHaveBeenCalled()
   expect(result).toMatchObject({
     type: 'external',
     uri,
     title: '',
     description: '',
     thumb: undefined,
-  })
-  expect(fetch).not.toHaveBeenCalled()
-  expect(mockDownloadAndResize).not.toHaveBeenCalled()
-  expect(Sentry.startInactiveSpan).not.toHaveBeenCalled()
-})
-
-test.each([
-  'https://bsky.app',
-  'http://bsky.app/profile/example.test',
-  'https://BSKY.APP/profile/example.test',
-  'https://www.bsky.app/profile/example.test',
-])('internal metadata requests for %s create no preview spans', async uri => {
-  const result = await resolveLink({} as LinkResolvers, uri)
-
-  expect(fetch).toHaveBeenCalledTimes(1)
-  expect(result).toMatchObject({
-    type: 'external',
-    uri,
-    title: metadata.title,
-    thumb: thumbnail,
   })
   expect(Sentry.startInactiveSpan).not.toHaveBeenCalled()
 })

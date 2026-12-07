@@ -33,7 +33,6 @@ import {emitSoftReset} from '#/state/events'
 import {useHomeBadge} from '#/state/home-badge'
 import {useFetchHandle} from '#/state/queries/handle'
 import {useUnreadMessageCount} from '#/state/queries/messages/list-conversations'
-import {useModerationInboxUnreadCountQuery} from '#/state/queries/moderation-inbox'
 import {useUnreadNotifications} from '#/state/queries/notifications/unread'
 import {useProfilesQuery} from '#/state/queries/profile'
 import {type SessionAccount, useSession, useSessionApi} from '#/state/session'
@@ -689,19 +688,6 @@ export function DesktopLeftNav({
     useLayoutBreakpoints()
   const numUnreadNotifications = useUnreadNotifications()
   const numUnreadMessages = useUnreadMessageCount()
-  const moderationInboxUnreadCountQuery = useModerationInboxUnreadCountQuery()
-  const moderationInboxUnreadCount =
-    moderationInboxUnreadCountQuery.data?.unreadCounts.total ?? 0
-  const numUnreadModerationInbox =
-    moderationInboxUnreadCount > 0
-      ? moderationInboxUnreadCount >= UNREAD_NOTIFICATION_CAP
-        ? l({
-            message: `${i18n.number(UNREAD_NOTIFICATION_CAP - 1)}+`,
-            comment:
-              'Displayed when the number of notifications exceeds the cap – for example, 99+',
-          })
-        : i18n.number(moderationInboxUnreadCount)
-      : undefined
   const hasHomeBadge = useHomeBadge()
   const isAtmosphereEnabled = ax.features.enabled(
     ax.features.AtmosphereScreenEnable,
@@ -757,18 +743,20 @@ export function DesktopLeftNav({
             count={numUnreadNotifications}
             icons={{inactive: BellIcon, active: BellFilledIcon}}
           />
-          <NavItem
-            label={l`Chat`}
-            href="/messages"
-            navItem="chat"
-            onNavigateTab={onNavigateTab}
-            minimal={leftNavMinimal}
-            count={
-              aa.flags.chatDisabled ? undefined : numUnreadMessages.numUnread
-            }
-            hasNew={!aa.flags.chatDisabled && numUnreadMessages.hasNew}
-            icons={{inactive: MessageIcon, active: MessageFilledIcon}}
-          />
+          {!aa.flags.chatDisabled && (
+            <NavItem
+              label={l`Chat`}
+              href="/messages"
+              navItem="chat"
+              onNavigateTab={onNavigateTab}
+              minimal={leftNavMinimal}
+              count={
+                aa.flags.chatDisabled ? undefined : numUnreadMessages.numUnread
+              }
+              hasNew={!aa.flags.chatDisabled && numUnreadMessages.hasNew}
+              icons={{inactive: MessageIcon, active: MessageFilledIcon}}
+            />
+          )}
           {isAtmosphereEnabled && (
             <NavItem
               label={l`Atmosphere`}
@@ -822,7 +810,6 @@ export function DesktopLeftNav({
             navItem="settings"
             onNavigateTab={onNavigateTab}
             minimal={leftNavMinimal}
-            count={numUnreadModerationInbox}
             icons={{inactive: SettingsIcon, active: SettingsFilledIcon}}
           />
           <ComposeBtn minimal={leftNavMinimal} />

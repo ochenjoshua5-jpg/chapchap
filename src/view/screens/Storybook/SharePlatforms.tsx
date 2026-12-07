@@ -14,7 +14,7 @@ import {Text} from '#/components/Typography'
 import {IS_ANDROID, IS_IOS, IS_NATIVE} from '#/env'
 
 const CONTENT = {
-  url: 'https://bsky.app/profile/bsky.app',
+  url: 'https://chapchap.app/profile/bsky.app',
   title: 'Post by @bsky.app on Bluesky',
 }
 

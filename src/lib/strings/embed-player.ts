@@ -5,10 +5,10 @@ import {IS_WEB} from '#/env'
 const IFRAME_HOST = IS_WEB
   ? window.location.host === 'localhost:8100'
     ? 'http://localhost:8100'
-    : 'https://bsky.app'
+    : 'https://chapchap.app'
   : __DEV__ && !process.env.JEST_WORKER_ID
     ? 'http://localhost:8100'
-    : 'https://bsky.app'
+    : 'https://chapchap.app'
 
 export const embedPlayerSources = [
   'youtube',
@@ -703,8 +703,8 @@ export function parseTenorGif(urlp: URL):
     // Tenor encodes the format in the ID prefix: AAAP3 = webm, AAAP1 = mp4.
     // Provide both as <source> tags so the browser picks via canPlayType
     // instead of relying on user-agent sniffing.
-    const webmUrl = `https://t.gifs.bsky.app/${id.replace('AAAAC', 'AAAP3')}/${filename.replace('.gif', '.webm')}`
-    const mp4Url = `https://t.gifs.bsky.app/${id.replace('AAAAC', 'AAAP1')}/${filename.replace('.gif', '.mp4')}`
+    const webmUrl = `https://chapchap.app/${id.replace('AAAAC', 'AAAP3')}/${filename.replace('.gif', '.webm')}`
+    const mp4Url = `https://chapchap.app/${id.replace('AAAAC', 'AAAP1')}/${filename.replace('.gif', '.mp4')}`
     return {
       success: true,
       playerUri: mp4Url,
@@ -718,7 +718,7 @@ export function parseTenorGif(urlp: URL):
 
   return {
     success: true,
-    playerUri: `https://t.gifs.bsky.app/${id.replace('AAAAC', 'AAAAM')}/${filename}`,
+    playerUri: `https://chapchap.app/${id.replace('AAAAC', 'AAAAM')}/${filename}`,
     dimensions,
   }
 }
@@ -774,7 +774,6 @@ export function parseKlipyGif(urlp: URL):
   const mp4Slug = urlp.searchParams.get('mp4')
 
   const playerUrl = new URL(urlp.href)
-  playerUrl.hostname = 'k.gifs.bsky.app'
 
   // Strip all metadata params — only the path matters for the CDN
   playerUrl.searchParams.delete('hh')

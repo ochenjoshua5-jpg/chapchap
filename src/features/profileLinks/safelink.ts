@@ -11,9 +11,15 @@ export async function checkSafelink(
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), SAFELINK_CHECK_TIMEOUT)
   try {
+    const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL
+    const anonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY
+    if (!supabaseUrl || !anonKey) return 'none'
     const res = await fetch(
-      `https://go.bsky.app/safelink/check?u=${encodeURIComponent(url)}`,
-      {signal: controller.signal},
+      `${supabaseUrl}/functions/v1/safelink/check?u=${encodeURIComponent(url)}`,
+      {
+        signal: controller.signal,
+        headers: {apikey: anonKey, Authorization: `Bearer ${anonKey}`},
+      },
     )
     if (!res.ok) return 'none'
     const {action} = (await res.json()) as {action?: unknown}

@@ -68,26 +68,14 @@ export const LOG_DEBUG: string = process.env.EXPO_PUBLIC_LOG_DEBUG || ''
 /**
  * The DID of the Bluesky appview to proxy to
  */
-export const BLUESKY_PROXY_DID: DidString =
-  process.env.EXPO_PUBLIC_BLUESKY_PROXY_DID || 'did:web:api.bsky.app'
-
-/**
- * The DID of the chat service to proxy to
- */
-export const CHAT_PROXY_DID: DidString =
-  process.env.EXPO_PUBLIC_CHAT_PROXY_DID || 'did:web:api.bsky.chat'
-
-/**
- * The DID of the moderation service to proxy requests to.
- */
-export const MOD_PROXY_DID: DidString | undefined =
-  process.env.EXPO_PUBLIC_MOD_PROXY_DID
+export const CHAPCHAP_PROXY_DID: DidString =
+  process.env.EXPO_PUBLIC_CHAPCHAP_PROXY_DID || 'did:web:chapchap.app'
 
 /**
  * Metrics API host
  */
 export const METRICS_API_HOST: string =
-  process.env.EXPO_PUBLIC_METRICS_API_HOST || 'https://events.bsky.app'
+  process.env.EXPO_PUBLIC_METRICS_API_HOST || `${process.env.EXPO_PUBLIC_SUPABASE_URL ?? ''}/functions/v1/metrics`
 
 /**
  * Growthbook API host
@@ -114,7 +102,7 @@ export const SENTRY_DSN: string | undefined = process.env.EXPO_PUBLIC_SENTRY_DSN
  * name. Source map uploads must use the same name, see `SENTRY_RELEASE` in
  * the CI workflows, `Dockerfile` and `scripts/post-web-build.js`.
  */
-export const SENTRY_RELEASE = `xyz.blueskyweb.app@${RELEASE_VERSION}`
+export const SENTRY_RELEASE = `ochenjoshua.company.chapchap@${RELEASE_VERSION}`
 
 /**
  * Bitdrift API key. If undefined, Bitdrift should be disabled.
@@ -136,7 +124,7 @@ export const GCP_PROJECT_ID: number =
  * locally running server, see `env.example` for more.
  */
 export const GEOLOCATION_DEV_URL = process.env.GEOLOCATION_DEV_URL
-export const GEOLOCATION_PROD_URL = `https://ip.bsky.app`
+export const GEOLOCATION_PROD_URL = `${process.env.EXPO_PUBLIC_SUPABASE_URL ?? ''}/functions/v1/geolocation`
 export const GEOLOCATION_URL = IS_DEV
   ? (GEOLOCATION_DEV_URL ?? GEOLOCATION_PROD_URL)
   : GEOLOCATION_PROD_URL
@@ -146,7 +134,7 @@ export const GEOLOCATION_URL = IS_DEV
  * locally running server, see `env.example` for more.
  */
 export const LIVE_EVENTS_DEV_URL = process.env.LIVE_EVENTS_DEV_URL
-export const LIVE_EVENTS_PROD_URL = `https://live-events.workers.bsky.app`
+export const LIVE_EVENTS_PROD_URL = `${process.env.EXPO_PUBLIC_SUPABASE_URL ?? ''}/functions/v1/live-events`
 export const LIVE_EVENTS_URL = IS_DEV
   ? (LIVE_EVENTS_DEV_URL ?? LIVE_EVENTS_PROD_URL)
   : LIVE_EVENTS_PROD_URL
@@ -156,18 +144,10 @@ export const LIVE_EVENTS_URL = IS_DEV
  * locally running server, see `env.example` for more.
  */
 export const APP_CONFIG_DEV_URL = process.env.APP_CONFIG_DEV_URL
-export const APP_CONFIG_PROD_URL = `https://app-config.workers.bsky.app`
+export const APP_CONFIG_PROD_URL = `${process.env.EXPO_PUBLIC_SUPABASE_URL ?? ''}/functions/v1/app-config`
 export const APP_CONFIG_URL = IS_DEV
   ? (APP_CONFIG_DEV_URL ?? APP_CONFIG_PROD_URL)
   : APP_CONFIG_PROD_URL
-
-/**
- * When set to `supabase`, the session layer uses the ChapChap Supabase
- * backend (ChapChapSession + engine data layer) instead of PasswordSession
- * and Bluesky services. Any other value keeps the existing Bluesky stack.
- */
-export const CHAPCHAP_BACKEND: string | undefined =
-  process.env.EXPO_PUBLIC_CHAPCHAP_BACKEND
 
 /**
  * Safe default for deployed builds: when `true` (the default), all deferred

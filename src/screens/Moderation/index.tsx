@@ -469,7 +469,7 @@ export function ModerationScreenInner({
                         to=""
                         onPress={evt => {
                           evt.preventDefault()
-                          void Linking.openURL('https://bsky.app/')
+                          void Linking.openURL('https://chapchap.app/')
                           return false
                         }}>
                         bsky.app

@@ -2,14 +2,12 @@ import {
   type ImagePickerOptions,
   launchImageLibraryAsync,
   UIImagePickerPreferredAssetRepresentationMode,
-  VideoExportPreset,
 } from 'expo-image-picker'
 import {t} from '@lingui/core/macro'
 
 import {type ImageMeta} from '#/state/gallery'
 import * as Toast from '#/components/Toast'
 import {IS_IOS} from '#/env'
-import {VIDEO_MAX_DURATION_MS} from '../constants'
 import {getDataUriSize} from './util'
 
 export type PickerImage = ImageMeta & {
@@ -48,14 +46,12 @@ export async function openPicker(opts?: ImagePickerOptions) {
 
 export async function openUnifiedPicker({
   selectionCountRemaining,
-  videoMaxDurationMs = VIDEO_MAX_DURATION_MS,
 }: {
   selectionCountRemaining: number
-  videoMaxDurationMs?: number
 }) {
   return await launchImageLibraryAsync({
     exif: false,
-    mediaTypes: ['images', 'videos'],
+    mediaTypes: ['images'],
     quality: 1,
     allowsMultipleSelection: true,
     legacy: true,
@@ -67,7 +63,5 @@ export async function openUnifiedPicker({
     shouldDownloadFromNetwork: true,
     preferredAssetRepresentationMode:
       UIImagePickerPreferredAssetRepresentationMode.Automatic,
-    videoExportPreset: VideoExportPreset.Passthrough,
-    videoMaxDuration: videoMaxDurationMs / 1000,
   })
 }

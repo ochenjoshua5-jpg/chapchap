@@ -1,10 +1,5 @@
-import {PasswordSession} from '@atproto/lex-password-session'
-
-import {createLexClient} from '#/lib/lexClient'
 import {type TemporaryPushClient} from '#/lib/notifications/notifications'
 import * as persisted from '#/state/persisted'
-import {networkAwareFetch} from './network'
-import {sessionAccountToSessionData} from './session-data'
 import {type SessionAccount} from './types'
 
 export {isSessionExpired, isSignupQueued} from './session-data'
@@ -33,23 +28,8 @@ export function readLastActiveAccount() {
  * path would have sent. Definitively dead sessions drop out of the settled list.
  */
 export async function createTemporaryClientsAndResume(
-  accounts: SessionAccount[],
+  _accounts: SessionAccount[],
 ): Promise<TemporaryPushClient[]> {
-  const settled = await Promise.allSettled(
-    accounts.map(async account => {
-      const session = await PasswordSession.resume(
-        sessionAccountToSessionData(account),
-        {fetch: networkAwareFetch},
-      )
-      return {
-        client: createLexClient(session),
-        service: session.session.service,
-        handle: session.session.handle,
-      } satisfies TemporaryPushClient
-    }),
-  )
-
-  return settled
-    .filter(x => x.status === 'fulfilled')
-    .map(promise => promise.value)
+  // Push-token revocation is not implemented in the ChapChap Supabase backend.
+  return []
 }

@@ -315,7 +315,8 @@ export function computeAgeAssuranceFlags({
   deviceSignals?: AgeRange.AgeRangeResponse
 }): AgeAssuranceFlags {
   const isAgeRestricted = state.access !== AgeAssuranceAccess.Full
-  const chatDisabled = isAgeRestricted
+  // Chat has no ChapChap/Supabase implementation yet. Keep it unavailable.
+  const chatDisabled = true
   const isDeclaredUnderAdultAge = metadata?.declaredAge
     ? metadata.declaredAge < 18
     : true
