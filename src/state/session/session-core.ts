@@ -4,10 +4,13 @@ import {
   type PasswordSessionOptions,
   type SessionData,
 } from '@atproto/lex-password-session'
+import {type DidString} from '@atproto/syntax'
 
 import {PUBLIC_BSKY_SERVICE} from '#/lib/constants'
 import {canParseUrl} from '#/lib/strings/url-helpers'
+import {CHAPCHAP_BACKEND} from '#/env'
 import {logger} from '#/logger'
+import {ChapChapSession} from '#/chapchap-engine/ChapChapSession'
 import {prefetchAgeAssuranceServerData} from '#/ageAssurance/data'
 import {features} from '#/analytics'
 import {
@@ -40,12 +43,27 @@ export {
 export type {AtpSessionEvent} from './types'
 
 /**
+ * Minimal surface shared by `PasswordSession` (Bluesky stack) and
+ * `ChapChapSession` (Supabase engine stack) that the bundle layer touches:
+ * `did`, `destroyed`, `session`, `refresh` and `fetchHandler`. Keeping the
+ * bundle functions typed to this interface lets either backend be plugged in
+ * behind `CHAPCHAP_BACKEND` without changing screens or components.
+ */
+export interface EngineSession {
+  did: DidString
+  destroyed: boolean
+  session: SessionData
+  refresh(): Promise<SessionData>
+  fetchHandler(path: string, init?: RequestInit): Promise<Response>
+}
+
+/**
  * The service the bundle authenticated against.
  *
  * `PasswordSession`'s getters throw once the session is destroyed, so the read
  * is guarded and falls back to the public service.
  */
-function deriveServiceUrl(session: PasswordSession | null): URL {
+function deriveServiceUrl(session: EngineSession | null): URL {
   return new URL(
     session && !session.destroyed
       ? session.session.service
@@ -53,9 +71,9 @@ function deriveServiceUrl(session: PasswordSession | null): URL {
   )
 }
 
-/** The three clients over one `PasswordSession`, the bundle's sole auth core. */
+/** The three clients over one session, the bundle's sole auth core. */
 export type SessionBundle = {
-  session: PasswordSession
+  session: EngineSession
   appviewClient: Client
   pdsClient: Client
   chatClient: Client
@@ -93,7 +111,7 @@ export function registerBundleKillSwitch(
  * session and it resolves them against its own service.
  */
 export function buildBundle(
-  session: PasswordSession,
+  session: EngineSession,
   storedPdsUrl?: string,
 ): SessionBundle {
   /*
@@ -228,7 +246,11 @@ export function createPublicSessionBundle(): PublicSessionBundle {
     appviewClient: getPublicAppviewClient(),
     pdsClient: getUnauthenticatedThrowingClient(),
     chatClient: getUnauthenticatedThrowingClient(),
-    service: new URL(PUBLIC_BSKY_SERVICE),
+    service: new URL(
+      CHAPCHAP_BACKEND === 'supabase'
+        ? process.env.EXPO_PUBLIC_SUPABASE_URL ?? PUBLIC_BSKY_SERVICE
+        : PUBLIC_BSKY_SERVICE,
+    ),
   }
 }
 
@@ -290,26 +312,21 @@ export async function createSessionBundleAndResume(
     getDid: () => storedAccount.did,
   })
 
-  let session: PasswordSession
+  let session: EngineSession
   const sessionData = sessionAccountToSessionData(storedAccount)
-  if (isSessionExpired(storedAccount)) {
-    /*
-     * The arm latch swallows resume's initial onUpdated event.
-     *
-     * There is deliberately no network retry here: `resume` rejects only when
-     * the session is definitively invalid, and it swallows everything else -
-     * a failed refresh reports through `onUpdateFailure` and resolves with the
-     * stale tokens. So an offline cold start now stays signed in with dead
-     * tokens (requests fail until connectivity returns) rather than throwing
-     * the way the old `CredentialSession.resumeSession` did, and retrying a
-     * definitive rejection would only repeat a request that cannot succeed.
-     */
+  if (CHAPCHAP_BACKEND === 'supabase') {
+    if (isSessionExpired(storedAccount)) {
+      session = await ChapChapSession.resume(sessionData, hooks)
+    } else {
+      // Sync fast path: trust the stored tokens, no network.
+      session = new ChapChapSession(sessionData, hooks)
+    }
+  } else if (isSessionExpired(storedAccount)) {
     session = await PasswordSession.resume(sessionData, hooks)
   } else {
     // Sync fast path: trust the stored tokens, no network.
     session = new PasswordSession(sessionData, hooks)
   }
-
   bundle = buildBundle(session, storedAccount.pdsUrl)
   registerBundleKillSwitch(bundle, hooks.kill)
   // The returned account is captured again after asynchronous preparation.
@@ -366,14 +383,22 @@ export async function createSessionBundleAndLogin(
     getDid: () => accountDid,
   })
 
-  const session = await PasswordSession.login({
-    ...hooks,
-    service,
-    identifier,
-    password,
-    authFactorToken,
-    allowTakendown: true,
-  })
+  let session: EngineSession
+  if (CHAPCHAP_BACKEND === 'supabase') {
+    session = await ChapChapSession.login(
+      {service, identifier, password, authFactorToken},
+      hooks,
+    )
+  } else {
+    session = await PasswordSession.login({
+      ...hooks,
+      service,
+      identifier,
+      password,
+      authFactorToken,
+      allowTakendown: true,
+    })
+  }
 
   bundle = buildBundle(session)
   registerBundleKillSwitch(bundle, hooks.kill)
@@ -416,10 +441,18 @@ export function createSessionBundleFromStoredAccount(
     getBundle: () => bundle,
     getDid: () => storedAccount.did,
   })
-  const session = new PasswordSession(
-    sessionAccountToSessionData(storedAccount),
-    hooks,
-  )
+  let session: EngineSession
+  if (CHAPCHAP_BACKEND === 'supabase') {
+    session = new ChapChapSession(
+      sessionAccountToSessionData(storedAccount),
+      hooks,
+    )
+  } else {
+    session = new PasswordSession(
+      sessionAccountToSessionData(storedAccount),
+      hooks,
+    )
+  }
   bundle = buildBundle(session, storedAccount.pdsUrl)
   registerBundleKillSwitch(bundle, hooks.kill)
   configureModerationForAccount(bundle, storedAccount)
@@ -440,7 +473,7 @@ export function createSessionBundleFromStoredAccount(
 }
 
 export function sessionDataToSessionAccountOrThrow(
-  session: PasswordSession,
+  session: EngineSession,
 ): SessionAccount {
   const account = sessionDataToSessionAccount(
     session.session,

@@ -35,6 +35,7 @@ import {type com} from '#/lexicons'
 import {ConfirmHostingProviderDialog} from './components/ConfirmHostingProviderDialog'
 import {HostingProviderDialog} from './components/HostingProviderDialog'
 import {FormContainer} from './FormContainer'
+import {ChapChapLoginForm} from './ChapChapLoginForm'
 
 type ServiceDescription = com.atproto.server.describeServer.$OutputBody
 
@@ -65,6 +66,15 @@ export const LoginForm = ({
   onAttemptFailed: () => void
   onPressCreateAccount: () => void
 }) => {
+  if (process.env.EXPO_PUBLIC_SUPABASE_URL) {
+    return (
+      <ChapChapLoginForm
+        onPressBack={onPressBack}
+        onAuthSuccess={onAttemptSuccess}
+      />
+    )
+  }
+
   const t = useTheme()
   const [isProcessing, setIsProcessing] = useState(false)
   const [errorField, setErrorField] = useState<
@@ -544,7 +554,7 @@ export const LoginForm = ({
       {IS_NATIVE && (
         <Text style={[a.text_md, native([a.text_center, a.mx_auto]), a.mt_sm]}>
           <Trans>
-            New to Bluesky?{' '}
+            New to ChapChap?{' '}
             <InlineLinkText
               label={l`Sign up`}
               style={[a.text_md, native(a.text_center)]}
@@ -592,7 +602,7 @@ function HostingProviderIndicator({
         {state.status === 'detected' || state.status === 'overridden' ? (
           <Trans>Hosting provider: {toNiceHostingUrl(state.pdsUrl)}</Trans>
         ) : state.status === 'email' ? (
-          <Trans>Hosting provider: Bluesky</Trans>
+          <Trans>Hosting provider: ChapChap</Trans>
         ) : (
           <Trans>Hosting provider</Trans>
         )}
