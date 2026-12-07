@@ -5,7 +5,8 @@
 - `pnpm install`
 - `pnpm web`
 
-You're all set!
+You're all set! For a production static deployment of the web export, see
+[Deploying to Vercel](./deploy-vercel.md).
 
 ### Web browser support
 
