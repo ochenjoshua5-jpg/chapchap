@@ -31,10 +31,10 @@ describe('App Clip device family', () => {
     const project = {
       addTarget: jest.fn(() => {
         configurations.CLIP_DEBUG = {
-          buildSettings: {PRODUCT_NAME: '"BlueskyClip"'},
+          buildSettings: {PRODUCT_NAME: '"ChapChapClip"'},
         }
         configurations.CLIP_RELEASE = {
-          buildSettings: {PRODUCT_NAME: '"BlueskyClip"'},
+          buildSettings: {PRODUCT_NAME: '"ChapChapClip"'},
         }
         return {uuid: 'APP_CLIP_TARGET', pbxNativeTarget: {}}
       }),
@@ -55,18 +55,18 @@ describe('App Clip device family', () => {
       name: 'Bluesky',
       slug: 'bluesky',
       version: '1.0.0',
-      ios: {bundleIdentifier: 'xyz.blueskyweb.app', ...ios},
+      ios: {bundleIdentifier: 'ochenjoshua.company.chapchap', ...ios},
       modResults: project,
     }
 
     IOSConfig.DeviceFamily.setDeviceFamily(config, {project})
-    withXcodeTarget(config, {targetName: 'BlueskyClip'})
+    withXcodeTarget(config, {targetName: 'ChapChapClip'})
 
     expect(project.addBuildPhase).toHaveBeenCalledWith(
       [
-        'BlueskyClip/AppDelegate.swift',
-        'BlueskyClip/SceneDelegate.swift',
-        'BlueskyClip/ViewController.swift',
+        'ChapChapClip/AppDelegate.swift',
+        'ChapChapClip/SceneDelegate.swift',
+        'ChapChapClip/ViewController.swift',
       ],
       'PBXSourcesBuildPhase',
       'Sources',

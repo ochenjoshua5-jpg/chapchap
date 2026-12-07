@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Sends a sample APNS payload to a booted iOS simulator. Useful for testing
-# BlueskyNSE and useNotificationsHandler without a real APNS round-trip.
+# ChapChapNSE and useNotificationsHandler without a real APNS round-trip.
 #
 # Usage:
 #   scripts/push-test/send.sh <payload-name> [--did <did>] [--device <udid>] [--bundle <id>]
@@ -15,7 +15,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PAYLOAD_DIR="$SCRIPT_DIR/payloads"
 
 device="booted"
-bundle="xyz.blueskyweb.app"
+bundle="ochenjoshua.company.chapchap"
 did="${BLUESKY_TEST_DID:-}"
 name=""
 

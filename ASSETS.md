@@ -97,7 +97,7 @@ You may refer to Bluesky by name to describe interoperability or origin — for 
 - `bskyweb/embedr-static/favicon.png`
 - `bskyweb/embedr-static/favicon-16x16.png`
 - `bskyweb/embedr-static/favicon-32x32.png`
-- `modules/BlueskyClip/Images.xcassets/AppIcon.appiconset/`
+- `modules/ChapChapClip/Images.xcassets/AppIcon.appiconset/`
 - Inline vector path data in `src/view/icons/Logo.tsx`, `src/view/icons/Logomark.tsx`, `src/view/icons/LogomarkWithType.tsx`, and `src/view/icons/Logotype.tsx`
 
 These files stay in this repository because the app needs them to build. **If you fork, replace them with your own** — that is the one thing this section asks of you. Shipping an app that looks like Bluesky is also a problem under the app stores' own rules on copycat apps, quite apart from trademark.

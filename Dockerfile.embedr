@@ -84,6 +84,6 @@ COPY --from=go-build /embedr /usr/bin/embedr
 
 CMD ["/usr/bin/embedr"]
 
-LABEL org.opencontainers.image.source=https://github.com/bluesky-social/social-app
-LABEL org.opencontainers.image.description="embed.bsky.app Web App"
+LABEL org.opencontainers.image.source=https://github.com/ochenjoshua5-jpg/chapchap
+LABEL org.opencontainers.image.description="embed.chapchap.app Web App"
 LABEL org.opencontainers.image.licenses=MIT

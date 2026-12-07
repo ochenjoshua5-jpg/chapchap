@@ -145,7 +145,7 @@ jobs:
           output: build.aab
           bump-build-number: "true"
           sentry-auth-token: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          sentry-release: xyz.blueskyweb.app@${{ steps.env.outputs.release-version }}
+          sentry-release: chapchap@${{ steps.env.outputs.release-version }}
           sentry-dist: ${{ steps.env.outputs.bundle-identifier }}
 
       - name: 📚 Get version from package.json
@@ -386,7 +386,7 @@ jobs:
 
       - name: 🏷️ Rename APK for release
         if: ${{ steps.release-check.outputs.exists == 'true' }}
-        run: cp build.apk "Bluesky-${{ needs.build.outputs.package-version }}.apk"
+        run: cp build.apk "ChapChap-${{ needs.build.outputs.package-version }}.apk"
 
       - name: 📎 Attach APK to GitHub Release
         id: attach
@@ -395,7 +395,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
-          APK: Bluesky-${{ needs.build.outputs.package-version }}.apk
+          APK: ChapChap-${{ needs.build.outputs.package-version }}.apk
         run: |
           gh release upload "$TAG" "$APK" --clobber
           url=$(gh release view "$TAG" --json url --jq .url)
@@ -409,4 +409,4 @@ jobs:
           webhook-type: incoming-webhook
           payload-templated: true
           payload: |
-            {"text": "Android APK attached to GitHub Release ${{ github.ref_name }}!\n```Asset: Bluesky-${{ needs.build.outputs.package-version }}.apk\nRelease: ${{ steps.attach.outputs.url }}```"}
+            {"text": "Android APK attached to GitHub Release ${{ github.ref_name }}!\n```Asset: ChapChap-${{ needs.build.outputs.package-version }}.apk\nRelease: ${{ steps.attach.outputs.url }}```"}

@@ -25,14 +25,14 @@ module.exports = function (_config) {
   const IS_DEV = !IS_TESTFLIGHT && !IS_PRODUCTION
 
   const ASSOCIATED_DOMAINS = [
-    'applinks:bsky.app',
-    'applinks:staging.bsky.app',
-    'appclips:bsky.app',
-    'appclips:go.bsky.app', // Allows App Clip to work when scanning QR codes
-    // Password AutoFill offers credentials saved for either site (bsky.social
+    'applinks:chapchap.app',
+    'applinks:staging.chapchap.app',
+    'appclips:chapchap.app',
+    'appclips:go.chapchap.app', // Allows App Clip to work when scanning QR codes
+    // Password AutoFill offers credentials saved for either site (chapchap.social
     // is the account host). Both serve a matching apple-app-site-association.
-    'webcredentials:bsky.app',
-    'webcredentials:bsky.social',
+    'webcredentials:chapchap.app',
+    'webcredentials:chapchap.social',
     // When testing local services, enter an ngrok (et al) domain here. It must use a standard HTTP/HTTPS port.
     ...(IS_DEV || IS_TESTFLIGHT ? [] : []),
   ]
@@ -64,9 +64,8 @@ module.exports = function (_config) {
     expo: {
       version: VERSION,
       name: 'ChapChap',
-      slug: 'bluesky',
-      scheme: 'bluesky',
-      owner: 'blueskysocial',
+      slug: 'chapchap',
+      scheme: 'chapchap',
       runtimeVersion: {
         policy: 'appVersion',
       },
@@ -75,7 +74,7 @@ module.exports = function (_config) {
       primaryColor: '#5635B5',
       ios: {
         supportsTablet: true,
-        bundleIdentifier: 'xyz.blueskyweb.app',
+        bundleIdentifier: 'ochenjoshua.company.chapchap',
         appleTeamId: process.env.EXPO_APPLE_TEAM_ID,
         config: {
           usesNonExemptEncryption: false,
@@ -103,7 +102,7 @@ module.exports = function (_config) {
             'Used to save images to your library.',
           NSPhotoLibraryUsageDescription:
             'Used for profile pictures, posts, and other kinds of content',
-          CFBundleSpokenName: 'Blue Sky',
+          CFBundleSpokenName: 'ChapChap',
           CFBundleLocalizations: [
             'en',
             'an',
@@ -152,7 +151,7 @@ module.exports = function (_config) {
         entitlements: {
           'com.apple.developer.kernel.increased-memory-limit': true,
           'com.apple.developer.kernel.extended-virtual-addressing': true,
-          'com.apple.security.application-groups': ['group.app.bsky'],
+          'com.apple.security.application-groups': ['group.ochenjoshua.company.chapchap'],
           'com.apple.developer.usernotifications.communication': true,
           // 'com.apple.developer.device-information.user-assigned-device-name': true,
           'com.apple.developer.declared-age-range': true,
@@ -217,7 +216,7 @@ module.exports = function (_config) {
           backgroundColor: '#006AFF',
         },
         googleServicesFile: './google-services.json',
-        package: 'xyz.blueskyweb.app',
+        package: 'ochenjoshua.company.chapchap',
         blockedPermissions: ['android.permission.ACCESS_FINE_LOCATION'],
         intentFilters: [
           {
@@ -226,7 +225,7 @@ module.exports = function (_config) {
             data: [
               {
                 scheme: 'https',
-                host: 'bsky.app',
+                host: 'chapchap.app',
               },
               ...(IS_DEV
                 ? [
@@ -246,7 +245,7 @@ module.exports = function (_config) {
         favicon: './assets/favicon.png',
       },
       updates: {
-        url: 'https://updates.bsky.app/manifest',
+        url: 'https://updates.chapchap.app/manifest',
         enabled: UPDATES_ENABLED,
         fallbackToCacheTimeout: 30000,
         codeSigningCertificate: UPDATES_ENABLED
@@ -320,14 +319,14 @@ module.exports = function (_config) {
         [
           'expo-widgets',
           {
-            bundleIdentifier: 'xyz.blueskyweb.app.BlueskyWidgets',
-            groupIdentifier: 'group.app.bsky',
+            bundleIdentifier: 'ochenjoshua.company.chapchap.ChapChapWidgets',
+            groupIdentifier: 'group.ochenjoshua.company.chapchap',
             enableAndroid: true,
             widgets: [
               {
                 name: 'TrendingTopicsWidget',
                 displayName: 'Trending Topics',
-                description: 'See what people are talking about on Bluesky.',
+                description: 'See what people are talking about on ChapChap.',
                 ios: {
                   contentMarginsDisabled: true,
                   supportedFamilies: [
@@ -390,7 +389,7 @@ module.exports = function (_config) {
               /** @type {[string, any]} */ ([
                 '@sentry/react-native/expo',
                 {
-                  organization: 'blueskyweb',
+                  organization: 'chapchap',
                   project: 'app',
                   url: 'https://sentry.io',
                   experimental_android: {
@@ -529,7 +528,7 @@ module.exports = function (_config) {
             },
 
             /**
-             * Bluesky+ core set
+             * ChapChap+ core set
              */
             core_aurora: {
               ios: './assets/app-icons/ios_icon_core_aurora.png',
@@ -583,7 +582,7 @@ module.exports = function (_config) {
           'expo-location',
           {
             locationWhenInUsePermission:
-              'Bluesky uses your approximate location via GPS to determine the content and features available in your region.',
+              'ChapChap uses your approximate location via GPS to determine the content and features available in your region.',
             locationAlwaysAndWhenInUsePermission: false,
             locationAlwaysPermission: false,
             motionUsagePermission: false,
@@ -595,7 +594,7 @@ module.exports = function (_config) {
           'expo-contacts',
           {
             contactsPermission:
-              'I agree to allow Bluesky to use my contacts for friend discovery until I opt out.',
+              'I agree to allow ChapChap to use my contacts for friend discovery until I opt out.',
           },
         ],
       ],
@@ -606,33 +605,33 @@ module.exports = function (_config) {
               ios: {
                 appExtensions: [
                   {
-                    targetName: 'Share-with-Bluesky',
-                    bundleIdentifier: 'xyz.blueskyweb.app.Share-with-Bluesky',
+                    targetName: 'Share-with-ChapChap',
+                    bundleIdentifier: 'ochenjoshua.company.chapchap.Share-with-ChapChap',
                     entitlements: {
                       'com.apple.security.application-groups': [
-                        'group.app.bsky',
+                        'group.ochenjoshua.company.chapchap',
                       ],
                     },
                   },
                   {
-                    targetName: 'BlueskyNSE',
-                    bundleIdentifier: 'xyz.blueskyweb.app.BlueskyNSE',
+                    targetName: 'ChapChapNSE',
+                    bundleIdentifier: 'ochenjoshua.company.chapchap.ChapChapNSE',
                     entitlements: {
                       'com.apple.security.application-groups': [
-                        'group.app.bsky',
+                        'group.ochenjoshua.company.chapchap',
                       ],
                     },
                   },
                   {
-                    targetName: 'BlueskyClip',
-                    bundleIdentifier: 'xyz.blueskyweb.app.AppClip',
-                    parentBundleIdentifier: 'xyz.blueskyweb.app',
+                    targetName: 'ChapChapClip',
+                    bundleIdentifier: 'ochenjoshua.company.chapchap.AppClip',
+                    parentBundleIdentifier: 'ochenjoshua.company.chapchap',
                     entitlements: {
                       'com.apple.security.application-groups': [
-                        'group.app.bsky',
+                        'group.ochenjoshua.company.chapchap',
                       ],
                       'com.apple.developer.parent-application-identifiers': [
-                        '$(AppIdentifierPrefix)xyz.blueskyweb.app',
+                        '$(AppIdentifierPrefix)ochenjoshua.company.chapchap',
                       ],
                       'com.apple.developer.associated-domains':
                         ASSOCIATED_DOMAINS,
@@ -642,7 +641,7 @@ module.exports = function (_config) {
               },
             },
           },
-          projectId: '55bd077a-d905-4184-9c7f-94789ba0f302',
+          projectId: 'TODO', // new EAS project for ChapChap
         },
       },
       experiments: {

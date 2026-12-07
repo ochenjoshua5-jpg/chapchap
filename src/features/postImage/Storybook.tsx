@@ -72,13 +72,13 @@ type Result = {
  * `storybookPermutations.ts`.
  *
  * To check every case on a device or simulator:
- * 1. Sign in, then open `bluesky://sys/debug?story=post-image`.
+ * 1. Sign in, then open `chapchap://sys/debug?story=post-image`.
  * 2. Wait for "Done" (`postImageStorybookDone`). Don't save source files
  *    meanwhile: Fast Refresh restarts the run and empties the folder.
  * 3. Pull the folder. Android:
- *    `adb exec-out run-as xyz.blueskyweb.app cat <path printed on the page>`
+ *    `adb exec-out run-as ochenjoshua.company.chapchap cat <path printed on the page>`
  *    for each file. iOS simulator: it's under
- *    `xcrun simctl get_app_container booted xyz.blueskyweb.app data`, in
+ *    `xcrun simctl get_app_container booted ochenjoshua.company.chapchap data`, in
  *    `Library/Caches/post-image-storybook`.
  */
 export function PostImageStorybook() {

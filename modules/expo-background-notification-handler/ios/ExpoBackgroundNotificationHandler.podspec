@@ -1,8 +1,8 @@
 Pod::Spec.new do |s|
   s.name           = 'ExpoBackgroundNotificationHandler'
   s.version        = '1.0.0'
-  s.summary        = 'Interface for BlueskyNSE preferences'
-  s.description    = 'Interface for BlueskyNSE preferenes'
+  s.summary        = 'Interface for ChapChapNSE preferences'
+  s.description    = 'Interface for ChapChapNSE preferenes'
   s.author         = ''
   s.homepage       = 'https://github.com/bluesky-social/social-app'
   s.platforms      = { :ios => '13.4', :tvos => '13.4' }

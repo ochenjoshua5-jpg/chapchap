@@ -59,7 +59,7 @@ RUN pnpm intl:build 2>&1 | tee i18n.log && \
   if grep -q "invalid syntax" "i18n.log"; then echo "\n\nFound compilation errors!\n\n" && exit 1; else echo "\n\nNo compile errors!\n\n"; fi
 
 RUN SENTRY_AUTH_TOKEN=$SENTRY_AUTH_TOKEN \
-    SENTRY_RELEASE="xyz.blueskyweb.app@${EXPO_PUBLIC_RELEASE_VERSION:-unset}" \
+    SENTRY_RELEASE="chapchap@${EXPO_PUBLIC_RELEASE_VERSION:-unset}" \
     SENTRY_DIST=$EXPO_PUBLIC_BUNDLE_IDENTIFIER \
     pnpm build-web
 
@@ -118,8 +118,8 @@ COPY --from=go-build /bskyweb /usr/bin/bskyweb
 
 CMD ["/usr/bin/bskyweb"]
 
-LABEL org.opencontainers.image.source=https://github.com/bluesky-social/social-app
-LABEL org.opencontainers.image.description="bsky.app Web App"
+LABEL org.opencontainers.image.source=https://github.com/ochenjoshua5-jpg/chapchap
+LABEL org.opencontainers.image.description="chapchap.app Web App"
 LABEL org.opencontainers.image.licenses=MIT
 
 # NOOP

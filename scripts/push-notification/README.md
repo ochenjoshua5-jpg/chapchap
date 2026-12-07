@@ -14,7 +14,7 @@ and notification-driven navigation.
 - Account-switch flow when `recipientDid` differs from the signed-in account
 - Navigation routing for each `reason` (post threads, profiles, conversations)
 
-**Does not cover** — `BlueskyNSE` (the iOS Notification Service Extension):
+**Does not cover** — `ChapChapNSE` (the iOS Notification Service Extension):
 
 - Communication Notification styling for chat messages
 - Badge increment via `mutateWithBadge`
@@ -55,7 +55,7 @@ export BLUESKY_TEST_DID=did:plc:yourdidhere
 ./send.sh follow
 ```
 
-Defaults: `--device booted`, `--bundle xyz.blueskyweb.app`. Run `./send.sh --help`
+Defaults: `--device booted`, `--bundle ochenjoshua.company.chapchap`. Run `./send.sh --help`
 for the full list of available payloads.
 
 ## Foreground vs background

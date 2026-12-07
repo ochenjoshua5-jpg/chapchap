@@ -5,8 +5,8 @@ import {
 } from '@bsky.app/alf'
 
 const DEFAULT_THEMES = createThemes({
-  defaultPalette: DEFAULT_PALETTE,
-  subduedPalette: DEFAULT_SUBDUED_PALETTE,
+  defaultPalette: {...DEFAULT_PALETTE, primary_500: '#5635B5'},
+  subduedPalette: {...DEFAULT_SUBDUED_PALETTE, primary_500: '#5635B5'},
 })
 
 export const themes = {

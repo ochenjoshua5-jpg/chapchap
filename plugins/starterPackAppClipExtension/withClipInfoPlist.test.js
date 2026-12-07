@@ -31,7 +31,7 @@ async function generateClipInfoPlist(inputConfig) {
 
   // Match Expo prebuild's registration order: custom plugins, then defaults.
   /** @type {import('expo/config-plugins').ExportedConfig} */
-  let config = withClipInfoPlist(inputConfig, {targetName: 'BlueskyClip'})
+  let config = withClipInfoPlist(inputConfig, {targetName: 'ChapChapClip'})
   config = IOSConfig.Orientation.withOrientation(config)
   config = IOSConfig.RequiresFullScreen.withRequiresFullScreen(config)
   const infoPlistMod = config.mods?.ios?.infoPlist
@@ -53,7 +53,7 @@ async function generateClipInfoPlist(inputConfig) {
 
   expect(fs.writeFileSync).toHaveBeenCalledTimes(1)
   const [targetPath, xml] = jest.mocked(fs.writeFileSync).mock.calls[0]
-  expect(targetPath).toBe('/project/ios/BlueskyClip/Info.plist')
+  expect(targetPath).toBe('/project/ios/ChapChapClip/Info.plist')
   if (typeof xml !== 'string') {
     throw new Error('Expected a plist string')
   }
