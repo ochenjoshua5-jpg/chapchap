@@ -19,6 +19,12 @@ This is ChapChap's own follow-up list for keeping the fork distinct, supportable
 - [ ] Ensure all supported application backend traffic goes only through ChapChap's Supabase project and `src/chapchap-engine`.
 - [ ] Review external services, CI secrets, deployment configuration, and environment-variable examples; remove upstream-owned endpoints and credentials.
 
+## ChapChap-owned setup blockers
+
+- [ ] Create a new EAS project, then replace `TODO_CREATE_NEW_EAS_PROJECT` in `app.config.js` for both `expo.extra.eas.projectId` and `expo.updates.url` with the matching project ID/URL.
+- [ ] Configure the EAS/CI environment variables `SENTRY_ORG` and `SENTRY_PROJECT` when enabling Sentry source-map upload/build plugins.
+- [ ] Replace the upstream `MCEmojiPicker` git pod with a pinned fork owned by ChapChap. Until that fork exists and is reviewed, this dependency remains a release blocker; current source is fetched from the upstream Bluesky Social repository.
+
 ## Rights, attribution, and release review
 
 - [ ] Read [ASSETS.md](../ASSETS.md) and verify rights for every shipped image, icon, font, illustration, and brand asset.
