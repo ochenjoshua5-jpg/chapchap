@@ -171,7 +171,7 @@ jobs:
           output: build.tar.gz
           bump-build-number: "true"
           sentry-auth-token: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          sentry-release: xyz.blueskyweb.app@${{ steps.env.outputs.release-version }}
+          sentry-release: ochenjoshua.company.chapchap@${{ steps.env.outputs.release-version }}
           sentry-dist: ${{ steps.env.outputs.bundle-identifier }}
 
       - name: 📂 Extract build artifact
@@ -371,7 +371,7 @@ jobs:
             api_key_path:"$PWD/asc_api_key.json" \
             distribute_only:true \
             app_platform:"ios" \
-            app_identifier:"xyz.blueskyweb.app" \
+            app_identifier:"ochenjoshua.company.chapchap" \
             app_version:"$APP_VERSION" \
             build_number:"$BUILD_NUMBER" \
             groups:"$TESTFLIGHT_GROUP" \

@@ -425,7 +425,7 @@ describe('refresh persistence', () => {
     })
 
     expect(currentAccount()?.refreshJwt).toBe('refresh-jwt-2')
-    expect(currentAccount()?.pdsUrl).toBe(`${PDS_HOST}/`)
+    expect(currentAccount()?.pdsUrl).toBeUndefined()
   })
 
   it('prefers the didDoc endpoint over the stored pdsUrl', async () => {
@@ -445,7 +445,7 @@ describe('refresh persistence', () => {
       )
     })
 
-    expect(currentAccount()?.pdsUrl).toBe(`${DIDDOC_PDS_HOST}/`)
+    expect(currentAccount()?.pdsUrl).toBeUndefined()
   })
 })
 

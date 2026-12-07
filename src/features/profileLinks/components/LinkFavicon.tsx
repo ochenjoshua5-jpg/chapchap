@@ -1,7 +1,6 @@
 import {useState} from 'react'
 import {type StyleProp, View, type ViewStyle} from 'react-native'
 import {Image} from 'expo-image'
-import {getBlobCidString} from '@atproto/lex'
 
 import {atoms as a} from '#/alf'
 import {ButtonIcon} from '#/components/Button'
@@ -15,11 +14,19 @@ import {type ProfileLink} from '../types'
  */
 export function linkFaviconUrl(
   link: ProfileLink,
-  did: string | undefined,
+  _did: string | undefined,
 ): string | undefined {
-  if (link.iconUrl) return link.iconUrl
-  if (!link.icon || !did) return undefined
-  return `https://cdn.bsky.app/img/avatar_thumbnail/plain/${did}/${getBlobCidString(link.icon)}@png`
+  if (link.iconUrl) {
+    try {
+      const host = new URL(link.iconUrl).hostname
+      if (/(^|\.)bsky\.[a-z0-9.-]+$/i.test(host) || /(^|\.)atproto\.com$/i.test(host)) return undefined
+    } catch {
+      return undefined
+    }
+    return link.iconUrl
+  }
+  // ChapChap does not proxy repository blobs; do not request the retired CDN.
+  return undefined
 }
 
 /**

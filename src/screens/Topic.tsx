@@ -43,7 +43,7 @@ export default function TopicScreen({
   }, [topic])
 
   const onShare = useCallback(() => {
-    const url = new URL('https://bsky.app')
+    const url = new URL('https://chapchap.app')
     url.pathname = `/topic/${topic}`
     void shareUrl(url.toString())
   }, [topic])

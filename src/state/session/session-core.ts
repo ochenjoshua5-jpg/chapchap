@@ -1,14 +1,11 @@
 import {type Client} from '@atproto/lex'
 import {
-  PasswordSession,
   type PasswordSessionOptions,
   type SessionData,
 } from '@atproto/lex-password-session'
 import {type DidString} from '@atproto/syntax'
 
-import {PUBLIC_BSKY_SERVICE} from '#/lib/constants'
-import {canParseUrl} from '#/lib/strings/url-helpers'
-import {CHAPCHAP_BACKEND} from '#/env'
+import {CHAPCHAP_SERVICE} from '#/lib/constants'
 import {logger} from '#/logger'
 import {ChapChapSession} from '#/chapchap-engine/ChapChapSession'
 import {prefetchAgeAssuranceServerData} from '#/ageAssurance/data'
@@ -19,7 +16,6 @@ import {
   buildPdsClient,
   getPublicAppviewClient,
   getUnauthenticatedThrowingClient,
-  routeSessionToPds,
 } from './clients'
 import {addSessionErrorLog} from './logging'
 import {
@@ -47,7 +43,7 @@ export type {AtpSessionEvent} from './types'
  * `ChapChapSession` (Supabase engine stack) that the bundle layer touches:
  * `did`, `destroyed`, `session`, `refresh` and `fetchHandler`. Keeping the
  * bundle functions typed to this interface lets either backend be plugged in
- * behind `CHAPCHAP_BACKEND` without changing screens or components.
+ * behind `Supabase backend` without changing screens or components.
  */
 export interface EngineSession {
   did: DidString
@@ -55,6 +51,8 @@ export interface EngineSession {
   session: SessionData
   refresh(): Promise<SessionData>
   fetchHandler(path: string, init?: RequestInit): Promise<Response>
+  /** Local disposal without revoking the remote auth session. */
+  dispose?(): void
 }
 
 /**
@@ -63,12 +61,8 @@ export interface EngineSession {
  * `PasswordSession`'s getters throw once the session is destroyed, so the read
  * is guarded and falls back to the public service.
  */
-function deriveServiceUrl(session: EngineSession | null): URL {
-  return new URL(
-    session && !session.destroyed
-      ? session.session.service
-      : PUBLIC_BSKY_SERVICE,
-  )
+function deriveServiceUrl(_session: EngineSession | null): URL {
+  return new URL(CHAPCHAP_SERVICE)
 }
 
 /** The three clients over one session, the bundle's sole auth core. */
@@ -101,34 +95,13 @@ export function registerBundleKillSwitch(
   bundleKillSwitches.set(bundle, kill)
 }
 
-/**
- * Build the three clients over a session.
- *
- * `storedPdsUrl` pins PDS routing for requests made before a refresh has
- * delivered a didDoc - see {@link routeSessionToPds}, which explains why the
- * session's own routing is not sufficient in that window. With no stored url
- * there is nothing better to pin to, so the clients go straight over the
- * session and it resolves them against its own service.
- */
-export function buildBundle(
-  session: EngineSession,
-  storedPdsUrl?: string,
-): SessionBundle {
-  /*
-   * The stored url is persisted data and may be malformed (legacy writes,
-   * corruption). `routeSessionToPds` feeds it to `new URL()` on every request,
-   * so an invalid value would throw from every client call; discard it here
-   * and let the session route against its own service instead.
-   */
-  const agent =
-    storedPdsUrl && canParseUrl(storedPdsUrl)
-      ? routeSessionToPds(session, storedPdsUrl)
-      : session
+/** Build all authenticated clients over the Supabase-backed session. */
+export function buildBundle(session: EngineSession): SessionBundle {
   return {
     session,
-    appviewClient: buildAppviewClient(agent),
-    pdsClient: buildPdsClient(agent),
-    chatClient: buildChatClient(agent),
+    appviewClient: buildAppviewClient(session),
+    pdsClient: buildPdsClient(session),
+    chatClient: buildChatClient(session),
     get service() {
       return deriveServiceUrl(session)
     },
@@ -247,9 +220,7 @@ export function createPublicSessionBundle(): PublicSessionBundle {
     pdsClient: getUnauthenticatedThrowingClient(),
     chatClient: getUnauthenticatedThrowingClient(),
     service: new URL(
-      CHAPCHAP_BACKEND === 'supabase'
-        ? process.env.EXPO_PUBLIC_SUPABASE_URL ?? PUBLIC_BSKY_SERVICE
-        : PUBLIC_BSKY_SERVICE,
+      CHAPCHAP_SERVICE,
     ),
   }
 }
@@ -314,21 +285,17 @@ export async function createSessionBundleAndResume(
 
   let session: EngineSession
   const sessionData = sessionAccountToSessionData(storedAccount)
-  if (CHAPCHAP_BACKEND === 'supabase') {
-    if (isSessionExpired(storedAccount)) {
-      session = await ChapChapSession.resume(sessionData, hooks)
-    } else {
-      // Sync fast path: trust the stored tokens, no network.
-      session = new ChapChapSession(sessionData, hooks)
-    }
-  } else if (isSessionExpired(storedAccount)) {
-    session = await PasswordSession.resume(sessionData, hooks)
+  if (isSessionExpired(storedAccount)) {
+    session = await ChapChapSession.resume(sessionData, hooks)
   } else {
     // Sync fast path: trust the stored tokens, no network.
-    session = new PasswordSession(sessionData, hooks)
+    session = new ChapChapSession(sessionData, hooks)
   }
-  bundle = buildBundle(session, storedAccount.pdsUrl)
-  registerBundleKillSwitch(bundle, hooks.kill)
+  bundle = buildBundle(session)
+  registerBundleKillSwitch(bundle, () => {
+    hooks.kill()
+    session.dispose?.()
+  })
   // The returned account is captured again after asynchronous preparation.
   const earlyAccount =
     sessionDataToSessionAccount(
@@ -384,24 +351,16 @@ export async function createSessionBundleAndLogin(
   })
 
   let session: EngineSession
-  if (CHAPCHAP_BACKEND === 'supabase') {
-    session = await ChapChapSession.login(
-      {service, identifier, password, authFactorToken},
-      hooks,
-    )
-  } else {
-    session = await PasswordSession.login({
-      ...hooks,
-      service,
-      identifier,
-      password,
-      authFactorToken,
-      allowTakendown: true,
-    })
-  }
+  session = await ChapChapSession.login(
+    {service, identifier, password, authFactorToken},
+    hooks,
+  )
 
   bundle = buildBundle(session)
-  registerBundleKillSwitch(bundle, hooks.kill)
+  registerBundleKillSwitch(bundle, () => {
+    hooks.kill()
+    session.dispose?.()
+  })
   // Seed the hook's did before it is armed.
   const earlyAccount = sessionDataToSessionAccountOrThrow(session)
   accountDid = earlyAccount.did
@@ -442,19 +401,15 @@ export function createSessionBundleFromStoredAccount(
     getDid: () => storedAccount.did,
   })
   let session: EngineSession
-  if (CHAPCHAP_BACKEND === 'supabase') {
-    session = new ChapChapSession(
-      sessionAccountToSessionData(storedAccount),
-      hooks,
-    )
-  } else {
-    session = new PasswordSession(
-      sessionAccountToSessionData(storedAccount),
-      hooks,
-    )
-  }
-  bundle = buildBundle(session, storedAccount.pdsUrl)
-  registerBundleKillSwitch(bundle, hooks.kill)
+  session = new ChapChapSession(
+    sessionAccountToSessionData(storedAccount),
+    hooks,
+  )
+  bundle = buildBundle(session)
+  registerBundleKillSwitch(bundle, () => {
+    hooks.kill()
+    session.dispose?.()
+  })
   configureModerationForAccount(bundle, storedAccount)
 
   const account = session.destroyed

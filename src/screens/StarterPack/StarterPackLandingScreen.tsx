@@ -354,7 +354,7 @@ function LandingScreenLoaded({
       {IS_WEB && (
         <meta
           name="apple-itunes-app"
-          content="app-id=xyz.blueskyweb.app, app-clip-bundle-id=xyz.blueskyweb.app.AppClip, app-clip-display=card"
+          content="app-id=ochenjoshua.company.chapchap, app-clip-bundle-id=ochenjoshua.company.chapchap.AppClip, app-clip-display=card"
         />
       )}
     </View>

@@ -7641,8 +7641,8 @@ msgstr "我瞭解"
 
 #. placeholder {0}: currentAccount.handle
 #: src/components/contacts/screens/ViewMatches.tsx:586
-msgid "I'm on Bluesky as {0} - come find me! https://bsky.app/download"
-msgstr "我在 Bluesky 上的帳號是 {0} - 快來加入我的行列吧! https://bsky.app/download"
+msgid "I'm on Bluesky as {0} - come find me! https://chapchap.app/download"
+msgstr "我在 Bluesky 上的帳號是 {0} - 快來加入我的行列吧! https://chapchap.app/download"
 
 #: src/components/Lightbox/Lightbox.web.tsx:252
 msgid "If alt text is long, toggles alt text expanded state"

@@ -47,7 +47,7 @@ const AgeAssuranceStateContext = createContext<{
   flags: {
     isAgeRestricted: false,
     adultContentDisabled: false,
-    chatDisabled: false,
+    chatDisabled: true,
     groupChatDisabled: false,
     hasDeclaredAge: false,
     isDeclaredUnderAdultAge: false,

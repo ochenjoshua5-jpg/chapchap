@@ -1,5 +1,5 @@
 {
-  "name": "bsky.app",
+  "name": "chapchap",
   "version": "1.140.0",
   "private": true,
   "sideEffects": [
@@ -71,7 +71,7 @@
     "test-watch": "NODE_ENV=test jest --watchAll",
     "test-ci": "NODE_ENV=test jest --ci --forceExit --reporters=default --reporters=jest-junit",
     "test-coverage": "NODE_ENV=test jest --coverage",
-    "lint": "oxlint --quiet src modules && node scripts/check-sentry-browser-version.mjs",
+    "lint": "oxlint --quiet src modules && node scripts/check-sentry-browser-version.mjs && bash scripts/check-no-bluesky-backend.sh",
     "lint-native": "swiftlint ./modules && ktlint ./modules",
     "lint-native:fix": "swiftlint --fix ./modules && ktlint --format ./modules",
     "lexicons:generate": "lex build --clear --index-file --import-ext ''",
@@ -89,7 +89,7 @@
     "e2e:run": "maestro test",
     "perf:test": "NODE_ENV=test maestro test",
     "perf:test:run": "NODE_ENV=test maestro test __e2e__/perf-test.yml",
-    "perf:test:measure": "NODE_ENV=test flashlight test --bundleId xyz.blueskyweb.app --testCommand \"pnpm perf:test\" --duration 150000 --resultsFilePath .perf/results.json",
+    "perf:test:measure": "NODE_ENV=test flashlight test --bundleId ochenjoshua.company.chapchap --testCommand \"pnpm perf:test\" --duration 150000 --resultsFilePath .perf/results.json",
     "perf:test:results": "NODE_ENV=test flashlight report .perf/results.json",
     "perf:measure": "NODE_ENV=test flashlight measure",
     "intl:build": "pnpm intl:extract:all && pnpm intl:compile",
@@ -111,7 +111,8 @@
     "icons:generate": "node ./scripts/icons/generate.mts",
     "icons:check": "node ./scripts/icons/generate.mts --check",
     "icons:test": "node --test ./scripts/icons/lib.test.mts",
-    "prettier": "prettier --check ."
+    "prettier": "prettier --check .",
+    "check:no-bluesky-backend": "bash scripts/check-no-bluesky-backend.sh"
   },
   "dependencies": {
     "@atproto/common-web": "0.5.10",

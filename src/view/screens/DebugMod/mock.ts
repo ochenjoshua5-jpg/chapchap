@@ -5,7 +5,7 @@ import {type app, type com} from '#/lexicons'
 const FAKE_CID = 'bafyreiclp443lavogvhj3d2ob2cxbfuscni2k5jk7bebjzg7khl3esabwq'
 
 const FAKE_IMAGE =
-  'https://bsky.social/about/images/social-card-default-gradient.png'
+  'https://chapchap.app/about/images/social-card-default-gradient.png'
 
 /*
  * Local test-data builders for this dev-only moderation debug screen. These

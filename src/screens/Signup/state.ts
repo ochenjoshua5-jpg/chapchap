@@ -3,7 +3,7 @@ import {LayoutAnimation} from 'react-native'
 import {useLingui} from '@lingui/react/macro'
 import * as EmailValidator from 'email-validator'
 
-import {DEFAULT_SERVICE} from '#/lib/constants'
+import {CHAPCHAP_SERVICE} from '#/lib/constants'
 import {cleanError, isNetworkError} from '#/lib/strings/errors'
 import {createFullHandle} from '#/lib/strings/handles'
 import {getAge} from '#/lib/strings/time'
@@ -83,7 +83,7 @@ export const initialState: SignupState = {
   activeStep: SignupStep.INFO,
   screenTransitionDirection: 'Forward',
 
-  serviceUrl: DEFAULT_SERVICE,
+  serviceUrl: CHAPCHAP_SERVICE,
   serviceDescription: undefined,
   userDomain: '',
   dateOfBirth: undefined,

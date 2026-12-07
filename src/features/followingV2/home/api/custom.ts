@@ -9,7 +9,7 @@ import {
   createBskyTopicsHeader,
   isBlueskyOwnedFeed,
 } from '#/lib/api/feed/utils'
-import {PUBLIC_APPVIEW} from '#/lib/constants'
+import {getPublicAppviewClient} from '#/state/session/clients'
 import {createLexClient} from '#/lib/lexClient'
 import {
   getAppLanguageAsContentLanguage,
@@ -115,28 +115,8 @@ export class CustomFeedAPI implements FeedAPI {
   }
 }
 
-let loggedOutAppviewClient: Client | undefined
-
-/**
- * The unauthenticated {@link Client} for logged-out feed reads, pointed at the
- * direct appview ({@link PUBLIC_APPVIEW}, `api.bsky.app`).
- *
- * Deliberately NOT the public appview client (`public.api.bsky.app`): that host
- * fronts a cache which does not vary on `Accept-Language`, so it would answer a
- * language-filtered read from another language's cached body. The direct
- * appview respects the header (verified 2026-08-04), at the cost of not being
- * cached. See {@link loggedOutFetch}.
- *
- * A single module-level instance, because there is no session to scope it to.
- * Like the public chat client, it uses plain `fetch` rather than
- * `networkAwareFetch`, matching the ad-hoc fetch it replaces: this read has its
- * own failure handling and should not move the app-wide network signal.
- */
 function getLoggedOutAppviewClient(): Client {
-  return (loggedOutAppviewClient ??= createLexClient(
-    {service: PUBLIC_APPVIEW},
-    {includeDeviceSessionHeaders: false},
-  ))
+  return getPublicAppviewClient()
 }
 
 /*

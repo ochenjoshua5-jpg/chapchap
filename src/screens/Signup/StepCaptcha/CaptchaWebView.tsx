@@ -1,15 +1,11 @@
-import {useMemo, useRef} from 'react'
+import {useRef} from 'react'
 import {WebView, type WebViewNavigation} from 'react-native-webview'
 import {type ShouldStartLoadRequest} from 'react-native-webview/lib/WebViewTypes'
 
 import {type CaptchaWebViewProps} from './CaptchaWebView.shared'
 
 const ALLOWED_HOSTS = [
-  'bsky.social',
-  'bsky.app',
-  'staging.bsky.app',
-  'staging.bsky.dev',
-  'app.staging.bsky.dev',
+  'chapchap.app',
   'js.hcaptcha.com',
   'newassets.hcaptcha.com',
   'api2.hcaptcha.com',
@@ -26,19 +22,11 @@ function safeHost(url: string): string {
 export function CaptchaWebView({
   url,
   stateParam,
-  state,
   onSuccess,
   onError,
   onBlockedLoad,
 }: CaptchaWebViewProps) {
-  const redirectHost = useMemo(() => {
-    if (!state?.serviceUrl) return 'bsky.app'
-
-    return state?.serviceUrl &&
-      new URL(state?.serviceUrl).host === 'staging.bsky.dev'
-      ? 'app.staging.bsky.dev'
-      : 'bsky.app'
-  }, [state?.serviceUrl])
+  const redirectHost = 'chapchap.app'
 
   const wasSuccessful = useRef(false)
 

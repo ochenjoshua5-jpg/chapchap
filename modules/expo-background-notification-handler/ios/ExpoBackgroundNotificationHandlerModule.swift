@@ -1,6 +1,6 @@
 import ExpoModulesCore
 
-let APP_GROUP = "group.app.bsky"
+let APP_GROUP = "group.ochenjoshua.company.chapchap"
 
 let DEFAULTS: [String: Any] = [
   "playSoundChat": true,

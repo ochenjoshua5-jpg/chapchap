@@ -1,6 +1,6 @@
 /**
  * ChapChap web E2E proof, steps (a)-(l).
- * Run with CHAPCHAP_BACKEND=supabase build/dev server. DEV project only.
+ * Run against a configured ChapChap Supabase development project only.
  * Credentials come from env vars; nothing secret is stored in this file.
  *
  *   E2E_ADMIN1_USER=admin1.naalyass.ug  E2E_ADMIN1_PASS=...

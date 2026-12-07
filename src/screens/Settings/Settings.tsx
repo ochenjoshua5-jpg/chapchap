@@ -23,7 +23,6 @@ import * as persisted from '#/state/persisted'
 import {clearStorage} from '#/state/persisted'
 import {useModerationOpts} from '#/state/preferences/moderation-opts'
 import {useDeleteActorDeclaration} from '#/state/queries/messages/actor-declaration'
-import {useModerationInboxUnreadCountQuery} from '#/state/queries/moderation-inbox'
 import {useProfileQuery, useProfilesQuery} from '#/state/queries/profile'
 import {
   type SessionAccount,
@@ -35,7 +34,6 @@ import {useOnboardingDispatch} from '#/state/shell'
 import {useLoggedOutViewControls} from '#/state/shell/logged-out'
 import {useCloseAllActiveElements} from '#/state/util'
 import {UserAvatar} from '#/view/com/util/UserAvatar'
-import {GrowthbookDialog} from '#/screens/Settings/components/GrowthbookDialog'
 import * as SettingsList from '#/screens/Settings/components/SettingsList'
 import {atoms as a, tokens, useBreakpoints, useTheme} from '#/alf'
 import {AgeAssuranceDismissibleNotice} from '#/components/ageAssurance/AgeAssuranceDismissibleNotice'
@@ -62,7 +60,6 @@ import {
   PersonPlus_Stroke2_Corner2_Rounded as PersonPlusIcon,
   PersonX_Stroke2_Corner0_Rounded as PersonXIcon,
 } from '#/components/icons/Person'
-import {RaisingHand4Finger_Stroke2_Corner2_Rounded as HandIcon} from '#/components/icons/RaisingHand'
 import {Window_Stroke2_Corner2_Rounded as WindowIcon} from '#/components/icons/Window'
 import * as Layout from '#/components/Layout'
 import {Loader} from '#/components/Loader'
@@ -83,8 +80,6 @@ type Props = NativeStackScreenProps<CommonNavigatorParams, 'Settings'>
 export function SettingsScreen({}: Props) {
   const ax = useAnalytics()
   const {t: l} = useLingui()
-  const unreadCountQuery = useModerationInboxUnreadCountQuery()
-  const unreadCount = unreadCountQuery.data?.unreadCounts.total ?? 0
   const reducedMotion = useReducedMotion()
   const {logoutEveryAccount} = useSessionApi()
   const {accounts, currentAccount} = useSession()
@@ -196,23 +191,6 @@ export function SettingsScreen({}: Props) {
             <SettingsList.ItemText>
               <Trans>Privacy and security</Trans>
             </SettingsList.ItemText>
-          </SettingsList.LinkItem>
-          <SettingsList.LinkItem
-            to="/moderation"
-            label={l`Moderation tools`}
-            accessibilityHint={
-              unreadCount > 0
-                ? plural(unreadCount, {
-                    one: '# unread update',
-                    other: '# unread updates',
-                  })
-                : undefined
-            }>
-            <SettingsList.ItemIcon icon={HandIcon} />
-            <SettingsList.ItemText>
-              <Trans>Moderation tools</Trans>
-            </SettingsList.ItemText>
-            <SettingsList.BadgeCount count={unreadCount} />
           </SettingsList.LinkItem>
           <SettingsList.LinkItem
             to="/settings/notifications"
@@ -410,7 +388,6 @@ function DevOptions() {
     currentChannel,
   } = useApplyPullRequestOTAUpdate()
   const [actyNotifNudged, setActyNotifNudged] = useActivitySubscriptionsNudged()
-  const growthbookControl = useDialogControl()
 
   const resetOnboarding = () => {
     navigation.dispatch(
@@ -473,14 +450,6 @@ function DevOptions() {
           <Trans>System log</Trans>
         </SettingsList.ItemText>
       </SettingsList.PressableItem>
-      <SettingsList.PressableItem
-        onPress={() => growthbookControl.open()}
-        label={l`View GrowthBook information`}>
-        <SettingsList.ItemText>
-          <Trans>GrowthBook</Trans>
-        </SettingsList.ItemText>
-      </SettingsList.PressableItem>
-      <GrowthbookDialog control={growthbookControl} />
       <SettingsList.PressableItem
         onPress={() => navigation.navigate('Debug')}
         label={l`Open storybook page`}>

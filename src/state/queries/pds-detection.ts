@@ -1,15 +1,11 @@
 import {useState} from 'react'
-import {type DidDocument, getPdsEndpoint} from '@atproto/common-web'
-import {type HandleString} from '@atproto/syntax'
 import {useQuery, useQueryClient} from '@tanstack/react-query'
 
-import {DEFAULT_SERVICE} from '#/lib/constants'
+import {CHAPCHAP_SERVICE} from '#/lib/constants'
 import {useDebouncedValue} from '#/lib/hooks/useDebouncedValue'
 import {isNetworkError} from '#/lib/strings/errors'
 import {logger} from '#/logger'
 import {STALE} from '#/state/queries'
-import {getPublicAppviewClient} from '#/state/session/clients'
-import {com} from '#/lexicons'
 
 const RQKEY_ROOT = 'pds-detection'
 export const RQKEY = (identifier: string) => [RQKEY_ROOT, identifier]
@@ -26,174 +22,13 @@ function normalizeIdentifier(identifier: string): string {
 }
 
 /**
- * Per-request timeout for identity/PDS resolution network calls. Without it a
- * hanging plc.directory / did:web `.well-known` fetch (or handle resolution)
- * could leave the sign-in button spinning indefinitely.
- */
-const RESOLVE_TIMEOUT = 20e3
-
-/**
- * Run a resolution network op with a per-request timeout. `run` receives an
- * `AbortSignal` that fires after `RESOLVE_TIMEOUT`, so callers that support
- * cancellation (fetch, the XRPC client) abort the in-flight request. A timeout
- * is surfaced as a network error so the caller fails the login rather than
- * silently falling back to the default service.
- */
-async function withResolveTimeout<T>(
-  run: (signal: AbortSignal) => Promise<T>,
-): Promise<T> {
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), RESOLVE_TIMEOUT)
-  try {
-    return await run(controller.signal)
-  } catch (err) {
-    if (controller.signal.aborted) {
-      throw new Error('Network request failed: resolution timed out')
-    }
-    throw err
-  } finally {
-    clearTimeout(timer)
-  }
-}
-
-/**
- * Whether a non-ok HTTP status from an identity fetch is server-side or
- * transient (5xx or 429) rather than a genuine "not found / invalid" (other
- * 4xx). Transient statuses must not be treated as "identity doesn't exist",
- * since that would silently fall back to the default service.
- */
-function isTransientHttpStatus(status: number): boolean {
-  return status >= 500 || status === 429
-}
-
-/**
- * Resolve a DID document without a session.
- *
- * `com.atproto.identity.resolveIdentity` would give us the DID doc in a single
- * call, but it requires auth on the entryway and is not implemented on the
- * appview, so it is unusable here. Instead we resolve the DID doc directly:
- * `did:plc` via the PLC directory, `did:web` via its `.well-known` endpoint.
- *
- * Returns `null` for a genuine "not found / invalid" response (a 4xx or an
- * unsupported DID method). Throws a network error for transient server-side
- * failures (5xx, 429) so the caller fails the login rather than silently
- * submitting the password to the default service during, e.g., a plc.directory
- * blip.
- */
-async function resolveDidDoc(
-  did: string,
-  signal?: AbortSignal,
-): Promise<DidDocument | null> {
-  if (did.startsWith('did:plc:')) {
-    const res = await fetch(`https://plc.directory/${did}`, {signal})
-    if (!res.ok) {
-      logger.debug('pds-detection: plc.directory returned non-ok status', {
-        did,
-        status: res.status,
-      })
-      if (isTransientHttpStatus(res.status)) {
-        throw new Error(
-          `Network request failed: plc.directory returned ${res.status}`,
-        )
-      }
-      return null
-    }
-    return (await res.json()) as DidDocument
-  }
-  if (did.startsWith('did:web:')) {
-    const domain = did.slice('did:web:'.length)
-    /*
-     * did:web method-specific ids are domains; a `:` would indicate a path
-     * component, which the network does not support. Reject those rather than
-     * building a malformed URL.
-     */
-    if (domain.includes(':')) return null
-    const res = await fetch(
-      `https://${decodeURIComponent(domain)}/.well-known/did.json`,
-      {signal},
-    )
-    if (!res.ok) {
-      logger.debug(
-        'pds-detection: did:web .well-known returned non-ok status',
-        {
-          did,
-          status: res.status,
-        },
-      )
-      if (isTransientHttpStatus(res.status)) {
-        throw new Error(
-          `Network request failed: did:web .well-known returned ${res.status}`,
-        )
-      }
-      return null
-    }
-    return (await res.json()) as DidDocument
-  }
-  logger.debug('pds-detection: unsupported DID method', {did})
-  return null
-}
-
-/**
- * Resolve the identity behind a given identifier (handle or DID).
- *
- * Returns the resolved DID together with the PDS URL declared by its DID
- * document (verbatim). `pdsUrl` is `null` when the DID resolved but its
- * document declares no PDS endpoint. Returns `null` altogether when the
- * identifier itself cannot be resolved (unknown handle, broken identity,
- * unsupported DID method).
- *
- * Rethrows only on genuine network errors, so a "not found" during typing
- * stays quiet.
+ * ChapChap accounts are hosted by Supabase and do not use PLC or did:web PDS
+ * discovery. Provider autodetection is intentionally disabled.
  */
 export async function resolvePdsForIdentifier(
-  identifier: string,
+  _identifier: string,
 ): Promise<{did: string; pdsUrl: string | null} | null> {
-  const norm = normalizeIdentifier(identifier)
-  /*
-   * Resolution runs without a session, so this uses the public appview client
-   * rather than a session-scoped one. It matches the unauthenticated,
-   * unproxied public agent this previously constructed by hand.
-   */
-  const client = getPublicAppviewClient()
-  try {
-    let did: string
-    if (norm.startsWith('did:')) {
-      did = norm
-    } else {
-      const data = await withResolveTimeout(signal =>
-        client.call(
-          com.atproto.identity.resolveHandle,
-          {handle: norm as HandleString},
-          {signal},
-        ),
-      )
-      did = data.did
-    }
-    logger.debug('pds-detection: resolved identifier to DID', {
-      identifier: norm,
-      did,
-    })
-    const doc = await withResolveTimeout(signal => resolveDidDoc(did, signal))
-    logger.debug('pds-detection: resolved DID doc', {
-      did,
-      foundDoc: !!doc,
-    })
-    if (!doc) return null
-    const pds = getPdsEndpoint(doc)
-    logger.debug('pds-detection: got PDS endpoint', {
-      did,
-      pds: pds ?? null,
-    })
-    return {did, pdsUrl: pds ?? null}
-  } catch (err) {
-    logger.debug('pds-detection: resolution failed', {
-      identifier: norm,
-      error: String(err),
-      isNetworkError: isNetworkError(err),
-    })
-    if (isNetworkError(err)) throw err
-    return null
-  }
+  return null
 }
 
 /**
@@ -241,7 +76,7 @@ export type HostingProviderState =
  */
 export function useHostingProvider({
   identifier,
-  defaultService = DEFAULT_SERVICE,
+  defaultService = CHAPCHAP_SERVICE,
 }: {
   identifier: string
   defaultService?: string

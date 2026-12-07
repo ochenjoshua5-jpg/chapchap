@@ -1,4 +1,4 @@
-appId: xyz.blueskyweb.app
+appId: ochenjoshua.company.chapchap
 ---
 # On Android, name the permissions to grant rather than taking launchApp's
 # default (all: allow). To grant "all", Maestro pulls the whole debug APK over
@@ -9,7 +9,7 @@ appId: xyz.blueskyweb.app
       platform: Android
     commands:
       - launchApp:
-          appId: "xyz.blueskyweb.app"
+          appId: "ochenjoshua.company.chapchap"
           clearState: true
           permissions:
             notifications: allow
@@ -22,7 +22,7 @@ appId: xyz.blueskyweb.app
       platform: iOS
     commands:
       - launchApp:
-          appId: "xyz.blueskyweb.app"
+          appId: "ochenjoshua.company.chapchap"
           clearState: true
       # The "Open in “Bluesky”?" prompt from an openLink belongs to SpringBoard,
       # so a flow that left it up would cover "Sign in" in every later flow.

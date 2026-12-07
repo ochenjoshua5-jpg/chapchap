@@ -133,10 +133,10 @@ export const DebugModScreen = ({}: NativeStackScreenProps<
       }),
     })
     mockedProfile.did = did
-    mockedProfile.avatar = 'https://bsky.social/about/images/favicon-32x32.png'
+    mockedProfile.avatar = 'https://chapchap.app/about/images/favicon-32x32.png'
     // @ts-expect-error ProfileViewBasic is close enough -esb
     mockedProfile.banner =
-      'https://bsky.social/about/images/social-card-default-gradient.png'
+      'https://chapchap.app/about/images/social-card-default-gradient.png'
     return mockedProfile
   }, [scenario, target, label, isSelfLabel, did, isFollowing, currentAccount])
 

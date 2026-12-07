@@ -3,13 +3,18 @@ import {logger} from '#/logger'
 export function useShortenLink() {
   return async (inputUrl: string): Promise<{url: string}> => {
     const url = new URL(inputUrl)
-    const res = await fetch('https://go.bsky.app/link', {
+    const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL
+    const anonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY
+    if (!supabaseUrl || !anonKey) return {url: inputUrl}
+    const res = await fetch(`${supabaseUrl}/functions/v1/shorten-link`, {
       method: 'POST',
       body: JSON.stringify({
         path: url.pathname,
       }),
       headers: {
         'Content-Type': 'application/json',
+        apikey: anonKey,
+        Authorization: `Bearer ${anonKey}`,
       },
     })
 

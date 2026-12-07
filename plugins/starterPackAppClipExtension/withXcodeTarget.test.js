@@ -55,7 +55,7 @@ describe('App Clip device family', () => {
       name: 'Bluesky',
       slug: 'bluesky',
       version: '1.0.0',
-      ios: {bundleIdentifier: 'xyz.blueskyweb.app', ...ios},
+      ios: {bundleIdentifier: 'ochenjoshua.company.chapchap', ...ios},
       modResults: project,
     }
 

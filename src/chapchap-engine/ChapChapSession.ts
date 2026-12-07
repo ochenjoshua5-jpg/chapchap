@@ -94,6 +94,7 @@ export class ChapChapSession {
    * layer. Unknown NSIDs return a valid empty JSON body (200).
    */
   async fetchHandler(path: string, init?: RequestInit): Promise<Response> {
+    if (this.#destroyed) throw new Error('session disposed')
     let nsid: string
     try {
       const match = path.match(/^\/xrpc\/([^?]+)(\?.*)?$/)
@@ -346,6 +347,11 @@ export class ChapChapSession {
     this.#email = data.email ?? ''
     this.#emailConfirmed = Boolean(data.emailConfirmed)
     return this.session
+  }
+
+  /** Mark this session unusable locally without revoking its Supabase token. */
+  dispose(): void {
+    this.#destroyed = true
   }
 
   /**

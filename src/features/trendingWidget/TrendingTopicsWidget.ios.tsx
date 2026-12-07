@@ -62,7 +62,7 @@ function TrendingTopicsWidget(
    * Explore, tagged for `trendingWidget:explore:click` (see links.ts). Small
    * widgets can't contain links, so this is their only tap target.
    */
-  const rootDestination = `https://bsky.app/search?ref_src=widget&ref_size=${environment.widgetFamily}`
+  const rootDestination = `https://chapchap.app/search?ref_src=widget&ref_size=${environment.widgetFamily}`
 
   function TopicRow({
     topic,

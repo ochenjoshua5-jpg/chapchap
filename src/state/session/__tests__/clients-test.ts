@@ -18,8 +18,8 @@ jest.mock('jwt-decode', () => ({
   },
 }))
 
-import {BLUESKY_PROXY_HEADER, CHAT_PROXY_SERVICE} from '#/lib/constants'
 import {app, chat, com} from '#/lexicons'
+import {CHAPCHAP_SERVICE} from '#/lib/constants'
 import {configureGlobalAppLabelers} from '../additional-moderation-authorities'
 import {
   buildAppviewClient,
@@ -27,7 +27,6 @@ import {
   buildPdsClient,
   getUnauthenticatedThrowingClient,
   NotAuthenticatedError,
-  routeSessionToPds,
 } from '../clients'
 import {sessionAccountToSessionData} from '../session-data'
 import {
@@ -41,7 +40,6 @@ import {
   makeMockFetch,
   type MockFetch,
   PDS_HOST,
-  SERVICE,
   urlsOf,
 } from './mock-fetch'
 
@@ -106,14 +104,14 @@ describe('buildAppviewClient', () => {
     expect(urlsOf(fetchMock).join()).toContain(`actor=${HANDLE}`)
   })
 
-  it('emits the appview proxy header', async () => {
+  it('does not emit an external appview proxy header', async () => {
     const client = buildAppviewClient(makeSession(fetchMock))
 
     await client.call(app.bsky.actor.getProfile, {actor: HANDLE})
 
     expect(
       headersFor(fetchMock, 'app.bsky.actor.getProfile').get('atproto-proxy'),
-    ).toBe(BLUESKY_PROXY_HEADER.get())
+    ).toBeNull()
   })
 
   it('emits the device and session headers', async () => {
@@ -224,10 +222,10 @@ describe('buildPdsClient', () => {
     expect(headers.get('x-atproto-session-id')).toBeNull()
   })
 
-  it('resolves the relative xrpc path against the account host', async () => {
+  it('resolves the relative xrpc path against the ChapChap service', async () => {
     /*
      * lex hands its fetchHandler an origin-less `/xrpc/<nsid>` path; the session
-     * absolutizes it against its didDoc endpoint or, absent one, its service.
+     * routes it to the configured ChapChap service, never a stored PDS.
      */
     await buildPdsClient(makeSession(fetchMock)).call(
       com.atproto.server.getSession,
@@ -235,7 +233,7 @@ describe('buildPdsClient', () => {
     )
 
     expect(urlsOf(fetchMock)).toContain(
-      `${SERVICE}/xrpc/com.atproto.server.getSession`,
+      `${CHAPCHAP_SERVICE}/xrpc/com.atproto.server.getSession`,
     )
   })
 })
@@ -253,7 +251,7 @@ describe('buildChatClient', () => {
     expect(buildChatClient(session)).not.toBe(buildPdsClient(session))
   })
 
-  it('emits the chat proxy header exactly once, with the session token', async () => {
+  it('does not use an external chat proxy', async () => {
     /* the stub body fails listConvos output validation; headers are recorded pre-parse */
     await buildChatClient(makeSession(fetchMock))
       .call(chat.bsky.convo.listConvos, {})
@@ -264,7 +262,7 @@ describe('buildChatClient', () => {
      * An exact match, not `toContain`: `Headers` comma-joins repeated entries
      * for the same name, so a second contributor would show up here.
      */
-    expect(headers.get('atproto-proxy')).toBe(CHAT_PROXY_SERVICE)
+    expect(headers.get('atproto-proxy')).toBeNull()
     expect(headers.get('authorization')).toBe('Bearer access-jwt')
     expect(headers.get('x-atproto-device-id')).toBe('device-123')
     expect(headers.get('x-atproto-session-id')).toBe('session-456')
@@ -299,83 +297,6 @@ describe('buildChatClient', () => {
       .split(',')
       .filter(l => l.includes('did:plc:labeler'))
     expect(entries).toHaveLength(1)
-  })
-})
-
-describe('routeSessionToPds', () => {
-  let fetchMock: MockFetch
-
-  beforeEach(() => {
-    fetchMock = makeProfileFetch()
-  })
-
-  it('sends a request to the pinned host rather than the login service', async () => {
-    /*
-     * The entryway case, and the reason this shim exists: an account whose
-     * service is `bsky.social` but whose PDS is elsewhere, with no didDoc yet
-     * (the synchronous resume fast path, i.e. the common cold start). Without
-     * the shim the session would resolve against its service and every request
-     * of that cold start would go to the entryway.
-     */
-    const session = makeSession(fetchMock)
-    const client = buildPdsClient(routeSessionToPds(session, PDS_HOST))
-
-    await client.call(com.atproto.server.getSession, {})
-
-    expect(urlsOf(fetchMock)).toEqual([
-      `${PDS_HOST}/xrpc/com.atproto.server.getSession`,
-    ])
-  })
-
-  it('keeps the session auth lifecycle on the pinned host', async () => {
-    const session = makeSession(fetchMock)
-    const client = buildPdsClient(routeSessionToPds(session, PDS_HOST))
-
-    await client.call(com.atproto.server.getSession, {})
-
-    expect(
-      headersFor(fetchMock, 'com.atproto.server.getSession').get(
-        'authorization',
-      ),
-    ).toBe('Bearer access-jwt')
-  })
-
-  it('passes through the session did', () => {
-    const session = makeSession(fetchMock)
-    expect(routeSessionToPds(session, PDS_HOST).did).toBe(DID)
-  })
-
-  it('pins the stored host even when the session carries a different didDoc endpoint', async () => {
-    /*
-     * The narrowing this shim accepts versus the session manager it replaces:
-     * the manager preferred a didDoc endpoint once one arrived, whereas an
-     * absolute URL handed to `session.fetchHandler` survives `new URL(path,
-     * base)` untouched, so the stored host wins for the bundle's lifetime. That
-     * only matters if the account's PDS moved, and the next cold start pins the
-     * newly persisted endpoint.
-     */
-    const session = makeSession(fetchMock, DIDDOC_PDS_HOST)
-    const client = buildPdsClient(routeSessionToPds(session, PDS_HOST))
-
-    await client.call(com.atproto.server.getSession, {})
-
-    expect(urlsOf(fetchMock)).toEqual([
-      `${PDS_HOST}/xrpc/com.atproto.server.getSession`,
-    ])
-  })
-
-  it('lets the session route by didDoc when nothing is pinned', async () => {
-    /*
-     * The counterpart: a bundle built with no stored `pdsUrl` goes straight over
-     * the session, which resolves against its own didDoc endpoint.
-     */
-    const client = buildPdsClient(makeSession(fetchMock, DIDDOC_PDS_HOST))
-
-    await client.call(com.atproto.server.getSession, {})
-
-    expect(urlsOf(fetchMock)).toEqual([
-      `${DIDDOC_PDS_HOST}/xrpc/com.atproto.server.getSession`,
-    ])
   })
 })
 

@@ -239,7 +239,7 @@ function DialogInner({
             </Trans>{' '}
             <InlineLinkText
               label={l`Learn more about self hosting your PDS.`}
-              to="https://atproto.com/guides/self-hosting">
+              to="https://chapchap.app/guides/self-hosting">
               <Trans>Learn more.</Trans>
             </InlineLinkText>
           </Text>

@@ -1,12 +1,5 @@
 import {type Agent, type Client} from '@atproto/lex'
-import {type PasswordSession} from '@atproto/lex-password-session'
 
-import {CHAPCHAP_BACKEND} from '#/env'
-import {
-  BLUESKY_PROXY_HEADER,
-  CHAT_PROXY_SERVICE,
-  PUBLIC_BSKY_SERVICE,
-} from '#/lib/constants'
 import {createLexClient} from '#/lib/lexClient'
 import {createAuthRouter} from '#/chapchap-engine/auth'
 import {networkAwareFetch} from './network'
@@ -18,96 +11,29 @@ const SUPABASE_ANON_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY
 /**
  * Build the signed-in appview {@link Client}.
  *
- * {@link BLUESKY_PROXY_HEADER} is passed as the client's `service`, so lex sets
- * `atproto-proxy: <that value>` on every request and raw calls are proxied to
- * the appview. Record helpers force `service: null`, so they still target the
- * account host.
- *
- * The class-wide `Client.appLabelers` static is deliberately NOT suppressed
- * here: this client is the only producer of `atproto-accept-labelers` on an
- * appview request now that no agent sits underneath it. The account's own
- * subscriptions arrive separately, through `applyLabelersToClient` on the
- * instance, and that function filters out the Bluesky moderation DID so the
- * globally redacted authority is not also listed unredacted.
+ * All session traffic flows to the Supabase-backed ChapChap engine.
  *
  * No `fetch` option: a client built over a session uses that session's own
  * fetch, which is `networkAwareFetch` wrapped in the disposal kill switch.
  */
 export function buildAppviewClient(agent: Agent): Client {
   return createLexClient(agent, {
-    service: BLUESKY_PROXY_HEADER.get(),
+    service: undefined,
     includeDeviceSessionHeaders: true,
   })
 }
 
 /**
- * Build the signed-in account-host {@link Client}.
- *
- * No `service`, so no proxy header: `com.atproto.*` repo, server and identity
- * calls reach the account's own PDS rather than being proxied onward.
- *
- * `appLabelers: null` suppresses the class-wide static for this instance. A PDS
- * request is not an appview read, so it must carry no moderation authorities at
- * all; without the suppression it would start emitting the global list.
+ * Build the authenticated write client over the ChapChap session.
  */
 export function buildPdsClient(agent: Agent): Client {
   return createLexClient(agent, {appLabelers: null})
 }
 
-/**
- * Build the signed-in chat {@link Client}.
- *
- * {@link CHAT_PROXY_SERVICE} (`${CHAT_PROXY_DID}#bsky_chat`, default
- * `did:web:api.bsky.chat#bsky_chat`) is the client's `service`, so `chat.bsky.*`
- * calls are proxied to the chat service. The DID is read from the
- * env-configurable `CHAT_PROXY_DID` rather than a hard-coded constant, so it can
- * be retargeted per environment.
- *
- * Unlike the PDS client, chat carries moderation authorities. The service uses
- * them to hydrate labels on profiles embedded in conversation responses, so
- * this client reads the global `Client.appLabelers` and receives the account's
- * subscriptions through `configureModerationForAccount`.
- */
+/** Chat is currently unavailable; callers use the Supabase-backed session and
+ * the UI entry points are hidden until a ChapChap chat API exists. */
 export function buildChatClient(agent: Agent): Client {
-  return createLexClient(agent, {
-    service: CHAT_PROXY_SERVICE,
-    includeDeviceSessionHeaders: true,
-  })
-}
-
-/**
- * Wrap a session so requests resolve against a known PDS while auth and refresh
- * stay with the session.
- *
- * This exists for the pre-didDoc window. `PasswordSession` resolves each request
- * against `extractPdsUrl(didDoc) ?? service`, so before a refresh has delivered
- * a didDoc it falls back to the login service - which for an entryway account
- * (`service: bsky.social`, PDS elsewhere) is the wrong host. The synchronous
- * resume fast path makes no network request at all, so that window covers every
- * request of a cold start until something triggers a refresh.
- *
- * Absolutizing here is enough because `PasswordSession.fetchHandler` builds its
- * URL with `new URL(path, base)`, which ignores the base for an already-absolute
- * input. So an absolute URL passes through untouched, and the session's own
- * didDoc routing still wins for any client built directly over it.
- *
- * The tradeoff is that this pins the STORED url for the bundle's lifetime, where
- * the session would prefer a didDoc endpoint that arrived later. That is
- * acceptable because the two only disagree if the account's PDS moved, and the
- * next cold start persists (and therefore pins) the new endpoint.
- */
-export function routeSessionToPds(
-  session: EngineSession,
-  pdsUrl: string,
-): Agent {
-  return {
-    get did() {
-      return session.did
-    },
-    fetchHandler(path, init) {
-      return session.fetchHandler(new URL(path, pdsUrl).href, init)
-    },
-  }
+  return createLexClient(agent, {includeDeviceSessionHeaders: true})
 }
 
 /** Thrown when a write/auth-only client is used with no active session. */
@@ -139,14 +65,16 @@ export function getUnauthenticatedThrowingClient(): Client {
   }))
 }
 
-let publicLexClient: Client | undefined
 let chapchapPublicClient: Client | undefined
 
 /** Stateless agent that routes public (pre-auth) XRPC at the ChapChap engine. */
 function createChapChapPublicAgent(): Agent {
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+    throw new Error('EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY are required')
+  }
   const auth = createAuthRouter({
-    url: SUPABASE_URL!,
-    anonKey: SUPABASE_ANON_KEY!,
+    url: SUPABASE_URL,
+    anonKey: SUPABASE_ANON_KEY,
     fetch: networkAwareFetch,
   })
   return {
@@ -159,7 +87,7 @@ function createChapChapPublicAgent(): Agent {
 
 /**
  * The unauthenticated {@link Client} for public reads, pointed at the public
- * appview, or at the ChapChap engine when `CHAPCHAP_BACKEND=supabase`.
+ * appview implemented by the ChapChap engine over Supabase.
  *
  * A single module-level instance: there is no session to scope it to, so it
  * lives for the lifetime of the process, and its identity is therefore stable
@@ -174,20 +102,11 @@ function createChapChapPublicAgent(): Agent {
  * building the bundle.
  */
 export function getPublicAppviewClient(): Client {
-  if (CHAPCHAP_BACKEND === 'supabase') {
-    return (
-      chapchapPublicClient ??
-      (chapchapPublicClient = createLexClient(
-        createChapChapPublicAgent(),
-        {includeDeviceSessionHeaders: true},
-      ))
-    )
-  }
-  return (publicLexClient ??= createLexClient(
-    {
-      service: PUBLIC_BSKY_SERVICE,
-      fetch: networkAwareFetch,
-    },
-    {includeDeviceSessionHeaders: true},
-  ))
+  return (
+    chapchapPublicClient ??
+    (chapchapPublicClient = createLexClient(
+      createChapChapPublicAgent(),
+      {includeDeviceSessionHeaders: true},
+    ))
+  )
 }

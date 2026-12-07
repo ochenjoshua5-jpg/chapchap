@@ -1,6 +1,6 @@
 import {useQuery} from '@tanstack/react-query'
 
-import {createServiceClient} from '#/lib/lexClient'
+import {getPublicAppviewClient} from '#/state/session/clients'
 import {com} from '#/lexicons'
 
 const RQKEY_ROOT = 'service'
@@ -10,14 +10,12 @@ export function useServiceQuery(serviceUrl: string) {
   return useQuery({
     queryKey: RQKEY(serviceUrl),
     queryFn: async () => {
-      /*
-       * The host is whatever the user typed or picked, so this describes it
-       * through a one-off service client rather than a session-scoped one.
-       */
-      const client = createServiceClient(serviceUrl)
-      return await client.call(com.atproto.server.describeServer)
+      if (serviceUrl !== (process.env.EXPO_PUBLIC_SUPABASE_URL ?? '')) {
+        throw new Error('ChapChap only supports its configured Supabase backend')
+      }
+      return await getPublicAppviewClient().call(com.atproto.server.describeServer)
     },
-    enabled: isValidUrl(serviceUrl),
+    enabled: isValidUrl(serviceUrl) && serviceUrl === (process.env.EXPO_PUBLIC_SUPABASE_URL ?? ''),
   })
 }
 

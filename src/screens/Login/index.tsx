@@ -3,7 +3,7 @@ import {KeyboardAvoidingView} from 'react-native-keyboard-controller'
 import Animated, {FadeIn, LayoutAnimationConfig} from 'react-native-reanimated'
 import {useLingui} from '@lingui/react/macro'
 
-import {DEFAULT_SERVICE} from '#/lib/constants'
+import {CHAPCHAP_SERVICE} from '#/lib/constants'
 import {logger} from '#/logger'
 import {useServiceQuery} from '#/state/queries/service'
 import {type SessionAccount, useSession} from '#/state/session'
@@ -55,7 +55,7 @@ export const Login = ({
 
   const [error, setError] = useState('')
   const [serviceUrl, setServiceUrl] = useState(
-    requestedAccount?.service || DEFAULT_SERVICE,
+    requestedAccount?.service || CHAPCHAP_SERVICE,
   )
   const [initialHandle, setInitialHandle] = useState(
     requestedAccount?.handle || '',
@@ -123,7 +123,7 @@ export const Login = ({
 
   const onAttemptSuccess = () => {
     ax.metric('signin:success', {
-      isUsingCustomProvider: serviceUrl !== DEFAULT_SERVICE,
+      isUsingCustomProvider: serviceUrl !== CHAPCHAP_SERVICE,
       timeTakenSeconds: Math.round((Date.now() - startTime) / 1000),
       failedAttemptsCount: failedAttemptCountRef.current,
     })
