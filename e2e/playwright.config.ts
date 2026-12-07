@@ -1,0 +1,17 @@
+import {defineConfig} from '@playwright/test'
+
+export default defineConfig({
+  testDir: '.',
+  testMatch: /chapchap\.e2e\.spec\.ts/,
+  timeout: 180_000,
+  workers: 1, // steps share state: run in order
+  fullyParallel: false,
+  reporter: [['list'], ['json', {outputFile: 'e2e-results/results.json'}]],
+  use: {
+    baseURL: process.env.PW_BASE_URL || 'http://localhost:8081',
+    viewport: {width: 1280, height: 900},
+    screenshot: 'off', // the spec takes its own named screenshots
+    trace: 'retain-on-failure',
+  },
+  outputDir: 'e2e-results/artifacts',
+})

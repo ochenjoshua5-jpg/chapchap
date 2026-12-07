@@ -4,12 +4,15 @@ import {PasswordSession} from '@atproto/lex-password-session'
 import {toDatetimeString} from '@atproto/syntax'
 import {overwriteSavedFeeds, setPersonalDetails, upsertProfile} from '@bsky/sdk'
 
+import {CHAPCHAP_BACKEND} from '#/env'
 import {networkRetry} from '#/lib/async/retry'
 import {
   DISCOVER_SAVED_FEED,
   IS_PROD_SERVICE,
   TIMELINE_SAVED_FEED,
 } from '#/lib/constants'
+import {ChapChapSession} from '#/chapchap-engine/ChapChapSession'
+import type {EngineSession} from './session-core'
 import {logger} from '#/logger'
 import {snoozeBirthdateUpdateAllowedForDid} from '#/state/birthdate'
 import {restrictChatSettings} from '#/state/queries/messages/restrictChatSettings'
@@ -65,18 +68,34 @@ export async function createSessionBundleAndCreateAccount(
     getDid: () => accountDid,
   })
 
-  const session = await PasswordSession.createAccount(
-    {
-      email,
-      password,
-      /* the lexicon types handle as `${string}.${string}`; user input is a plain string */
-      handle: handle as `${string}.${string}`,
-      inviteCode,
-      verificationPhone,
-      verificationCode,
-    },
-    {...hooks, service},
-  )
+  let session: EngineSession
+  if (CHAPCHAP_BACKEND === 'supabase') {
+    session = await ChapChapSession.createAccount(
+      {
+        email,
+        password,
+        /* the lexicon types handle as `${string}.${string}`; user input is a plain string */
+        handle: handle as `${string}.${string}`,
+        inviteCode,
+        verificationPhone,
+        verificationCode,
+      },
+      {...hooks, service},
+    )
+  } else {
+    session = await PasswordSession.createAccount(
+      {
+        email,
+        password,
+        /* the lexicon types handle as `${string}.${string}`; user input is a plain string */
+        handle: handle as `${string}.${string}`,
+        inviteCode,
+        verificationPhone,
+        verificationCode,
+      },
+      {...hooks, service},
+    )
+  }
 
   bundle = buildBundle(session)
   registerBundleKillSwitch(bundle, hooks.kill)
@@ -149,7 +168,7 @@ export async function createSessionBundleAndCreateAccount(
  * persisted account does not briefly claim the email is unknown.
  */
 function snapshotNewAccount(
-  session: PasswordSession,
+  session: EngineSession,
   email: string,
 ): SessionAccount {
   const account = sessionDataToSessionAccount(

@@ -1,13 +1,19 @@
 import {type Agent, type Client} from '@atproto/lex'
 import {type PasswordSession} from '@atproto/lex-password-session'
 
+import {CHAPCHAP_BACKEND} from '#/env'
 import {
   BLUESKY_PROXY_HEADER,
   CHAT_PROXY_SERVICE,
   PUBLIC_BSKY_SERVICE,
 } from '#/lib/constants'
 import {createLexClient} from '#/lib/lexClient'
+import {createAuthRouter} from '#/chapchap-engine/auth'
 import {networkAwareFetch} from './network'
+import type {EngineSession} from './session-core'
+
+const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL
+const SUPABASE_ANON_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY
 
 /**
  * Build the signed-in appview {@link Client}.
@@ -91,7 +97,7 @@ export function buildChatClient(agent: Agent): Client {
  * next cold start persists (and therefore pins) the new endpoint.
  */
 export function routeSessionToPds(
-  session: PasswordSession,
+  session: EngineSession,
   pdsUrl: string,
 ): Agent {
   return {
@@ -134,10 +140,26 @@ export function getUnauthenticatedThrowingClient(): Client {
 }
 
 let publicLexClient: Client | undefined
+let chapchapPublicClient: Client | undefined
+
+/** Stateless agent that routes public (pre-auth) XRPC at the ChapChap engine. */
+function createChapChapPublicAgent(): Agent {
+  const auth = createAuthRouter({
+    url: SUPABASE_URL!,
+    anonKey: SUPABASE_ANON_KEY!,
+    fetch: networkAwareFetch,
+  })
+  return {
+    get did() {
+      return undefined
+    },
+    fetchHandler: (path, init) => auth(path, init),
+  }
+}
 
 /**
  * The unauthenticated {@link Client} for public reads, pointed at the public
- * appview.
+ * appview, or at the ChapChap engine when `CHAPCHAP_BACKEND=supabase`.
  *
  * A single module-level instance: there is no session to scope it to, so it
  * lives for the lifetime of the process, and its identity is therefore stable
@@ -152,6 +174,15 @@ let publicLexClient: Client | undefined
  * building the bundle.
  */
 export function getPublicAppviewClient(): Client {
+  if (CHAPCHAP_BACKEND === 'supabase') {
+    return (
+      chapchapPublicClient ??
+      (chapchapPublicClient = createLexClient(
+        createChapChapPublicAgent(),
+        {includeDeviceSessionHeaders: true},
+      ))
+    )
+  }
   return (publicLexClient ??= createLexClient(
     {
       service: PUBLIC_BSKY_SERVICE,
