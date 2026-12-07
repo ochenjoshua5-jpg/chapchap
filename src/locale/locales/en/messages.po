@@ -4482,7 +4482,7 @@ msgid "Could not leave chat."
 msgstr "Could not leave chat."
 
 #: src/screens/Atmosphere/ActivityList/index.tsx:118
-#: src/screens/Atmosphere/ActivityTab/index.tsx:122
+#: src/screens/Atmosphere/ActivityTab/index.tsx:118
 msgid "Could not load activity. Please try again."
 msgstr "Could not load activity. Please try again."
 
@@ -8828,7 +8828,7 @@ msgstr "Loading notification settings"
 msgid "Loading post interaction settings..."
 msgstr ""
 
-#: src/screens/Atmosphere/ActivityTab/interstitials/RecommendedPublicationsInterstitial.tsx:107
+#: src/screens/Atmosphere/ActivityTab/interstitials/RecommendedPublicationsInterstitial.tsx:118
 msgid "Loading recommended publications"
 msgstr "Loading recommended publications"
 
@@ -10075,7 +10075,7 @@ msgstr "Note: Bluesky is part of the Atmosphere, an open public network. These s
 msgid "Note: This post is only visible to logged-in users."
 msgstr ""
 
-#: src/screens/Atmosphere/ActivityTab/index.tsx:320
+#: src/screens/Atmosphere/ActivityTab/index.tsx:316
 msgid "Nothing here yet. Check back soon."
 msgstr "Nothing here yet. Check back soon."
 
@@ -11870,7 +11870,7 @@ msgid "Recommended article"
 msgstr "Recommended article"
 
 #. Eyebrow introducing an individual recommendation in the Activity feed, optionally followed by a reason.
-#: src/screens/Atmosphere/ActivityTab/index.tsx:307
+#: src/screens/Atmosphere/ActivityTab/index.tsx:303
 #: src/screens/Atmosphere/ActivityTab/RecommendedEyebrow.tsx:44
 msgid "Recommended for you"
 msgstr "Recommended for you"
@@ -11880,8 +11880,8 @@ msgstr "Recommended for you"
 msgid "Recommended gallery"
 msgstr "Recommended gallery"
 
-#: src/screens/Atmosphere/ActivityTab/interstitials/RecommendedPublicationsInterstitial.tsx:42
-#: src/screens/Atmosphere/ActivityTab/interstitials/RecommendedPublicationsInterstitial.tsx:49
+#: src/screens/Atmosphere/ActivityTab/interstitials/RecommendedPublicationsInterstitial.tsx:38
+#: src/screens/Atmosphere/ActivityTab/interstitials/RecommendedPublicationsInterstitial.tsx:45
 msgid "Recommended publications"
 msgstr "Recommended publications"
 
@@ -18052,7 +18052,7 @@ msgstr ""
 msgid "You'll stay updated with these feeds"
 msgstr ""
 
-#: src/screens/Atmosphere/ActivityTab/index.tsx:303
+#: src/screens/Atmosphere/ActivityTab/index.tsx:299
 msgid "You’re all caught up"
 msgstr "You’re all caught up"
 
