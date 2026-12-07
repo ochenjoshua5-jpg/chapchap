@@ -17,7 +17,7 @@ import {
 
 import {
   FEEDBACK_FORM_URL,
-  HELP_DESK_URL,
+  SUPPORT_URL,
   UNREAD_NOTIFICATION_CAP,
 } from '#/lib/constants'
 import {type PressableScale} from '#/lib/custom-animations/PressableScale'
@@ -354,7 +354,7 @@ let DrawerContent = ({}: React.PropsWithoutRef<{}>): React.ReactNode => {
   }, [currentAccount])
 
   const onPressHelp = useCallback(() => {
-    void Linking.openURL(HELP_DESK_URL)
+    void Linking.openURL(SUPPORT_URL)
   }, [])
 
   // rendering
@@ -842,12 +842,12 @@ function ExtraLinks() {
       <InlineLinkText
         style={[a.text_md]}
         label={l`Terms of Service`}
-        to="https://chapchap.app/about/support/tos">
+        to="/support/tos">
         <Trans>Terms of Service</Trans>
       </InlineLinkText>
       <InlineLinkText
         style={[a.text_md]}
-        to="https://chapchap.app/about/support/privacy-policy"
+        to="/support/privacy"
         label={l`Privacy Policy`}>
         <Trans>Privacy Policy</Trans>
       </InlineLinkText>

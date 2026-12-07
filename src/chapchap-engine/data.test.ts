@@ -295,5 +295,7 @@ describe('ChapChap Supabase data layer', () => {
     const up = m.captured.find(c => c.path.includes('chapchap_blobs') && c.method === 'POST')
     expect(up!.body[0].bytes).toBe('AQIDBA==')
     expect(up!.body[0].size).toBe(4)
+    expect(up!.body[0].owner_id).toBe(USER_ID)
+    expect(up!.body[0].path).toMatch(new RegExp(`^${USER_ID}/[a-f0-9]{64}\\.png$`))
   })
 })

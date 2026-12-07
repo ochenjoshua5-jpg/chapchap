@@ -3,13 +3,13 @@
 import {createSinglePathSVG} from './TEMPLATE'
 
 export const FlipHorizontal_Stroke2_Corner0_Rounded = createSinglePathSVG({
-  path: 'M4 21a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5v2H5v14h4v2H4Zm9-20v22h-2V1h2Zm7.707 2.293A1 1 0 0 1 21 4v1h-2V3h1a1 1 0 0 1 .707.293ZM19 7h2v2h-2V7Zm0 4h2v2h-2v-2Zm0 4h2v2h-2v-2Zm0 4h2v1a1 1 0 0 1-1 1h-1v-2Zm-2 0v2h-2v-2h2ZM15 5h2V3h-2v2Z',
+  path: 'M10.048 2.28a1.49 1.49 0 0 0-1.68.887l-.006.013-6 14.993A1.5 1.5 0 0 0 3.75 20.25h6a1.5 1.5 0 0 0 1.5-1.5v-15a1.486 1.486 0 0 0-1.202-1.47ZM9.75 18.75h-6l.006-.014L9.75 3.75Zm11.885-.577-6-14.993-.006-.013a1.5 1.5 0 0 0-2.879.583v15a1.5 1.5 0 0 0 1.5 1.5h6a1.5 1.5 0 0 0 1.386-2.077Zm-7.385.577v-15l5.993 14.985.006.014Z',
   viewBox: '0 0 24 24',
   glyph: 'FlipHorizontal_Stroke2_Corner0_Rounded',
 })
 
 export const FlipVertical_Stroke2_Corner0_Rounded = createSinglePathSVG({
-  path: 'M3 4a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v5h-2V5H5v4H3V4Zm20 9H1v-2h22v2Zm-2.293 7.707A1 1 0 0 1 20 21h-1v-2h2v1a1 1 0 0 1-.293.707ZM17 19v2h-2v-2h2Zm-4 0v2h-2v-2h2Zm-4 0v2H7v-2h2Zm-4 0v2H4a1 1 0 0 1-1-1v-1h2Zm0-2H3v-2h2v2Zm14-2v2h2v-2h-2Z',
+  path: 'M5.25 11.25h15a1.5 1.5 0 0 0 .584-2.882l-.013-.006-14.993-6A1.5 1.5 0 0 0 3.75 3.75v6a1.5 1.5 0 0 0 1.5 1.5Zm0-7.5.014.006L20.25 9.75h-15v-6Zm15 9h-15a1.5 1.5 0 0 0-1.5 1.5v6a1.5 1.5 0 0 0 2.077 1.386l14.993-6 .013-.006a1.5 1.5 0 0 0-.583-2.88ZM5.264 20.243l-.014.007v-6h15Z',
   viewBox: '0 0 24 24',
   glyph: 'FlipVertical_Stroke2_Corner0_Rounded',
 })

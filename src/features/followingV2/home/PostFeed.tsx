@@ -23,7 +23,7 @@ import {type RichText as RichTextType} from '@bsky/sdk/richtext'
 import {useLingui} from '@lingui/react/macro'
 import {useQueryClient} from '@tanstack/react-query'
 
-import {DISCOVER_FEED_URI, KNOWN_SHUTDOWN_FEEDS} from '#/lib/constants'
+import {DISCOVER_FEED_URI} from '#/lib/constants'
 import {useBottomBarOffset} from '#/lib/hooks/useBottomBarOffset'
 import {useInitialNumToRender} from '#/lib/hooks/useInitialNumToRender'
 import {useNonReactiveCallback} from '#/lib/hooks/useNonReactiveCallback'
@@ -40,7 +40,6 @@ import {useProgressGuide} from '#/state/shell/progress-guide'
 import {useSelectedFeed} from '#/state/shell/selected-feed'
 import {ComposerPrompt} from '#/view/com/feeds/ComposerPrompt'
 import {DiscoverFallbackHeader} from '#/view/com/posts/DiscoverFallbackHeader'
-import {FeedShutdownMsg} from '#/view/com/posts/FeedShutdownMsg'
 import {PostFeedErrorMessage} from '#/view/com/posts/PostFeedErrorMessage'
 import {PostFeedItem} from '#/view/com/posts/PostFeedItem'
 import {ShowLessFollowup} from '#/view/com/posts/ShowLessFollowup'
@@ -125,10 +124,6 @@ type FeedRow =
       type: 'refreshError'
       key: string
       error: Error
-    }
-  | {
-      type: 'feedShutdownMsg'
-      key: string
     }
   | {
       type: 'fallbackMarker'
@@ -655,12 +650,6 @@ let PostFeed = ({
     }
 
     let arr: FeedRow[] = []
-    if (KNOWN_SHUTDOWN_FEEDS.includes(feedUriOrActorDid)) {
-      arr.push({
-        type: 'feedShutdownMsg',
-        key: 'feedShutdownMsg',
-      })
-    }
     /*
      * Data restored from disk can be in the cache, fetched, before what
      * moderates it is ready, which the query's `select` waits for. It loads
@@ -1113,8 +1102,6 @@ let PostFeed = ({
         )
       } else if (row.type === 'loading') {
         return <PostFeedSkeleton />
-      } else if (row.type === 'feedShutdownMsg') {
-        return <FeedShutdownMsg feedUri={feedUriOrActorDid} />
       } else if (row.type === 'description') {
         return (
           <RichText

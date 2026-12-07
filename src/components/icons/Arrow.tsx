@@ -3,32 +3,32 @@
 import {createSinglePathSVG} from './TEMPLATE'
 
 export const ArrowBottom_Stroke2_Corner0_Rounded = createSinglePathSVG({
-  path: 'M12 21a1 1 0 0 1-.707-.293l-6-6a1 1 0 1 1 1.414-1.414L11 17.586V4a1 1 0 1 1 2 0v13.586l4.293-4.293a1 1 0 0 1 1.414 1.414l-6 6A1 1 0 0 1 12 21Z',
+  path: 'm19.28 14.03-6.75 6.75a.75.75 0 0 1-1.06 0l-6.75-6.75a.75.75 0 0 1 1.06-1.06l5.47 5.47V3.75a.75.75 0 0 1 1.5 0v14.69l5.47-5.47a.75.75 0 0 1 1.06 1.06Z',
   viewBox: '0 0 24 24',
   glyph: 'ArrowBottom_Stroke2_Corner0_Rounded',
 })
 
 export const ArrowBoxLeft_Stroke2_Corner0_Rounded = createSinglePathSVG({
-  path: 'M3.293 3.293A1 1 0 0 1 4 3h7.25a1 1 0 1 1 0 2H5v14h6.25a1 1 0 1 1 0 2H4a1 1 0 0 1-1-1V4a1 1 0 0 1 .293-.707Zm11.5 3.5a1 1 0 0 1 1.414 0l4.5 4.5a1 1 0 0 1 0 1.414l-4.5 4.5a1 1 0 0 1-1.414-1.414L17.586 13H8.75a1 1 0 1 1 0-2h8.836l-2.793-2.793a1 1 0 0 1 0-1.414Z',
+  path: 'M12 12.75v6a.75.75 0 0 1-1.5 0v-4.189l-6.22 6.22a.75.75 0 0 1-1.06-1.062L9.438 13.5H5.25a.75.75 0 0 1 0-1.5h6a.75.75 0 0 1 .75.75ZM19.5 3h-12A1.5 1.5 0 0 0 6 4.5V9a.75.75 0 0 0 1.5 0V4.5h12v12H15a.75.75 0 0 0 0 1.5h4.5a1.5 1.5 0 0 0 1.5-1.5v-12A1.5 1.5 0 0 0 19.5 3Z',
   viewBox: '0 0 24 24',
   glyph: 'ArrowBoxLeft_Stroke2_Corner0_Rounded',
 })
 
 export const ArrowBoxLeft_Stroke2_Corner2_Rounded = createSinglePathSVG({
-  path: 'M6 5a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h5.25a1 1 0 1 1 0 2H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3h5.25a1 1 0 1 1 0 2H6Zm8.793 1.793a1 1 0 0 1 1.414 0l4.5 4.5a1 1 0 0 1 0 1.414l-4.5 4.5a1 1 0 0 1-1.414-1.414L17.586 13H8.75a1 1 0 1 1 0-2h8.836l-2.793-2.793a1 1 0 0 1 0-1.414Z',
+  path: 'M12 12.75v6a.75.75 0 0 1-1.5 0v-4.189l-6.22 6.22a.75.75 0 0 1-1.06-1.062L9.438 13.5H5.25a.75.75 0 0 1 0-1.5h6a.75.75 0 0 1 .75.75ZM19.5 3h-12A1.5 1.5 0 0 0 6 4.5V9a.75.75 0 0 0 1.5 0V4.5h12v12H15a.75.75 0 0 0 0 1.5h4.5a1.5 1.5 0 0 0 1.5-1.5v-12A1.5 1.5 0 0 0 19.5 3Z',
   viewBox: '0 0 24 24',
   glyph: 'ArrowBoxLeft_Stroke2_Corner2_Rounded',
 })
 
 export const ArrowBoxRight_Stroke2_Corner3_Rounded = createSinglePathSVG({
-  path: 'M17 3a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4h-2a1 1 0 1 1 0-2h2a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2a1 1 0 1 1 0-2h2Zm-6.707 4.793a1 1 0 0 1 1.414 0l3.5 3.5a1 1 0 0 1 0 1.414l-3.5 3.5a1 1 0 1 1-1.414-1.414L12.086 13H4a1 1 0 1 1 0-2h8.086l-1.793-1.793a1 1 0 0 1 0-1.414Z',
+  path: 'M21 9.75a.75.75 0 0 1-1.5 0V5.561l-6.218 6.22a.75.75 0 0 1-1.062-1.062L18.44 4.5h-4.19a.75.75 0 0 1 0-1.5h6a.75.75 0 0 1 .75.75ZM17.25 12a.75.75 0 0 0-.75.75v6.75h-12v-12h6.75a.75.75 0 0 0 0-1.5H4.5A1.5 1.5 0 0 0 3 7.5v12A1.5 1.5 0 0 0 4.5 21h12a1.5 1.5 0 0 0 1.5-1.5v-6.75a.75.75 0 0 0-.75-.75Z',
   viewBox: '0 0 24 24',
   glyph: 'ArrowBoxRight_Stroke2_Corner3_Rounded',
 })
 
 export const ArrowCornerDownRight_Stroke2_Corner2_Rounded = createSinglePathSVG(
   {
-    path: 'M15.793 10.293a1 1 0 0 1 1.338-.068l.076.068 3.293 3.293a2 2 0 0 1 .138 2.677l-.138.151-3.293 3.293a1 1 0 1 1-1.414-1.414L18.086 16H8a5 5 0 0 1-5-5V5a1 1 0 0 1 2 0v6a3 3 0 0 0 3 3h10.086l-2.293-2.293-.068-.076a1 1 0 0 1 .068-1.338Z',
+    path: 'm21.53 14.78-4.5 4.5a.75.75 0 0 1-1.06-1.06L19.19 15H12a9.76 9.76 0 0 1-9.75-9.75.75.75 0 0 1 1.5 0A8.26 8.26 0 0 0 12 13.5h7.19l-3.22-3.22a.75.75 0 0 1 1.06-1.06l4.5 4.5a.75.75 0 0 1 0 1.06Z',
     viewBox: '0 0 24 24',
     glyph: 'ArrowCornerDownRight_Stroke2_Corner2_Rounded',
   },
@@ -36,46 +36,46 @@ export const ArrowCornerDownRight_Stroke2_Corner2_Rounded = createSinglePathSVG(
 
 export const ArrowCornerDownRight_Stroke2_Corner3_Rounded = createSinglePathSVG(
   {
-    path: 'M5 5a1 1 0 0 0-2 0v4a7 7 0 0 0 7 7h8.086l-2.293 2.293a1 1 0 0 0 1.414 1.414l2.94-2.94a2.5 2.5 0 0 0 0-3.535l-2.94-2.94a1 1 0 1 0-1.414 1.415L18.086 14H10a5 5 0 0 1-5-5V5Z',
+    path: 'm21.53 14.78-4.5 4.5a.75.75 0 0 1-1.06-1.06L19.19 15H12a9.76 9.76 0 0 1-9.75-9.75.75.75 0 0 1 1.5 0A8.26 8.26 0 0 0 12 13.5h7.19l-3.22-3.22a.75.75 0 0 1 1.06-1.06l4.5 4.5a.75.75 0 0 1 0 1.06Z',
     viewBox: '0 0 24 24',
     glyph: 'ArrowCornerDownRight_Stroke2_Corner3_Rounded',
   },
 )
 
 export const ArrowLeft_Stroke2_Corner0_Rounded = createSinglePathSVG({
-  path: 'M3 12a1 1 0 0 1 .293-.707l6-6a1 1 0 0 1 1.414 1.414L6.414 11H20a1 1 0 1 1 0 2H6.414l4.293 4.293a1 1 0 0 1-1.414 1.414l-6-6A1 1 0 0 1 3 12Z',
+  path: 'M21 12a.75.75 0 0 1-.75.75H5.56l5.47 5.47a.75.75 0 0 1-1.06 1.06l-6.75-6.75a.75.75 0 0 1 0-1.06l6.75-6.75a.75.75 0 0 1 1.06 1.06l-5.47 5.47h14.69A.75.75 0 0 1 21 12Z',
   viewBox: '0 0 24 24',
   glyph: 'ArrowLeft_Stroke2_Corner0_Rounded',
 })
 
 export const ArrowOutOfBox_Stroke2_Corner0_Rounded = createSinglePathSVG({
-  path: 'M12.707 3.293a1 1 0 0 0-1.414 0l-4.5 4.5a1 1 0 0 0 1.414 1.414L11 6.414v8.836a1 1 0 1 0 2 0V6.414l2.793 2.793a1 1 0 1 0 1.414-1.414l-4.5-4.5ZM5 12.75a1 1 0 1 0-2 0V20a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1v-7.25a1 1 0 1 0-2 0V19H5v-6.25Z',
+  path: 'M21 9.75a.75.75 0 0 1-1.5 0V5.561l-6.218 6.22a.75.75 0 0 1-1.062-1.062L18.44 4.5h-4.19a.75.75 0 0 1 0-1.5h6a.75.75 0 0 1 .75.75ZM17.25 12a.75.75 0 0 0-.75.75v6.75h-12v-12h6.75a.75.75 0 0 0 0-1.5H4.5A1.5 1.5 0 0 0 3 7.5v12A1.5 1.5 0 0 0 4.5 21h12a1.5 1.5 0 0 0 1.5-1.5v-6.75a.75.75 0 0 0-.75-.75Z',
   viewBox: '0 0 24 24',
   glyph: 'ArrowOutOfBox_Stroke2_Corner0_Rounded',
 })
 
 export const ArrowOutOfBoxModified_Stroke2_Corner2_Rounded =
   createSinglePathSVG({
-    path: 'M20 13.75a1 1 0 0 1 1 1V18a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3v-3.25a1 1 0 1 1 2 0V18a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.25a1 1 0 0 1 1-1ZM12 3a1 1 0 0 1 .707.293l4.5 4.5a1 1 0 1 1-1.414 1.414L13 6.414v8.836a1 1 0 1 1-2 0V6.414L8.207 9.207a1 1 0 1 1-1.414-1.414l4.5-4.5A1 1 0 0 1 12 3Z',
+    path: 'M19.5 3h-15A1.5 1.5 0 0 0 3 4.5v15A1.5 1.5 0 0 0 4.5 21h15a1.5 1.5 0 0 0 1.5-1.5v-15A1.5 1.5 0 0 0 19.5 3Zm0 16.5h-15v-15h15ZM8.47 15.53a.75.75 0 0 1 0-1.06l4.72-4.72H10.5a.75.75 0 0 1 0-1.5H15a.75.75 0 0 1 .75.75v4.5a.75.75 0 0 1-1.5 0v-2.69l-4.72 4.72a.75.75 0 0 1-1.06 0Z',
     viewBox: '0 0 24 24',
     glyph: 'ArrowOutOfBoxModified_Stroke2_Corner2_Rounded',
   })
 
 export const ArrowPathUp_Stroke2_Corner1_Rounded = createSinglePathSVG({
-  path: 'M4.483 8.508C3.63 9.476 4.316 11 5.608 11H8v9a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2v-9h2.392c1.292 0 1.98-1.524 1.125-2.492L13.5 1.688a2 2 0 0 0-3 0l-6.017 6.82Z',
+  path: 'M21.75 13.5a6.007 6.007 0 0 1-6 6H7.5a.75.75 0 0 1 0-1.5h8.25a4.5 4.5 0 0 0 0-9H4.81l3.22 3.22a.75.75 0 0 1-1.06 1.06l-4.5-4.5a.75.75 0 0 1 0-1.06l4.5-4.5a.75.75 0 0 1 1.06 1.06L4.81 7.5h10.94a6.007 6.007 0 0 1 6 6Z',
   viewBox: '0 0 24 24',
   glyph: 'ArrowPathUp_Stroke2_Corner1_Rounded',
 })
 
 export const ArrowRight_Stroke2_Corner0_Rounded = createSinglePathSVG({
-  path: 'M21 12a1 1 0 0 1-.293.707l-6 6a1 1 0 0 1-1.414-1.414L17.586 13H4a1 1 0 1 1 0-2h13.586l-4.293-4.293a1 1 0 0 1 1.414-1.414l6 6A1 1 0 0 1 21 12Z',
+  path: 'm20.78 12.53-6.75 6.75a.75.75 0 0 1-1.06-1.06l5.47-5.47H3.75a.75.75 0 0 1 0-1.5h14.69l-5.47-5.47a.75.75 0 0 1 1.06-1.06l6.75 6.75a.75.75 0 0 1 0 1.06Z',
   viewBox: '0 0 24 24',
   glyph: 'ArrowRight_Stroke2_Corner0_Rounded',
 })
 
 export const ArrowRotateClockwise_Stroke2_Corner0_Rounded = createSinglePathSVG(
   {
-    path: 'M2.972 12a9 9 0 0 1 9-9c1.726 0 3.165.423 4.448 1.21A10 10 0 0 1 18 5.428V4a1 1 0 1 1 2 0v4a1 1 0 0 1-1 1h-4a1 1 0 1 1 0-2h1.756a8.3 8.3 0 0 0-1.382-1.085C14.417 5.327 13.341 5 11.972 5a7 7 0 1 0 6.601 9.333A1 1 0 0 1 20.46 15a9 9 0 0 1-17.487-3Z',
+    path: 'M22.5 5.25v4.5a.75.75 0 0 1-.75.75h-4.5a.75.75 0 0 1 0-1.5h2.569l-2.493-2.284-.023-.022a7.5 7.5 0 1 0-.157 10.76.75.75 0 0 1 1.031 1.09A8.95 8.95 0 0 1 12 21h-.124a9 9 0 1 1 6.476-15.375L21 8.044V5.25a.75.75 0 1 1 1.5 0Z',
     viewBox: '0 0 24 24',
     glyph: 'ArrowRotateClockwise_Stroke2_Corner0_Rounded',
   },
@@ -83,37 +83,37 @@ export const ArrowRotateClockwise_Stroke2_Corner0_Rounded = createSinglePathSVG(
 
 export const ArrowRotateCounterClockwise_Stroke2_Corner0_Rounded =
   createSinglePathSVG({
-    path: 'M5 3a1 1 0 0 1 1 1v1.423c.498-.46 1.02-.869 1.58-1.213C8.863 3.423 10.302 3 12.028 3a9 9 0 1 1-8.487 12 1 1 0 0 1 1.885-.667A7 7 0 1 0 12.028 5c-1.37 0-2.444.327-3.402.915-.474.29-.93.652-1.383 1.085H9a1 1 0 0 1 0 2H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z',
+    path: 'M21 12a9 9 0 0 1-8.88 9H12a8.94 8.94 0 0 1-6.178-2.456.75.75 0 0 1 1.031-1.09 7.5 7.5 0 1 0-.156-10.761l-.025.023L4.18 9h2.57a.75.75 0 0 1 0 1.5h-4.5a.75.75 0 0 1-.75-.75v-4.5a.75.75 0 0 1 1.5 0v2.794l2.648-2.419A9 9 0 0 1 21 12Z',
     viewBox: '0 0 24 24',
     glyph: 'ArrowRotateCounterClockwise_Stroke2_Corner0_Rounded',
   })
 
 export const ArrowShareRight_Stroke2_Corner2_Rounded = createSinglePathSVG({
-  path: 'M11.839 4.744c0-1.488 1.724-2.277 2.846-1.364l.107.094 7.66 7.256.128.134c.558.652.558 1.62 0 2.272l-.128.135-7.66 7.255c-1.115 1.057-2.953.267-2.953-1.27v-2.748c-3.503.055-5.417.41-6.592.97-.997.474-1.525 1.122-2.084 2.14l-.243.46c-.558 1.088-2.09.583-2.08-.515l.015-.748c.111-3.68.777-6.5 2.546-8.415 1.83-1.98 4.63-2.771 8.438-2.884V4.744Zm2 3.256c0 .79-.604 1.41-1.341 1.494l-.149.01c-3.9.057-6.147.813-7.48 2.254-.963 1.043-1.562 2.566-1.842 4.79.38-.327.826-.622 1.361-.877 1.656-.788 4.08-1.14 7.938-1.169l.153.007A1.5 1.5 0 0 1 13.839 16v2.675L20.884 12l-7.045-6.676V8Z',
+  path: 'M16.5 15a3.74 3.74 0 0 0-2.683 1.133l-4.322-2.777a3.73 3.73 0 0 0 0-2.712l4.322-2.777a3.75 3.75 0 1 0-.812-1.261L8.683 9.383a3.75 3.75 0 1 0 0 5.234l4.322 2.777A3.75 3.75 0 1 0 16.5 15Zm0-12a2.25 2.25 0 1 1-2.25 2.25A2.25 2.25 0 0 1 16.5 3ZM6 14.25A2.25 2.25 0 1 1 8.25 12 2.25 2.25 0 0 1 6 14.25ZM16.5 21a2.25 2.25 0 1 1 2.25-2.25A2.25 2.25 0 0 1 16.5 21Z',
   viewBox: '0 0 24 24',
   glyph: 'ArrowShareRight_Stroke2_Corner2_Rounded',
 })
 
 export const ArrowTop_Stroke2_Corner0_Rounded = createSinglePathSVG({
-  path: 'M11 20V6.164l-4.293 4.293a1 1 0 1 1-1.414-1.414l5.293-5.293.151-.138a2 2 0 0 1 2.677.138l5.293 5.293.068.076a1 1 0 0 1-1.406 1.406l-.076-.068L13 6.164V20a1 1 0 0 1-2 0Z',
+  path: 'M19.28 11.03a.75.75 0 0 1-1.06 0l-5.47-5.47v14.69a.75.75 0 0 1-1.5 0V5.56l-5.47 5.47a.75.75 0 0 1-1.06-1.06l6.75-6.75a.75.75 0 0 1 1.06 0l6.75 6.75a.75.75 0 0 1 0 1.06Z',
   viewBox: '0 0 24 24',
   glyph: 'ArrowTop_Stroke2_Corner0_Rounded',
 })
 
 export const ArrowTopCircle_Stroke2_Corner0_Rounded = createSinglePathSVG({
-  path: 'M12 2c5.523 0 10 4.477 10 10s-4.477 10-10 10S2 17.523 2 12 6.477 2 12 2Zm0 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16Zm-.63 3.225a1 1 0 0 1 1.337.068l3 3 .068.076a1 1 0 0 1-1.406 1.406l-.076-.068L13 10.414V16a1 1 0 1 1-2 0v-5.586l-1.293 1.293a1 1 0 1 1-1.414-1.414l3-3 .076-.068Z',
+  path: 'M12 2.25A9.75 9.75 0 1 0 21.75 12 9.76 9.76 0 0 0 12 2.25Zm0 18A8.25 8.25 0 1 1 20.25 12 8.26 8.26 0 0 1 12 20.25Zm3.53-9.53a.75.75 0 0 1-1.06 1.06l-1.72-1.72v5.69a.75.75 0 0 1-1.5 0v-5.69l-1.72 1.72a.75.75 0 0 1-1.06-1.06l3-3a.75.75 0 0 1 1.06 0Z',
   viewBox: '0 0 24 24',
   glyph: 'ArrowTopCircle_Stroke2_Corner0_Rounded',
 })
 
 export const ArrowTopRight_Stroke2_Corner0_Rounded = createSinglePathSVG({
-  path: 'M8 6a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v9a1 1 0 1 1-2 0V8.414l-9.793 9.793a1 1 0 0 1-1.414-1.414L15.586 7H9a1 1 0 0 1-1-1Z',
+  path: 'M18.75 6v9.75a.75.75 0 0 1-1.5 0V7.81L6.53 18.53a.75.75 0 0 1-1.06-1.06L16.19 6.75H8.25a.75.75 0 0 1 0-1.5H18a.75.75 0 0 1 .75.75Z',
   viewBox: '0 0 24 24',
   glyph: 'ArrowTopRight_Stroke2_Corner0_Rounded',
 })
 
 export const ArrowTriangleBottom_Stroke2_Corner1_Rounded = createSinglePathSVG({
-  path: 'M4.213 6.886c-.673-1.35.334-2.889 1.806-2.889H17.98c1.472 0 2.479 1.539 1.806 2.89l-5.982 11.997c-.74 1.484-2.87 1.484-3.61 0L4.213 6.886Z',
+  path: 'm20.03 9.53-7.5 7.5a.75.75 0 0 1-1.06 0l-7.5-7.5a.75.75 0 0 1 1.06-1.06L12 15.44l6.97-6.97a.75.75 0 0 1 1.06 1.06Z',
   viewBox: '0 0 24 24',
   glyph: 'ArrowTriangleBottom_Stroke2_Corner1_Rounded',
 })

@@ -1,8 +1,6 @@
 import {Platform} from 'react-native'
 import {getCalendars} from 'expo-localization'
-import {AtUri} from '@atproto/syntax'
 
-import {BSKY_FEED_OWNER_DIDS} from '#/lib/constants'
 import {type UsePreferencesQueryResponse} from '#/state/queries/preferences'
 import {IS_WEB} from '#/env'
 import {device} from '#/storage'
@@ -23,8 +21,8 @@ export function createBskyTopicsHeader(userInterests?: string) {
  * Only disclose platform, service geolocation and timezone to Bluesky-owned
  * feeds.
  */
-export function createBskyFeedHeaders(feedUri: string) {
-  return isBlueskyOwnedFeed(feedUri) ? createBskyAppviewHeaders() : {}
+export function createBskyFeedHeaders(_feedUri: string) {
+  return {}
 }
 
 /**
@@ -69,7 +67,7 @@ export function aggregateUserInterests(
   return updatedAt ? `${interests};${updatedAt}` : interests
 }
 
-export function isBlueskyOwnedFeed(feedUri: string) {
-  const uri = new AtUri(feedUri)
-  return BSKY_FEED_OWNER_DIDS.includes(uri.host)
+/** No feeds are currently designated as ChapChap-owned. */
+export function isBlueskyOwnedFeed(_feedUri: string) {
+  return false
 }

@@ -273,19 +273,7 @@ function ProvidedHandlePage({
           <Text style={[a.leading_snug]}>
             <Trans>
               If you have your own domain, you can use that as your handle. This
-              lets you self-verify your identity.{' '}
-              <InlineLinkText
-                label={_(
-                  msg({
-                    message: `Learn more`,
-                    context: `english-only-resource`,
-                  }),
-                )}
-                to="https://chapchap.app/about/blog/4-28-2023-domain-handle-tutorial"
-                style={[a.font_semi_bold]}
-                disableMismatchWarning>
-                Learn more here.
-              </InlineLinkText>
+              lets you self-verify your identity.
             </Trans>
           </Text>
           <Button

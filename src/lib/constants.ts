@@ -6,10 +6,20 @@ import {type app} from '#/lexicons'
 
 export const LOCAL_DEV_SERVICE =
   Platform.OS === 'android' ? 'http://10.0.2.2:2583' : 'http://localhost:2583'
-export const CHAPCHAP_SERVICE =
-  process.env.EXPO_PUBLIC_SUPABASE_URL ?? 'https://invalid.invalid'
-const HELP_DESK_LANG = 'en-us'
-export const HELP_DESK_URL = `https://blueskyweb.zendesk.com/hc/${HELP_DESK_LANG}`
+const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL
+const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY
+if (IS_DEV && (!supabaseUrl || !supabaseAnonKey)) {
+  const missing = [
+    !supabaseUrl && 'EXPO_PUBLIC_SUPABASE_URL',
+    !supabaseAnonKey && 'EXPO_PUBLIC_SUPABASE_ANON_KEY',
+  ].filter(Boolean)
+  throw new Error(
+    `Missing required ChapChap Supabase configuration: ${missing.join(', ')}. ` +
+      'Copy .env.example to .env.local and set the project URL and client-safe anon/publishable key.',
+  )
+}
+export const CHAPCHAP_SERVICE = supabaseUrl ?? ''
+export const SUPPORT_URL = '/support'
 export const CHAT_SERVICE = CHAPCHAP_SERVICE
 export const EMBED_SERVICE = CHAPCHAP_SERVICE
 export const EMBED_SCRIPT = `${EMBED_SERVICE}/static/embed.js`
@@ -18,42 +28,12 @@ export const STARTER_PACK_DEFAULT_SIZE = 150
 export const STARTER_PACK_MAX_SIZE = 500
 export const CARD_ASPECT_RATIO = 1200 / 630
 
-// HACK
-// Yes, this is exactly what it looks like. It's a hard-coded constant
-// reflecting the number of new users in the last week. We don't have
-// time to add a route to the servers for this so we're just going to hard
-// code and update this number with each release until we can get the
-// server route done.
-// -prf
-export const JOINED_THIS_WEEK = 560000 // estimate as of 12/18/24
-
-export const DISCOVER_DEBUG_DIDS: Record<string, true> = {
-  'did:plc:oisofpd7lj26yvgiivf3lxsi': true, // hailey.at
-  'did:plc:p2cp5gopk7mgjegy6wadk3ep': true, // samuel.bsky.team
-  'did:plc:ragtjsm2j2vknwkz3zp4oxrd': true, // pfrazee.com
-  'did:plc:vpkhqolt662uhesyj6nxm7ys': true, // why.bsky.team
-  'did:plc:3jpt2mvvsumj2r7eqk4gzzjz': true, // esb.lol
-  'did:plc:vjug55kidv6sye7ykr5faxxn': true, // emilyliu.me
-  'did:plc:tgqseeot47ymot4zro244fj3': true, // iwsmith.bsky.social
-  'did:plc:2dzyut5lxna5ljiaasgeuffz': true, // darrin.bsky.team
-}
-
-const BASE_FEEDBACK_FORM_URL = `${HELP_DESK_URL}/requests/new`
-export function FEEDBACK_FORM_URL({
-  email,
-  handle,
-}: {
+/** In-app support route served by the ChapChap web app. */
+export function FEEDBACK_FORM_URL(_account?: {
   email?: string
   handle?: string
 }): string {
-  let str = BASE_FEEDBACK_FORM_URL
-  if (email) {
-    str += `?tf_anonymous_requester_email=${encodeURIComponent(email)}`
-    if (handle) {
-      str += `&tf_17205412673421=${encodeURIComponent(handle)}`
-    }
-  }
-  return str
+  return SUPPORT_URL
 }
 
 export const MAX_DISPLAY_NAME = 64
@@ -85,26 +65,6 @@ export function IS_PROD_SERVICE(url?: string) {
   return url && url.startsWith(CHAPCHAP_SERVICE)
 }
 
-export const PROD_DEFAULT_FEED = (rkey: string) =>
-  `at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.generator/${rkey}`
-
-export const STAGING_DEFAULT_FEED = (rkey: string) =>
-  `at://did:plc:yofh3kx63drvfljkibw5zuxo/app.bsky.feed.generator/${rkey}`
-
-export const PROD_FEEDS = [
-  `feedgen|${PROD_DEFAULT_FEED('whats-hot')}`,
-  `feedgen|${PROD_DEFAULT_FEED('thevids')}`,
-  `feedgen|${PROD_DEFAULT_FEED('atmosphere-activity')}`,
-  `feedgen|${PROD_DEFAULT_FEED('atmosphere-articles')}`,
-  `feedgen|${PROD_DEFAULT_FEED('atmosphere-publications')}`,
-  `feedgen|${PROD_DEFAULT_FEED('atmosphere-galleries')}`,
-]
-
-export const STAGING_FEEDS = [
-  `feedgen|${STAGING_DEFAULT_FEED('whats-hot')}`,
-  `feedgen|${STAGING_DEFAULT_FEED('thevids')}`,
-]
-
 export const IMAGE_SIZE_CONFIG_POSTS = {
   maxDimension: 4000,
   maxSize: 2000000,
@@ -115,27 +75,17 @@ export const IMAGE_SIZE_CONFIG_2K_1MB = {
   maxSize: 1000000,
 }
 
-export const STAGING_LINK_META_PROXY =
+const LINK_META_PROXY_URL =
   `${CHAPCHAP_SERVICE}/functions/v1/link-meta?url=`
-
-export const PROD_LINK_META_PROXY = `${CHAPCHAP_SERVICE}/functions/v1/link-meta?url=`
-
 export function LINK_META_PROXY(_serviceUrl: string) {
-  if (IS_DEV) {
-    return STAGING_LINK_META_PROXY
-  }
-
-  return PROD_LINK_META_PROXY
+  return LINK_META_PROXY_URL
 }
 
-export const STAGING_LINK_FAVICON_PROXY =
-  `${CHAPCHAP_SERVICE}/functions/v1/link-favicon?url=`
-
-export const PROD_LINK_FAVICON_PROXY = `${CHAPCHAP_SERVICE}/functions/v1/link-favicon?url=`
-
 /** Serves a page's favicon as a PNG, at most 64px. */
+const LINK_FAVICON_PROXY_URL =
+  `${CHAPCHAP_SERVICE}/functions/v1/link-favicon?url=`
 export function LINK_FAVICON_PROXY() {
-  return IS_DEV ? STAGING_LINK_FAVICON_PROXY : PROD_LINK_FAVICON_PROXY
+  return LINK_FAVICON_PROXY_URL
 }
 
 export const STATUS_PAGE_URL = `${CHAPCHAP_SERVICE}/`
@@ -153,17 +103,6 @@ export const HITSLOP_30 = createHitslop(30)
 export const LANG_DROPDOWN_HITSLOP = {top: 10, bottom: 10, left: 4, right: 4}
 export const BACK_HITSLOP = HITSLOP_30
 export const MAX_POST_LINES = 25
-
-export const BSKY_APP_ACCOUNT_DID = 'did:plc:z72i7hdynmk6r22z27h6tvur'
-
-export const BSKY_FEED_OWNER_DIDS = [
-  BSKY_APP_ACCOUNT_DID,
-  'did:plc:vpkhqolt662uhesyj6nxm7ys',
-  'did:plc:q6gjnaw2blty4crticxkmujt',
-]
-
-export const TRENDING_DID = 'did:plc:qrz3lhbyuxbeilrc6nekdqme'
-export const TRENDING_HANDLE = 'trending.bsky.app'
 
 export const DISCOVER_FEED_URI =
   'at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.generator/whats-hot'
@@ -188,14 +127,12 @@ export const VIDEO_SAVED_FEED = {
   pinned: true,
 }
 
+// ChapChap has no production Discover feed yet. Recommend only the native
+// Following timeline until a ChapChap-owned feed is implemented.
 export const RECOMMENDED_SAVED_FEEDS: Pick<
   app.bsky.actor.defs.SavedFeed,
   'type' | 'value' | 'pinned'
->[] = [DISCOVER_SAVED_FEED, TIMELINE_SAVED_FEED]
-
-export const KNOWN_SHUTDOWN_FEEDS = [
-  'at://did:plc:wqowuobffl66jv3kpsvo7ak4/app.bsky.feed.generator/the-algorithm', // for you by skygaze
-]
+>[] = [TIMELINE_SAVED_FEED]
 
 export const GIF_SERVICE = `${CHAPCHAP_SERVICE}/functions/v1/gif`
 
@@ -229,17 +166,16 @@ export type SupportedMimeTypes = (typeof SUPPORTED_MIME_TYPES)[number]
 
 export const EMOJI_REACTION_LIMIT = 5
 
+// In-app support/legal routes served by the ChapChap web application.
 export const urls = {
   website: {
     blog: {
-      findFriendsAnnouncement:
-        'https://chapchap.app/about/blog/12-16-2025-find-friends',
-      initialVerificationAnnouncement: `https://chapchap.app/about/blog/04-21-2025-verification`,
-      searchTipsAndTricks: 'https://chapchap.app/about/blog/05-31-2024-search',
+      findFriendsAnnouncement: '/support',
+      initialVerificationAnnouncement: '/support',
+      searchTipsAndTricks: '/support',
     },
     support: {
-      findFriendsPrivacyPolicy:
-        'https://chapchap.app/about/support/find-friends-privacy-policy',
+      findFriendsPrivacyPolicy: '/support/privacy',
     },
   },
 }
@@ -256,11 +192,10 @@ export const PUBLIC_STAGING_APPVIEW_DID = 'did:web:chapchap.app'
 export const MOD_PROXY_SERVICE: Service = `${CHAPCHAP_PROXY_DID}#chapchap_moderation`
 
 /** ChapChap notification routing target for push registration requests. */
-export const NOTIF_SERVICE: Service = `${CHAPCHAP_PROXY_DID}#bsky_notif`
+export const NOTIF_SERVICE: Service = `${CHAPCHAP_PROXY_DID}#chapchap_notif`
 
 export const webLinks = {
-  tos: `https://chapchap.app/about/support/tos`,
-  privacy: `https://chapchap.app/about/support/privacy-policy`,
-  community: `https://chapchap.app/about/support/community-guidelines`,
-  communityDeprecated: `https://chapchap.app/about/support/community-guidelines-deprecated`,
+  tos: '/support/tos',
+  privacy: '/support/privacy',
+  community: '/support/community-guidelines',
 }

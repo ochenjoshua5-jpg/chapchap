@@ -32,7 +32,6 @@ module.exports = function (_config) {
     // Password AutoFill offers credentials saved for either site (chapchap.app
     // is the account host). Both serve a matching apple-app-site-association.
     'webcredentials:chapchap.app',
-    'webcredentials:chapchap.app',
     // When testing local services, enter an ngrok (et al) domain here. It must use a standard HTTP/HTTPS port.
     ...(IS_DEV || IS_TESTFLIGHT ? [] : []),
   ]
@@ -103,7 +102,7 @@ module.exports = function (_config) {
             'Used to save images to your library.',
           NSPhotoLibraryUsageDescription:
             'Used for profile pictures, posts, and other kinds of content',
-          CFBundleSpokenName: 'Blue Sky',
+          CFBundleSpokenName: 'ChapChap',
           CFBundleLocalizations: [
             'en',
             'an',
@@ -214,7 +213,7 @@ module.exports = function (_config) {
         adaptiveIcon: {
           foregroundImage: './assets/icon-android-foreground.png',
           monochromeImage: './assets/icon-android-monochrome.png',
-          backgroundColor: '#006AFF',
+          backgroundColor: '#5635B5',
         },
         googleServicesFile: './google-services.json',
         package: 'ochenjoshua.company.chapchap',
@@ -327,7 +326,7 @@ module.exports = function (_config) {
               {
                 name: 'TrendingTopicsWidget',
                 displayName: 'Trending Topics',
-                description: 'See what people are talking about on Bluesky.',
+                description: 'See what people are talking about on ChapChap.',
                 ios: {
                   contentMarginsDisabled: true,
                   supportedFamilies: [
@@ -390,8 +389,8 @@ module.exports = function (_config) {
               /** @type {[string, any]} */ ([
                 '@sentry/react-native/expo',
                 {
-                  organization: 'blueskyweb',
-                  project: 'app',
+                  organization: process.env.SENTRY_ORG,
+                  project: process.env.SENTRY_PROJECT,
                   url: 'https://sentry.io',
                   experimental_android: {
                     enableAndroidGradlePlugin: true,
@@ -429,7 +428,7 @@ module.exports = function (_config) {
           'expo-notifications',
           {
             icon: './assets/icon-android-notification.png',
-            color: '#1185fe',
+            color: '#5635B5',
             sounds: PLATFORM === 'ios' ? ['assets/dm.aiff'] : ['assets/dm.mp3'],
           },
         ],
@@ -583,7 +582,7 @@ module.exports = function (_config) {
           'expo-location',
           {
             locationWhenInUsePermission:
-              'Bluesky uses your approximate location via GPS to determine the content and features available in your region.',
+              'ChapChap uses your approximate location to determine which content and features are available in your region.',
             locationAlwaysAndWhenInUsePermission: false,
             locationAlwaysPermission: false,
             motionUsagePermission: false,
@@ -595,7 +594,7 @@ module.exports = function (_config) {
           'expo-contacts',
           {
             contactsPermission:
-              'I agree to allow Bluesky to use my contacts for friend discovery until I opt out.',
+              'Allow ChapChap to use your contacts to help you find friends. You can opt out at any time.',
           },
         ],
       ],

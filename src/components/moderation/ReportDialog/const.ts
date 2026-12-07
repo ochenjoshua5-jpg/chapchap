@@ -4,8 +4,8 @@ import {type ParsedReportSubject} from '#/components/moderation/ReportDialog/typ
 import {IS_ANDROID, IS_IOS, IS_WEB} from '#/env'
 import {com, tools} from '#/lexicons'
 
-export const DMCA_LINK = 'https://chapchap.app/about/support/copyright'
-export const SUPPORT_PAGE = 'https://chapchap.app/about/support'
+export const DMCA_LINK = '/support'
+export const SUPPORT_PAGE = '/support'
 export const NCII_FORM = 'https://chapchap.app/f/ncii'
 
 /**

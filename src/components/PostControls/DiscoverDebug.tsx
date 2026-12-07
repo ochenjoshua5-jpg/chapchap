@@ -2,7 +2,6 @@ import {Pressable} from 'react-native'
 import * as Clipboard from 'expo-clipboard'
 import {t} from '@lingui/core/macro'
 
-import {DISCOVER_DEBUG_DIDS} from '#/lib/constants'
 import {useSession} from '#/state/session'
 import {atoms as a, useTheme} from '#/alf'
 import * as Toast from '#/components/Toast'
@@ -18,9 +17,7 @@ export function DiscoverDebug({
   const ax = useAnalytics()
   const {currentAccount} = useSession()
   const isDiscoverDebugUser =
-    IS_INTERNAL ||
-    DISCOVER_DEBUG_DIDS[currentAccount?.did || ''] ||
-    ax.features.enabled(ax.features.DebugFeedContext)
+    IS_INTERNAL || ax.features.enabled(ax.features.DebugFeedContext)
   const theme = useTheme()
 
   return (

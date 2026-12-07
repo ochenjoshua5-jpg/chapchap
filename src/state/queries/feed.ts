@@ -13,7 +13,6 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 
-import {DISCOVER_FEED_URI, DISCOVER_SAVED_FEED} from '#/lib/constants'
 import {sanitizeDisplayName} from '#/lib/strings/display-names'
 import {sanitizeHandle} from '#/lib/strings/handles'
 import {GCTIME, STALE} from '#/state/queries'
@@ -417,31 +416,6 @@ export type SavedFeedSourceInfo = FeedSourceInfo & {
   savedFeed: app.bsky.actor.defs.SavedFeed
 }
 
-const PWI_DISCOVER_FEED_STUB: SavedFeedSourceInfo = {
-  type: 'feed',
-  displayName: 'Discover',
-  uri: DISCOVER_FEED_URI,
-  feedDescriptor: `feedgen|${DISCOVER_FEED_URI}`,
-  route: {
-    href: '/',
-    name: 'Home',
-    params: {},
-  },
-  cid: '',
-  avatar: '',
-  description: new RichText({text: ''}),
-  creatorDid: '',
-  creatorHandle: '',
-  likeCount: 0,
-  likeUri: '',
-  // ---
-  savedFeed: {
-    id: 'pwi-discover',
-    ...DISCOVER_SAVED_FEED,
-  },
-  contentMode: undefined,
-}
-
 export const FEED_INFO_RQKEY_ROOT = 'feed-info'
 
 const createPinnedFeedInfosQueryKey = (
@@ -475,7 +449,9 @@ export function usePinnedFeedsInfos() {
     enabled: !isLoadingPrefs,
     queryFn: async () => {
       if (!hasSession) {
-        return [PWI_DISCOVER_FEED_STUB]
+        // No ChapChap-owned Discover feed is available. Avoid substituting an
+        // inherited upstream generator for signed-out users.
+        return []
       }
 
       let resolved = new Map<string, FeedSourceInfo>()
