@@ -78,8 +78,14 @@ jobs:
           # Presence is not enough: a mistyped URL or a service-role/secret key
           # produces an APK that boots but cannot sign anyone in. Ask the
           # project itself, and only fail on an explicit rejection.
+          #
+          # Probe the auth settings endpoint, not the REST root: with the
+          # current key system `/rest/v1/` answers `401 Secret API key
+          # required` even for a perfectly valid publishable key, while
+          # `/auth/v1/settings` accepts any client key for the project and
+          # rejects keys that belong to another project.
           body=$(mktemp)
-          status=$(curl -sS -o "$body" -w '%{http_code}' --max-time 20 -H "apikey: $SUPABASE_ANON_KEY" "$SUPABASE_URL/rest/v1/") || status=000
+          status=$(curl -sS -o "$body" -w '%{http_code}' --max-time 20 -H "apikey: $SUPABASE_ANON_KEY" "$SUPABASE_URL/auth/v1/settings") || status=000
           detail=$(head -c 300 "$body" 2>/dev/null | tr '\n' ' ')
           echo "Probe: host=$host HTTP $status${detail:+ response: $detail}"
           case "$status" in
@@ -87,7 +93,7 @@ jobs:
               echo "Supabase URL and client key accepted."
               ;;
             401|403)
-              echo "::error::The Supabase project rejected EXPO_PUBLIC_SUPABASE_ANON_KEY (HTTP $status for host $host). Supabase answered: ${detail:-no response body}. Use the project's anon/public or publishable key, not a service-role or secret key, and make sure the URL and the key belong to the same project."
+              echo "::error::The Supabase project rejected EXPO_PUBLIC_SUPABASE_ANON_KEY (HTTP $status for host $host/auth/v1/settings). Supabase answered: ${detail:-no response body}. Use the project's anon/public or publishable key, not a service-role or secret key, and make sure the URL and the key belong to the same project."
               exit 1
               ;;
             404)
