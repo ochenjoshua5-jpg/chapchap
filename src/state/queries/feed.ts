@@ -13,6 +13,8 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 
+import {TIMELINE_SAVED_FEED} from '#/lib/constants'
+import {createFollowingFeedSourceInfo} from '#/lib/feed-info'
 import {hydrateFeedGenerator, hydrateList} from '#/lib/feed-hydration'
 import {GCTIME, STALE} from '#/state/queries'
 import {RQKEY as listQueryKey} from '#/state/queries/list'
@@ -332,6 +334,8 @@ export function usePopularFeedsSearch({
   })
 }
 
+export {createFollowingFeedSourceInfo}
+
 export type SavedFeedSourceInfo = FeedSourceInfo & {
   savedFeed: app.bsky.actor.defs.SavedFeed
 }
@@ -424,26 +428,7 @@ export function usePinnedFeedsInfos() {
             savedFeed: pinnedItem,
           })
         } else if (pinnedItem.type === 'timeline') {
-          result.push({
-            type: 'feed',
-            displayName: 'Following',
-            uri: pinnedItem.value,
-            feedDescriptor: 'following',
-            route: {
-              href: '/',
-              name: 'Home',
-              params: {},
-            },
-            cid: '',
-            avatar: '',
-            description: new RichText({text: ''}),
-            creatorDid: '',
-            creatorHandle: '',
-            likeCount: 0,
-            likeUri: '',
-            savedFeed: pinnedItem,
-            contentMode: undefined,
-          })
+          result.push(createFollowingFeedSourceInfo(pinnedItem))
         }
       }
       return result
