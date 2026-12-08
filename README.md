@@ -34,7 +34,7 @@ The required Node.js version is `>=24.22.1` (see `package.json`). The repository
 
 Use the Expo terminal shortcuts or run `corepack pnpm web`, `corepack pnpm ios`, or `corepack pnpm android` to launch a platform target. Native builds require the corresponding iOS or Android development toolchain.
 
-For additional native/web build setup, see [docs/build.md](docs/build.md).
+For additional native/web build setup, see [docs/build.md](docs/build.md). Static web deployments are documented for [Vercel](docs/deploy-vercel.md) and [Netlify](docs/deploy-netlify.md).
 
 ## Common package scripts
 
@@ -73,7 +73,7 @@ The following variables are required for the app to authenticate with and access
 - `EXPO_PUBLIC_SUPABASE_URL` — URL of the ChapChap Supabase project.
 - `EXPO_PUBLIC_SUPABASE_ANON_KEY` — that project's public/anon key. This is a client key, not a service-role key.
 
-Set these in `.env.local` for local development. Never put a Supabase service-role key or other server secret in a client environment file. `EXPO_PUBLIC_ENV` selects the app environment; the app has development defaults for logging and optional service endpoints. Build/release metadata, optional metrics overrides, and development-only worker URLs are documented in `.env.example`.
+Set these in `.env.local` for local development. Never put a Supabase service-role key or other server secret in a client environment file. Both values are inlined into the bundle at build time, so CI builds need them too: add them as repository secrets or variables named `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY` before running the `Build Android APK` workflow. See [docs/supabase-setup.md](docs/supabase-setup.md) for the APK build and splash-screen troubleshooting notes. `EXPO_PUBLIC_ENV` selects the app environment; the app has development defaults for logging and optional service endpoints. Build/release metadata, optional metrics overrides, and development-only worker URLs are documented in `.env.example`.
 
 ## Origins
 

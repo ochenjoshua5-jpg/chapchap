@@ -5,11 +5,11 @@ import {
 } from '@atproto/lex-password-session'
 import {type DidString} from '@atproto/syntax'
 
-import {CHAPCHAP_SERVICE} from '#/lib/constants'
+import {assertSupabaseConfig} from '#/lib/supabaseConfig'
 import {logger} from '#/logger'
-import {ChapChapSession} from '#/chapchap-engine/ChapChapSession'
 import {prefetchAgeAssuranceServerData} from '#/ageAssurance/data'
 import {features} from '#/analytics'
+import {ChapChapSession} from '#/chapchap-engine/ChapChapSession'
 import {
   buildAppviewClient,
   buildChatClient,
@@ -62,7 +62,8 @@ export interface EngineSession {
  * is guarded and falls back to the public service.
  */
 function deriveServiceUrl(_session: EngineSession | null): URL {
-  return new URL(CHAPCHAP_SERVICE)
+  // Also throws `MissingConfigError` on a build without the Supabase values.
+  return new URL(assertSupabaseConfig().url)
 }
 
 /** The three clients over one session, the bundle's sole auth core. */
@@ -214,14 +215,15 @@ export type PublicSessionBundle = {
  */
 export function createPublicSessionBundle(): PublicSessionBundle {
   configureModerationForGuest()
+  // Throws `MissingConfigError` when the bundle was built without the Supabase
+  // values, rather than an opaque `Invalid URL` from `new URL('')`.
+  const {url} = assertSupabaseConfig()
   return {
     session: null,
     appviewClient: getPublicAppviewClient(),
     pdsClient: getUnauthenticatedThrowingClient(),
     chatClient: getUnauthenticatedThrowingClient(),
-    service: new URL(
-      CHAPCHAP_SERVICE,
-    ),
+    service: new URL(url),
   }
 }
 

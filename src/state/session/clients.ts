@@ -1,12 +1,9 @@
 import {type Agent, type Client} from '@atproto/lex'
 
 import {createLexClient} from '#/lib/lexClient'
+import {assertSupabaseConfig} from '#/lib/supabaseConfig'
 import {createAuthRouter} from '#/chapchap-engine/auth'
 import {networkAwareFetch} from './network'
-import type {EngineSession} from './session-core'
-
-const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL
-const SUPABASE_ANON_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY
 
 /**
  * Build the signed-in appview {@link Client}.
@@ -69,12 +66,12 @@ let chapchapPublicClient: Client | undefined
 
 /** Stateless agent that routes public (pre-auth) XRPC at the ChapChap engine. */
 function createChapChapPublicAgent(): Agent {
-  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
-    throw new Error('EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY are required')
-  }
+  // Throws a MissingConfigError (not a bare Error) when the bundle was built
+  // without the Supabase values, so the startup error screen can explain it.
+  const {url, anonKey} = assertSupabaseConfig()
   const auth = createAuthRouter({
-    url: SUPABASE_URL,
-    anonKey: SUPABASE_ANON_KEY,
+    url,
+    anonKey,
     fetch: networkAwareFetch,
   })
   return {
@@ -104,9 +101,8 @@ function createChapChapPublicAgent(): Agent {
 export function getPublicAppviewClient(): Client {
   return (
     chapchapPublicClient ??
-    (chapchapPublicClient = createLexClient(
-      createChapChapPublicAgent(),
-      {includeDeviceSessionHeaders: true},
-    ))
+    (chapchapPublicClient = createLexClient(createChapChapPublicAgent(), {
+      includeDeviceSessionHeaders: true,
+    }))
   )
 }

@@ -6,6 +6,9 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
@@ -13,23 +16,72 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: '.nvmrc'
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 12.16.1
 
       - name: Setup Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
         with:
           distribution: 'temurin'
           java-version: '17'
+
+      # `EXPO_PUBLIC_*` values are inlined into the JS bundle at build time.
+      # Without the Supabase pair the app cannot construct its initial
+      # logged-out session bundle, so it throws during the first render and
+      # never leaves the splash screen (nothing else can hide it). Fail the
+      # build here, with an actionable message, instead of shipping that APK.
+      - name: Verify Supabase configuration
+        env:
+          SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL || vars.EXPO_PUBLIC_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY || vars.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+        run: |
+          missing=()
+          [ -n "$SUPABASE_URL" ] || missing+=("EXPO_PUBLIC_SUPABASE_URL")
+          [ -n "$SUPABASE_ANON_KEY" ] || missing+=("EXPO_PUBLIC_SUPABASE_ANON_KEY")
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::error::Missing ${missing[*]}. Add them under Settings -> Secrets and variables -> Actions (secrets or variables), then re-run this workflow. An APK built without them opens and hangs on the splash screen."
+            exit 1
+          fi
+
+          # Presence is not enough: a mistyped URL or a service-role/secret key
+          # produces an APK that boots but cannot sign anyone in. Ask the
+          # project itself, and only fail on an explicit rejection.
+          status=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 -H "apikey: $SUPABASE_ANON_KEY" "$SUPABASE_URL/rest/v1/") || status=000
+          case "$status" in
+            200)
+              echo "Supabase URL and client key accepted."
+              ;;
+            401|403)
+              echo "::error::The Supabase project rejected EXPO_PUBLIC_SUPABASE_ANON_KEY (HTTP $status for $SUPABASE_URL/rest/v1/). Use the project's anon/public or publishable key, not a service-role/secret key, and check the Project URL."
+              exit 1
+              ;;
+            *)
+              echo "::warning::Could not reach $SUPABASE_URL to confirm the key (HTTP $status). Continuing; verify sign-in after installing the APK."
+              ;;
+          esac
+
+      - name: Write environment variables
+        env:
+          SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL || vars.EXPO_PUBLIC_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY || vars.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+        run: |
+          {
+            echo "EXPO_PUBLIC_ENV=production"
+            echo "EXPO_PUBLIC_SUPABASE_URL=$SUPABASE_URL"
+            echo "EXPO_PUBLIC_SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY"
+            echo "EXPO_PUBLIC_RELEASE_VERSION=$(jq -r '.version' package.json)"
+            echo "EXPO_PUBLIC_BUNDLE_IDENTIFIER=$GITHUB_SHA"
+            echo "EXPO_PUBLIC_BUNDLE_DATE=$(date -u +%y%m%d%H)"
+          } >> "$GITHUB_ENV"
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -47,16 +99,20 @@ jobs:
         env:
           EAS_BUILD_PLATFORM: android
           EXPO_NO_TELEMETRY: 1
+          # This ad-hoc APK is not published to an EAS project, so keep
+          # expo-updates out of it: an unreachable update URL can stall launch.
+          DISABLE_UPDATES: 1
         run: pnpm exec expo prebuild --platform android --no-install
 
       - name: Build Release APK
         working-directory: android
         env:
           NODE_OPTIONS: --max-old-space-size=4096
+          DISABLE_UPDATES: 1
         run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon --stacktrace
 
       - name: Upload ChapChap APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: chapchap-android-apk
           path: android/app/build/outputs/apk/release/*.apk
