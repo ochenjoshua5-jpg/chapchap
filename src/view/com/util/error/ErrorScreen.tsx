@@ -74,6 +74,7 @@ export function ErrorScreen({
               a.overflow_hidden,
             ]}>
             <Text
+              selectable
               testID={`${testID}-details`}
               style={[a.text_center, a.text_md, t.atoms.text_contrast_high]}>
               {details}
