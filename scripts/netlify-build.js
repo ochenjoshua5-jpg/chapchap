@@ -1,10 +1,7 @@
 const path = require('node:path')
 const {spawnSync} = require('node:child_process')
 
-const required = [
-  'EXPO_PUBLIC_SUPABASE_URL',
-  'EXPO_PUBLIC_SUPABASE_ANON_KEY',
-]
+const required = ['EXPO_PUBLIC_SUPABASE_URL', 'EXPO_PUBLIC_SUPABASE_ANON_KEY']
 const missing = required.filter(name => {
   const value = process.env[name]?.trim()
   return !value || /YOUR_|PLACEHOLDER/i.test(value)
@@ -54,7 +51,11 @@ try {
 const build = spawnSync(
   process.execPath,
   [path.join(__dirname, 'static-host-build.js')],
-  {cwd: path.join(__dirname, '..'), stdio: 'inherit'},
+  {
+    cwd: path.join(__dirname, '..'),
+    env: {...process.env, CHAPCHAP_NETLIFY_BUILD: '1'},
+    stdio: 'inherit',
+  },
 )
 
 if (build.error) throw build.error
