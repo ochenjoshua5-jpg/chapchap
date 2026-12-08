@@ -74,6 +74,28 @@ export function cleanError(e: unknown): string {
   if (str.includes('Account is deactivated')) {
     return t`Account is deactivated`
   }
+  /*
+   * Two ChapChap-specific messages that are not fit for a user.
+   *
+   * The engine answers anything it does not implement with 501
+   * MethodNotImplemented ("This operation is not implemented"), which reads as
+   * broken software. And a signed-out client answers account-only reads with
+   * `AuthenticationRequired`, where "Sign in to continue" is the actual next
+   * step. `cleanError` runs on every error surfaced in the UI, so both are
+   * translated here rather than in each screen.
+   */
+  if (isSignedOutError(e)) {
+    return t`Sign in to continue`
+  }
+  if (
+    str.includes('MethodNotImplemented') ||
+    str.includes('UnsupportedOperation') ||
+    str.includes('This operation is not implemented') ||
+    str.includes('not implemented') ||
+    str.includes('Not Implemented')
+  ) {
+    return t`This feature is not available yet`
+  }
   if (str.includes('Profile not found')) {
     return t`Profile not found`
   }
@@ -118,6 +140,24 @@ export function isCancelledError(e: unknown) {
 const RETRYABLE_ERRORS = [408, 425, 429, 500, 502, 503, 504, 522, 524]
 export function isRetryableHttpStatus(status: number) {
   return RETRYABLE_ERRORS.includes(status)
+}
+
+/**
+ * True for anything that means "this needs an account": the
+ * `AuthenticationRequired` answer the logged-out client gives account-only
+ * reads, and the `NotAuthenticatedError` thrown by the unauthenticated client.
+ */
+export function isSignedOutError(e: unknown): boolean {
+  // Matched by name and error code so this module stays clear of the
+  // session/client graph, which imports it.
+  if (!(e instanceof Error)) {
+    return false
+  }
+  if (e.name === 'NotAuthenticatedError') {
+    return true
+  }
+  const code = (e as {error?: unknown}).error
+  return code === 'AuthenticationRequired' || code === 'NotAuthenticated'
 }
 
 export function shouldRetryError(e: unknown) {

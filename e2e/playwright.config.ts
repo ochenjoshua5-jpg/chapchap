@@ -2,7 +2,9 @@ import {defineConfig} from '@playwright/test'
 
 export default defineConfig({
   testDir: '.',
-  testMatch: /chapchap\.e2e\.spec\.ts/,
+  // chapchap.e2e.spec.ts needs the seeded admin accounts; signed-out.e2e.spec.ts
+  // runs against any deployment, with an empty browser profile.
+  testMatch: /(chapchap|signed-out)\.e2e\.spec\.ts/,
   timeout: 180_000,
   workers: 1, // steps share state: run in order
   fullyParallel: false,

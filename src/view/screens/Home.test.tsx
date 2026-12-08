@@ -1,21 +1,20 @@
-import {render} from '@testing-library/react-native'
+import {fireEvent, render, screen} from '@testing-library/react-native'
 
 import {type SavedFeedSourceInfo} from '#/state/queries/feed'
 import {HomeScreen} from './Home'
 
 /*
- * Regression test for the production white screen:
+ * Signed-out Home.
  *
- *   TypeError: Cannot read properties of undefined (reading 'uri')
- *   at FeedPage
+ * Two behaviours are pinned here:
  *
- * `usePinnedFeedsInfos` returns nothing when there is no session, but the
- * signed-out Home page still renders a Following page. Reading
- * `pinnedFeedInfos[0]` handed `FeedPage` an undefined info object and took the
- * whole app down for every signed-out visitor.
- *
- * The FeedPage stub below dereferences `feedInfo.uri` exactly like the real
- * component does, so passing undefined fails here instead of in production.
+ * 1. No authenticated feed is mounted. The engine serves feeds from a session,
+ *    so a signed-out feed could only render an error - and before this change it
+ *    rendered a white screen (`TypeError: Cannot read properties of undefined
+ *    (reading 'uri')`) and then a raw 501 ("This operation is not
+ *    implemented").
+ * 2. The sign-in pane takes its place, and its buttons drive the existing
+ *    logged-out auth flow.
  *
  * Note: the mock factories use `React.createElement` rather than JSX - this
  * repo's babel config compiles JSX to an out-of-scope helper, which jest
@@ -30,7 +29,9 @@ jest.mock('react-native-reanimated', () => ({
   Reanimated3DefaultSpringConfig: {},
   withSpring: (value: unknown) => value,
 }))
-jest.mock('react-native-worklets', () => ({scheduleOnRN: (fn: () => void) => fn()}))
+jest.mock('react-native-worklets', () => ({
+  scheduleOnRN: (fn: () => void) => fn(),
+}))
 
 jest.mock('#/analytics', () => ({
   useAnalytics: () => ({features: {enabled: () => false}, metric: jest.fn()}),
@@ -61,8 +62,13 @@ jest.mock('#/storage/hooks/demo-mode', () => ({
   useDemoMode: () => [false],
 }))
 
+const mockRequestSwitchToAccount = jest.fn()
 jest.mock('#/state/shell/logged-out', () => ({
-  useLoggedOutViewControls: () => ({setShowLoggedOut: jest.fn()}),
+  useLoggedOutViewControls: () => ({
+    setShowLoggedOut: jest.fn(),
+    requestSwitchToAccount: mockRequestSwitchToAccount,
+    clearRequestedAccount: jest.fn(),
+  }),
 }))
 
 jest.mock('#/state/shell/selected-feed', () => ({
@@ -80,6 +86,9 @@ jest.mock('@react-navigation/native', () => ({useFocusEffect: () => {}}))
 // The lingui babel macro rewrites `useLingui` from '@lingui/react/macro' to
 // '@lingui/react', so that is the module to stub.
 jest.mock('@lingui/react', () => ({
+  // The macro turns <Trans> into @lingui/react's Trans - with the source text
+  // in `message` and no children - so the stub has to exist and render it.
+  Trans: ({children, message, id}: any) => children ?? message ?? id ?? null,
   useLingui: () => ({
     i18n: {
       locale: 'en',
@@ -94,21 +103,33 @@ jest.mock('@lingui/react', () => ({
 
 jest.mock('#/view/com/home/HomeHeader', () => ({HomeHeader: () => null}))
 
-jest.mock('#/view/com/pager/Pager', () => {
-  const {createElement} =
-    jest.requireActual<typeof import('react')>('react')
+// ALF typography renders through an ESM-only native component package.
+jest.mock('@bsky.app/react-native-uitextview', () => {
+  const {createElement} = jest.requireActual<typeof import('react')>('react')
+  const {Text} =
+    jest.requireActual<typeof import('react-native')>('react-native')
   return {
-    Pager: ({children}: {children: React.ReactNode}) => createElement(
-      'View',
-      null,
-      children,
-    ),
+    UITextView: (props: any) => createElement(Text, props, props.children),
+    RNUITextViewChildNativeComponent: () => null,
+  }
+})
+
+// Brand assets pull expo-image, which this jest environment does not provide.
+jest.mock('#/view/icons/Logo', () => ({
+  Logo: () => null,
+}))
+jest.mock('#/view/icons/Logotype', () => ({Logotype: () => null}))
+
+jest.mock('#/view/com/pager/Pager', () => {
+  const {createElement} = jest.requireActual<typeof import('react')>('react')
+  return {
+    Pager: ({children}: {children: React.ReactNode}) =>
+      createElement('View', null, children),
   }
 })
 
 jest.mock('#/view/com/util/MainScrollProvider', () => {
-  const {createElement} =
-    jest.requireActual<typeof import('react')>('react')
+  const {createElement} = jest.requireActual<typeof import('react')>('react')
   return {
     HomeHeaderModeProvider: ({children}: {children: React.ReactNode}) =>
       createElement('View', null, children),
@@ -130,8 +151,7 @@ jest.mock('#/screens/Home/NoFeedsPinned', () => ({
 }))
 
 jest.mock('#/components/Layout', () => {
-  const {createElement} =
-    jest.requireActual<typeof import('react')>('react')
+  const {createElement} = jest.requireActual<typeof import('react')>('react')
   const Screen = ({children}: {children: React.ReactNode}) =>
     createElement('View', null, children)
   const Center = ({children}: {children: React.ReactNode}) =>
@@ -141,16 +161,16 @@ jest.mock('#/components/Layout', () => {
 
 const mockFeedPageProps: any[] = []
 jest.mock('#/view/com/feeds/FeedPage', () => {
-  const {createElement} =
-    jest.requireActual<typeof import('react')>('react')
+  const {createElement} = jest.requireActual<typeof import('react')>('react')
   return {
     FeedPage: (props: any) => {
       mockFeedPageProps.push(props)
       // Mirrors the real component: an undefined info throws here.
+      // The real FeedPage dereferences feedInfo; reaching it signed out at all
+      // is the bug this test is guarding against.
       const uri = props.feedInfo.uri
-      const contentMode = props.feedInfo.contentMode
       return createElement('View', {
-        testID: `feedPage:${props.testID}:${uri}:${contentMode}`,
+        testID: `feedPage:${props.testID}:${uri}`,
       })
     },
   }
@@ -161,56 +181,37 @@ const props = {
   navigation: {navigate: jest.fn()},
 } as unknown as React.ComponentProps<typeof HomeScreen>
 
-function pinnedFollowingInfo(uri: string): SavedFeedSourceInfo {
-  return {
-    type: 'feed',
-    displayName: 'Following',
-    uri,
-    feedDescriptor: 'following',
-    route: {href: '/', name: 'Home', params: {}},
-    cid: '',
-    avatar: '',
-    description: {text: ''} as any,
-    creatorDid: '',
-    creatorHandle: '',
-    likeCount: 0,
-    likeUri: '',
-    savedFeed: {
-      id: 'pinned',
-      type: 'timeline',
-      value: 'following',
-      pinned: true,
-    } as any,
-  } as SavedFeedSourceInfo
-}
-
 describe('HomeScreen, signed out', () => {
   beforeEach(() => {
     mockFeedPageProps.length = 0
     mockPinnedFeedInfos = []
+    mockRequestSwitchToAccount.mockReset()
   })
 
-  it('gives the Following page a complete feed info instead of crashing', () => {
-    const {getByTestId} = render(<HomeScreen {...props} />)
+  it('mounts no feed at all', () => {
+    render(<HomeScreen {...props} />)
 
-    expect(mockFeedPageProps).toHaveLength(1)
-
-    const {feedInfo} = mockFeedPageProps[0]
-    expect(feedInfo).toBeDefined()
-    expect(typeof feedInfo.uri).toBe('string')
-    expect(feedInfo.feedDescriptor).toBe('following')
-
-    expect(
-      getByTestId(`feedPage:followingFeedPage:${feedInfo.uri}:undefined`),
-    ).toBeTruthy()
+    expect(mockFeedPageProps).toHaveLength(0)
   })
 
-  it('still uses the pinned Following info when preferences provide one', () => {
-    const uri = 'at://did:plc:someone/app.bsky.feed.generator/following'
-    mockPinnedFeedInfos = [pinnedFollowingInfo(uri)]
-
+  it('shows the sign-in pane instead', () => {
     const {getByTestId} = render(<HomeScreen {...props} />)
 
-    expect(getByTestId(`feedPage:followingFeedPage:${uri}:undefined`)).toBeTruthy()
+    expect(getByTestId('signedOutFeedPane')).toBeTruthy()
+    expect(screen.getByText(/Sign in to see your feed/)).toBeTruthy()
+  })
+
+  it('routes Sign in and Create account through the logged-out auth flow', () => {
+    const {getByTestId} = render(<HomeScreen {...props} />)
+
+    fireEvent.press(getByTestId('signedOutFeedPaneSignIn'))
+    expect(mockRequestSwitchToAccount).toHaveBeenCalledWith({
+      requestedAccount: 'existing',
+    })
+
+    fireEvent.press(getByTestId('signedOutFeedPaneCreateAccount'))
+    expect(mockRequestSwitchToAccount).toHaveBeenCalledWith({
+      requestedAccount: 'new',
+    })
   })
 })

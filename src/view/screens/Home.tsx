@@ -48,6 +48,7 @@ import {
 } from '#/view/com/util/MainScrollProvider'
 import {NoFeedsPinned} from '#/screens/Home/NoFeedsPinned'
 import * as Layout from '#/components/Layout'
+import {SignedOutFeedPane} from '#/components/SignedOutFeedPane'
 import {useAnalytics} from '#/analytics'
 import {IS_NATIVE, IS_WEB} from '#/env'
 import {useDemoMode} from '#/storage/hooks/demo-mode'
@@ -365,14 +366,12 @@ function HomeScreenReady({
       onPageSelected={onPageSelected}
       onPageScrollStateChanged={onPageScrollStateChanged}
       renderTabBar={renderTabBar}>
-      <FeedPage
-        testID="followingFeedPage"
-        isPageFocused
-        isPageAdjacent={false}
-        feed="following"
-        renderEmptyState={renderFollowingEmptyState}
-        feedInfo={followingFeedInfo}
-      />
+      {/*
+       * No session, no feed: the engine serves feeds from a session and the
+       * logged-out client refuses data XRPC, so show the sign-in pane instead
+       * of mounting a query that can only fail.
+       */}
+      <SignedOutFeedPane />
     </Pager>
   )
 }
