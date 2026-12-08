@@ -7,10 +7,7 @@ import {
 import {useLingui} from '@lingui/react/macro'
 import {useFocusEffect} from '@react-navigation/native'
 
-import {
-  DISCOVER_FEED_URI,
-  TIMELINE_SAVED_FEED,
-} from '#/lib/constants'
+import {DISCOVER_FEED_URI, TIMELINE_SAVED_FEED} from '#/lib/constants'
 import {useNonReactiveCallback} from '#/lib/hooks/useNonReactiveCallback'
 import {useOTAUpdates} from '#/lib/hooks/useOTAUpdates'
 import {useSetTitle} from '#/lib/hooks/useSetTitle'
@@ -22,6 +19,7 @@ import {
 import {getLocalizedFeedName} from '#/lib/strings/feed-names'
 import {emitSoftReset} from '#/state/events'
 import {
+  createFollowingFeedSourceInfo,
   type SavedFeedSourceInfo,
   usePinnedFeedsInfos,
 } from '#/state/queries/feed'
@@ -221,6 +219,19 @@ function HomeScreenReady({
 
   const [demoMode] = useDemoMode()
 
+  /*
+   * Signed out, `usePinnedFeedsInfos` returns nothing, but the pager below
+   * still renders a Following page. Synthesize its info instead of reading
+   * `pinnedFeedInfos[0]`, which used to be `undefined` and crashed the whole
+   * app on `feedInfo.uri`.
+   */
+  const followingFeedInfo = useMemo(
+    () =>
+      pinnedFeedInfos.find(info => info.feedDescriptor === 'following') ??
+      createFollowingFeedSourceInfo(),
+    [pinnedFeedInfos],
+  )
+
   const renderTabBar = useCallback(
     (props: RenderTabBarFnProps) => {
       if (demoMode) {
@@ -275,7 +286,7 @@ function HomeScreenReady({
           isPageAdjacent={false}
           feed="demo"
           renderEmptyState={renderCustomFeedEmptyState}
-          feedInfo={pinnedFeedInfos[0]}
+          feedInfo={pinnedFeedInfos[0] ?? followingFeedInfo}
         />
         <FeedPage
           testID="customFeedPage"
@@ -283,7 +294,7 @@ function HomeScreenReady({
           isPageAdjacent={false}
           feed={`feedgen|${DISCOVER_FEED_URI}`}
           renderEmptyState={renderCustomFeedEmptyState}
-          feedInfo={pinnedFeedInfos[0]}
+          feedInfo={pinnedFeedInfos[0] ?? followingFeedInfo}
         />
       </Pager>
     )
@@ -345,7 +356,7 @@ function HomeScreenReady({
         isPageAdjacent={false}
         feed="following"
         renderEmptyState={renderFollowingEmptyState}
-        feedInfo={pinnedFeedInfos[0]}
+        feedInfo={followingFeedInfo}
       />
     </Pager>
   )
