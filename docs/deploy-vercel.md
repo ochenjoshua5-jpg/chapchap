@@ -10,23 +10,29 @@ static single-page app. It does not deploy the Go `bskyweb` server.
 3. Use Node.js 24.x. The checked-in `vercel.json` pins pnpm 12.16.1, runs the
    web export, and publishes `dist/`; leave its install/build/output settings
    unchanged in Vercel unless you have a reason to override them.
-4. Deploy. The build script sets production mode and fills in release version,
-   commit identifier, and bundle date defaults. You can override these with
-   Vercel environment variables if needed.
+4. Before deploying, add the two required Supabase variables listed below. The
+   build sets production mode and fills in release version, commit identifier,
+   and bundle date defaults; you can override these with Vercel environment
+   variables if needed.
 
 The Expo config publishes JavaScript and imported assets under `/static`. The
-Vercel build script mirrors those generated files into `dist/static`, while
-retaining the root assets used by the HTML shell. Vercel rewrites app routes to
-`index.html` so refreshing a profile or post URL still loads the SPA.
+shared static-host build script mirrors those generated files into `dist/static`,
+while retaining the root assets used by the HTML shell. Vercel rewrites app
+routes to `index.html` so refreshing a profile or post URL still loads the SPA.
 
-## Optional environment variables
+## Environment variables
 
-Set `EXPO_PUBLIC_*` variables in Vercel's project settings only when you need to
-override the defaults (for example, `EXPO_PUBLIC_SENTRY_DSN`). These values are
-embedded in browser code and must not contain secrets. Do not set
-`SENTRY_AUTH_TOKEN` for this fork unless you have first configured its Sentry
-upload target: the existing post-build script uploads maps to Bluesky's Sentry
-organization and project.
+Configure `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY` in
+Vercel's project settings using the ChapChap Supabase project URL and its public
+anon/publishable key. These values are embedded in browser code; never use a
+service-role key or put server secrets in `EXPO_PUBLIC_*` variables. Optional
+`EXPO_PUBLIC_*` variables can be set when needed (for example,
+`EXPO_PUBLIC_SENTRY_DSN`). Add the deployed domain to the Supabase Auth URL
+configuration and redirect allow list.
+
+Do not set `SENTRY_AUTH_TOKEN` for this fork unless you have first configured
+its Sentry upload target: the existing post-build script uploads maps to
+Bluesky's Sentry organization and project.
 
 ## Deployment scope
 

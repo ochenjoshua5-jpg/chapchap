@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
   <head>
     <meta charset="utf-8">
     <meta name="theme-color" content="#5635B5">
@@ -7,7 +7,6 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="ChapChap">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-status-bar-style" content="#5635B5">
     <!--
       This viewport works for phones with notches.
       It's optimized for gestures by disabling global zoom.
@@ -16,14 +15,12 @@
       name="viewport"
       content="width=device-width, initial-scale=1, minimum-scale=1, viewport-fit=cover"
     />
-    <!--
-      Preconnect to essential domains
-    -->
-    <link rel="preconnect" href="https://bsky.social">
-    <link rel="preconnect" href="https://go.bsky.app">
     <!-- let js set by leaving empty -->
-    <title>ChapChap</title>
-    <meta name="description" content="School social feed for Naalya. Posts, likes, replies, follows — no Bluesky traffic." />
+    <title>ChapChap — Your school community</title>
+    <meta name="description" content="A social space for school communities. Share updates, follow friends, and stay connected with ChapChap." />
+    <meta property="og:title" content="ChapChap — Your school community">
+    <meta property="og:description" content="Share updates, follow friends, and stay connected with your school community.">
+    <meta property="og:type" content="website">
     <link rel="manifest" href="/manifest.json">
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <link rel="mask-icon" href="/favicon.png" color="#5635B5">
@@ -124,10 +121,13 @@
         align-items: center;
         justify-content: center;
       }
-      #splash svg {
+      #splash span {
         position: relative;
-        top: -50px;
-        width: 100px;
+        top: -24px;
+        color: #5635B5;
+        font-size: 30px;
+        font-weight: 750;
+        letter-spacing: -1.2px;
       }
       /**
        * We need these styles to prevent shifting due to scrollbar show/hide on
@@ -175,10 +175,10 @@
             width: 80%;
           "
         >
-          <h1 lang="en">Bluesky</h1>
-          <p lang="en">Social media as it should be. Find your community among millions of users, unleash your creativity, and have some fun again.</p>
+          <h1 lang="en">ChapChap</h1>
+          <p lang="en">A social space for school communities. Share updates, follow friends, and stay connected.</p>
           <div data-nosnippet>
-            <p lang="en">Enable JavaScript to use Bluesky.</p>
+            <p lang="en">Enable JavaScript to use ChapChap.</p>
             <p lang="en" style="margin: 20px 0;">
               <button
                 type="submit"
@@ -204,8 +204,7 @@
 
     <!-- The root element for your Expo app. -->
     <div id="splash">
-      <!-- Bluesky SVG -->
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 57"><path fill="#006AFF" d="M13.873 3.805C21.21 9.332 29.103 20.537 32 26.55v15.882c0-.338-.13.044-.41.867-1.512 4.456-7.418 21.847-20.923 7.944-7.111-7.32-3.819-14.64 9.125-16.85-7.405 1.264-15.73-.825-18.014-9.015C1.12 23.022 0 8.51 0 6.55 0-3.268 8.579-.182 13.873 3.805ZM50.127 3.805C42.79 9.332 34.897 20.537 32 26.55v15.882c0-.338.13.044.41.867 1.512 4.456 7.418 21.847 20.923 7.944 7.111-7.32 3.819-14.64-9.125-16.85 7.405 1.264 15.73-.825 18.014-9.015C62.88 23.022 64 8.51 64 6.55c0-9.818-8.578-6.732-13.873-2.745Z"/></svg>
+      <span>ChapChap</span>
     </div>
     <div id="root">
     </div>
