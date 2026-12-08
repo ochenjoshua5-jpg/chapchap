@@ -45,13 +45,33 @@ export class ErrorBoundary extends Component<Props, State> {
 
       return (
         <CenteredView style={[{height: '100%', flex: 1}, this.props.style]}>
-          <TranslatedErrorScreen details={this.state.error.toString()} />
+          <TranslatedErrorScreen
+            details={formatErrorDetails(this.state.error)}
+          />
         </CenteredView>
       )
     }
 
     return this.props.children
   }
+}
+
+/**
+ * `error.toString()` alone ("TypeError: Cannot read properties of undefined")
+ * does not say where the failure happened. Include the first stack frames so
+ * the screen itself is reportable without a debugger attached. Kept short
+ * because it is rendered as a text block.
+ */
+function formatErrorDetails(error: any): string {
+  const message = error?.toString?.() ?? String(error)
+  const stack: string = typeof error?.stack === 'string' ? error.stack : ''
+  if (!stack) return message
+  // Drop the duplicated first line of the stack (message + location).
+  const frames = stack.startsWith(message)
+    ? stack.slice(message.length).trim()
+    : stack.trim()
+  const trimmed = frames.split('\n').slice(0, 12).join('\n')
+  return `${message}\n\n${trimmed}`.slice(0, 1500)
 }
 
 function TranslatedErrorScreen({details}: {details?: string}) {
