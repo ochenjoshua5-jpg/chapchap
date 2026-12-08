@@ -41,6 +41,42 @@ export class NotAuthenticatedError extends Error {
   }
 }
 
+/** The user-facing text for anything that needs an account. */
+export const SIGNED_OUT_MESSAGE = 'Sign in to continue'
+
+/**
+ * The response the logged-out client hands back, in-process and without a
+ * request, for any XRPC that needs an account. A 401 keeps it a typed,
+ * user-readable error (`AuthenticationRequired`) instead of the
+ * `InternalServerError` wrapper lex puts around thrown errors - and it means a
+ * signed-out screen never fires a request it cannot satisfy.
+ */
+function signedOutResponse(): Response {
+  return Response.json(
+    {error: 'AuthenticationRequired', message: SIGNED_OUT_MESSAGE},
+    {status: 401},
+  )
+}
+
+/**
+ * The XRPC methods the logged-out client may call: the ones the auth router
+ * implements, i.e. everything the signup / login / session bootstrap needs
+ * before there is a token.
+ */
+const LOGGED_OUT_NSIDS: ReadonlySet<string> = new Set([
+  'com.atproto.server.describeServer',
+  'com.atproto.server.createAccount',
+  'com.atproto.server.createSession',
+  'com.atproto.server.refreshSession',
+  'com.atproto.server.deleteSession',
+  'com.atproto.server.getSession',
+  'com.atproto.identity.resolveHandle',
+])
+
+function nsidFromPath(path: string): string | undefined {
+  return path.match(/^\/xrpc\/([^?]+)/)?.[1]
+}
+
 let unauthedClient: Client | undefined
 
 /**
@@ -78,7 +114,21 @@ function createChapChapPublicAgent(): Agent {
     get did() {
       return undefined
     },
-    fetchHandler: (path, init) => auth(path, init),
+    /**
+     * Only the auth/session methods reach the network. Everything else - a feed
+     * read, a profile fetch, any data XRPC - is answered here, locally, with
+     * "Sign in to continue". The ChapChap engine serves its data layer from a
+     * session, so a logged-out read could only ever come back as a 501 ("This
+     * operation is not implemented"), which used to render straight into the
+     * feed pane.
+     */
+    fetchHandler: (path, init) => {
+      const nsid = nsidFromPath(path)
+      if (!nsid || !LOGGED_OUT_NSIDS.has(nsid)) {
+        return Promise.resolve(signedOutResponse())
+      }
+      return auth(path, init)
+    },
   }
 }
 

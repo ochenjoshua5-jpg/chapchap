@@ -144,3 +144,6 @@ docs/superpowers/
 .pnpm-store/
 
 .argent
+
+# Playwright output
+/e2e-results/

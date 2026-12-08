@@ -167,7 +167,7 @@ export function WelcomeModal({control}: WelcomeModalProps) {
                   </Button>
                   <Button
                     onPress={onPressExplore}
-                    label={l`Explore the app`}
+                    label={l`See what's inside`}
                     size="large"
                     color="primary"
                     variant="ghost"
@@ -176,7 +176,7 @@ export function WelcomeModal({control}: WelcomeModalProps) {
                     {({hovered}) => (
                       <ButtonText
                         style={[hovered && [a.underline], {color: '#006AFF'}]}>
-                        <Trans>Explore the app</Trans>
+                        <Trans>See what's inside</Trans>
                       </ButtonText>
                     )}
                   </Button>

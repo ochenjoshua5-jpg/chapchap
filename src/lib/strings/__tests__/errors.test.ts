@@ -100,17 +100,43 @@ describe('cleanError', () => {
     )
   })
 
-  it('surfaces the authentication-required code of a lex error', () => {
+  it('turns a 401 into the sign-in prompt, not a server error', () => {
     /*
-     * The lex client derives `AuthenticationRequired` from a 401 with no XRPC
-     * payload, where the pre-migration client used the spaced
-     * "Authentication Required".
-     * Neither is special-cased in `cleanError`, so what matters is that the
-     * class- and code-prefixed stringification does not reach the user.
+     * The lex client derives `AuthenticationRequired` from a 401. That is the
+     * answer the logged-out client gives every account-only read, so it has to
+     * read as the next step a person can take - not "Upstream server responded
+     * with a 401 error".
      */
     const e = xrpcStatusError(401)
     expect(e.error).toBe('AuthenticationRequired')
-    expect(cleanError(e)).toBe('Upstream server responded with a 401 error')
+    expect(cleanError(e)).toBe('Sign in to continue')
+  })
+
+  it('keeps the message the logged-out client writes', () => {
+    const e = xrpcResponseError(
+      'AuthenticationRequired',
+      'Sign in to continue',
+      401,
+    )
+    expect(cleanError(e)).toBe('Sign in to continue')
+  })
+
+  it('recognises the unauthenticated client error by name', () => {
+    // `NotAuthenticatedError` is thrown as a JS error, so only the name is
+    // available - see `isSignedOutError`.
+    const e = new Error('Not authenticated')
+    e.name = 'NotAuthenticatedError'
+    expect(cleanError(e)).toBe('Sign in to continue')
+  })
+
+  it('replaces the engine 501 with a plain-English message', () => {
+    const e = xrpcResponseError(
+      'MethodNotImplemented',
+      'This operation is not implemented',
+      501,
+    )
+    expect(cleanError(e)).toBe('This feature is not available yet')
+    expect(cleanError(e)).not.toMatch(/not implemented/i)
   })
 
   it('strips a leading "Error: " from a plain error', () => {

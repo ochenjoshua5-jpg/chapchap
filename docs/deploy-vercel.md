@@ -20,6 +20,22 @@ shared static-host build script mirrors those generated files into `dist/static`
 while retaining the root assets used by the HTML shell. Vercel rewrites app
 routes to `index.html` so refreshing a profile or post URL still loads the SPA.
 
+## One project per repository
+
+`chapchap-web` (`prj_EVbBjGflVEIYGua6ZjxcsHaDTm4Q`) is the single Vercel project
+for this repository, and it owns the production domain
+[chapchap-web.vercel.app](https://chapchap-web.vercel.app).
+
+Do not connect the same GitHub repository to a second Vercel project. A second
+project builds every commit and pull request as well, so each push creates two
+deployments. On the Hobby plan the team has one build slot, so the duplicate does
+not just waste the allowance - it queues behind the real build and delays it.
+That is what `chapchap-live` was doing; it has been deleted, and its
+`chapchap-live.vercel.app` domain no longer resolves.
+
+If a second project is ever needed for an experiment, point it at a separate
+repository or set its Ignored Build Step to `exit 0`, so it never auto-builds.
+
 ## Environment variables
 
 Configure `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY` in
