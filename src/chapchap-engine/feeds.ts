@@ -17,7 +17,7 @@ const FEEDS = [
   {id: 'uneb-study-vault', name: 'UNEB Study Vault'},
 ] as const
 
-const feedUri = (id: string) =>
+export const feedUri = (id: string) =>
   `at://${NETWORK_DID}/app.bsky.feed.generator/${id}` as const
 
 /** New accounts start with the native Following timeline and four pinned feeds. */

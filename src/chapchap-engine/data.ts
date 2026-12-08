@@ -3,9 +3,20 @@ import {CID} from 'multiformats/cid'
 import * as Hasher from 'multiformats/hashes/hasher'
 
 import {type app, type com} from '#/lexicons'
-import {toDatetimeString} from '@atproto/syntax'
+import {
+  type AtUriString,
+  type DatetimeString,
+  type DidString,
+  type HandleString,
+  toDatetimeString,
+} from '@atproto/syntax'
 
-import {defaultSavedFeeds, getFeedGenerators as engineGetFeedGenerators, feedUri, NETWORK_DID} from './feeds'
+import {
+  defaultSavedFeeds,
+  getFeedGenerators as engineGetFeedGenerators,
+  feedUri,
+  NETWORK_DID,
+} from './feeds'
 import {didForUser} from './auth'
 
 type ProfileRow = {
@@ -37,15 +48,85 @@ type PostRow = {
 type LikeRow = {post_id: string; created_at: string}
 type RepostRow = {post_id: string; created_at: string}
 
-const COLLECTIONS = {
+export const COLLECTIONS = {
   post: 'app.bsky.feed.post',
   like: 'app.bsky.feed.like',
   repost: 'app.bsky.feed.repost',
   follow: 'app.bsky.graph.follow',
 } as const
 
+export type ChapchapCollection = (typeof COLLECTIONS)[keyof typeof COLLECTIONS]
+
+const SUPPORTED_COLLECTIONS = new Set<string>(Object.values(COLLECTIONS))
+
+/** Whether the engine has a table-backed implementation for a collection. */
+export function isSupportedCollection(
+  collection: unknown,
+): collection is ChapchapCollection {
+  return typeof collection === 'string' && SUPPORTED_COLLECTIONS.has(collection)
+}
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * Post ids are uuids (the `chapchap_posts.id` primary key), so the last path
+ * segment of an `at://.../app.bsky.feed.post/<id>` URI is the id itself.
+ */
+export function postIdFromUri(uri: unknown): string | null {
+  if (typeof uri !== 'string') return null
+  const rkey = uri.split('/').pop() ?? ''
+  return UUID_PATTERN.test(rkey) ? rkey : null
+}
+
+export type ApplyWrite = {
+  $type?: string
+  collection: string
+  rkey?: string
+  value?: unknown
+}
+
+export type ApplyWriteResult =
+  | {
+      $type: 'com.atproto.repo.applyWrites#createResult'
+      uri: string
+      cid: string
+      validationStatus: 'valid'
+    }
+  | {
+      $type: 'com.atproto.repo.applyWrites#updateResult'
+      uri: string
+      cid: string
+      validationStatus: 'valid'
+    }
+  | {$type: 'com.atproto.repo.applyWrites#deleteResult'}
+
+/** `com.atproto.repo.applyWrites#create` etc. -> `create`. */
+export function writeKind(write: ApplyWrite): string {
+  const type = write.$type ?? ''
+  const hash = type.indexOf('#')
+  return hash === -1 ? 'create' : type.slice(hash + 1)
+}
+
+/** Derive the stored reply columns from a post record's `reply` strong refs. */
+function replyIds(reply: unknown): {
+  rootId: string | null
+  parentId: string | null
+} {
+  const r = reply as
+    {root?: {uri?: string}; parent?: {uri?: string}} | null | undefined
+  if (!r) return {rootId: null, parentId: null}
+  const parentId = postIdFromUri(r.parent?.uri)
+  // A reply with no explicit root replies to the top of its own chain.
+  return {rootId: postIdFromUri(r.root?.uri) ?? parentId, parentId}
+}
+
 function cfg(url: string, anonKey: string, fetch?: typeof globalThis.fetch) {
-  return {origin: new URL(url).origin, anonKey, fetch: fetch ?? globalThis.fetch}
+  return {
+    origin: new URL(url).origin,
+    anonKey,
+    fetch: fetch ?? globalThis.fetch,
+  }
 }
 
 async function request<T>(
@@ -58,7 +139,8 @@ async function request<T>(
   headers.set('apikey', c.anonKey)
   if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`)
   else headers.set('Authorization', `Bearer ${c.anonKey}`)
-  if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
+  if (init.body && !headers.has('Content-Type'))
+    headers.set('Content-Type', 'application/json')
   const res = await c.fetch(`${c.origin}${path}`, {...init, headers})
   if (!res.ok) {
     let message = `Supabase request failed (${res.status})`
@@ -75,12 +157,20 @@ async function request<T>(
 }
 
 async function currentUserId(c: ReturnType<typeof cfg>, accessToken: string) {
-  const user = await request<{id: string; email?: string}>(c, '/auth/v1/user', {}, accessToken)
+  const user = await request<{id: string; email?: string}>(
+    c,
+    '/auth/v1/user',
+    {},
+    accessToken,
+  )
   if (!user?.id) throw new Error('Unable to resolve current user')
   return user.id
 }
 
-async function profileForUser(c: ReturnType<typeof cfg>, accessToken: string): Promise<ProfileRow> {
+async function profileForUser(
+  c: ReturnType<typeof cfg>,
+  accessToken: string,
+): Promise<ProfileRow> {
   const userId = await currentUserId(c, accessToken)
   const profiles = await request<ProfileRow[]>(
     c,
@@ -88,7 +178,8 @@ async function profileForUser(c: ReturnType<typeof cfg>, accessToken: string): P
     {},
     accessToken,
   )
-  if (!profiles?.[0]) throw new Error('Current user is not enrolled in a school')
+  if (!profiles?.[0])
+    throw new Error('Current user is not enrolled in a school')
   return profiles[0]
 }
 
@@ -116,24 +207,29 @@ async function notify(
     '/rest/v1/chapchap_notifications',
     {
       method: 'POST',
-      body: JSON.stringify([{
-        recipient_id: recipientId,
-        actor_id: actorId,
-        post_id: postId,
-        kind,
-        reason_subject: reasonSubject,
-        created_at: toDatetimeString(new Date()),
-      }]),
+      body: JSON.stringify([
+        {
+          recipient_id: recipientId,
+          actor_id: actorId,
+          post_id: postId,
+          kind,
+          reason_subject: reasonSubject,
+          created_at: toDatetimeString(new Date()),
+        },
+      ]),
     },
     accessToken,
   )
 }
 
-function profileViewBasic(row: ProfileRow, did: string): app.bsky.actor.defs.ProfileViewBasic {
+function profileViewBasic(
+  row: ProfileRow,
+  did: string,
+): app.bsky.actor.defs.ProfileViewBasic {
   return {
     $type: 'app.bsky.actor.defs#profileViewBasic' as const,
-    did,
-    handle: row.handle,
+    did: did as DidString,
+    handle: row.handle as HandleString,
     displayName: row.display_name || undefined,
   }
 }
@@ -153,7 +249,10 @@ function roleLabel(role: string): string | undefined {
 }
 
 /** Labels that render school + role badges on a profile view. */
-function profileLabels(row: ProfileRow, schoolName: string): com.atproto.label.defs.Label[] {
+function profileLabels(
+  row: ProfileRow,
+  schoolName: string,
+): com.atproto.label.defs.Label[] {
   const now = toDatetimeString(new Date())
   const labels: com.atproto.label.defs.Label[] = [
     {
@@ -178,7 +277,9 @@ function profileLabels(row: ProfileRow, schoolName: string): com.atproto.label.d
 }
 
 /** Verification state for official (verified) accounts. */
-function verificationStateFor(row: ProfileRow): app.bsky.actor.defs.VerificationState | undefined {
+function verificationStateFor(
+  row: ProfileRow,
+): app.bsky.actor.defs.VerificationState | undefined {
   if (!row.verified) return undefined
   return {
     $type: 'app.bsky.actor.defs#verificationState' as const,
@@ -199,18 +300,22 @@ function profileViewFor(
 ): app.bsky.actor.defs.ProfileView {
   return {
     $type: 'app.bsky.actor.defs#profileView' as const,
-    did,
-    handle: row.handle,
+    did: did as DidString,
+    handle: row.handle as HandleString,
     displayName: row.display_name || undefined,
     description: undefined,
     labels: profileLabels(row, schoolName),
     verification: verificationStateFor(row),
-    createdAt: row.created_at,
-    indexedAt: row.created_at,
+    createdAt: row.created_at as DatetimeString,
+    indexedAt: row.created_at as DatetimeString,
     viewer: {
       $type: 'app.bsky.actor.defs#viewerState' as const,
-      following: following ? `at://${viewerDid}/app.bsky.graph.follow/${row.id}` : null,
-      followedBy: followedBy ? `at://${viewerDid}/app.bsky.graph.follow/${didForUser(row.id)}` : null,
+      following: following
+        ? (`at://${viewerDid}/app.bsky.graph.follow/${row.id}` as AtUriString)
+        : undefined,
+      followedBy: followedBy
+        ? (`at://${viewerDid}/app.bsky.graph.follow/${didForUser(row.id)}` as AtUriString)
+        : undefined,
     },
   }
 }
@@ -235,7 +340,9 @@ async function networkProfiles(
     {},
     accessToken,
   )
-  const schools = Object.fromEntries((networkSchools || []).map(s => [s.id, s.name]))
+  const schools = Object.fromEntries(
+    (networkSchools || []).map(s => [s.id, s.name]),
+  )
   const schoolIds = Object.keys(schools)
   if (!schoolIds.length) return {rows: [], schools}
   const rows = await request<ProfileRow[]>(
@@ -244,11 +351,17 @@ async function networkProfiles(
     {},
     accessToken,
   )
-  return {rows: (rows || []).sort((a, b) => a.handle.localeCompare(b.handle)), schools}
+  return {
+    rows: (rows || []).sort((a, b) => a.handle.localeCompare(b.handle)),
+    schools,
+  }
 }
 
 /** Resolve an actor (handle or did) to a network profile row. */
-function resolveActor(actor: string, rows: ProfileRow[]): ProfileRow | undefined {
+function resolveActor(
+  actor: string,
+  rows: ProfileRow[],
+): ProfileRow | undefined {
   const byHandle = rows.find(r => r.handle === actor)
   if (byHandle) return byHandle
   if (actor.startsWith('did:')) {
@@ -288,7 +401,8 @@ function subjectRefId(subject: unknown): string | null {
   if (!subject || typeof subject !== 'object') return null
   const s = subject as Record<string, unknown>
   const ref = s.__atproto_ref__
-  if (ref && typeof ref === 'object' && 'cid' in ref) return (ref as {cid: string}).cid
+  if (ref && typeof ref === 'object' && 'cid' in ref)
+    return (ref as {cid: string}).cid
   if (typeof s.cid === 'string') return s.cid
   return null
 }
@@ -308,27 +422,34 @@ async function postView(
   const authorDid = didForUser(author.id)
   const record = row.record ?? {text: row.body, createdAt: row.created_at}
   const uri = `at://${authorDid}/app.bsky.feed.post/${row.id}`
-  const viewer: app.bsky.feed.defs.ViewerState = {
+  // The lexicon types these as optional AT-URIs, but the app (and the engine's
+  // own tests) expect an explicit null when the viewer has not reacted.
+  const viewer = {
+    $type: 'app.bsky.actor.defs#viewerState' as const,
     like: ctx.likesByPost.get(row.id) ?? null,
     repost: ctx.repostsByPost.get(row.id) ?? null,
     pinned: false,
     bookmarked: false,
-  }
+  } as unknown as app.bsky.feed.defs.ViewerState
   return {
     $type: 'app.bsky.feed.defs#postView' as const,
-    uri,
+    uri: uri as AtUriString,
     cid: await cidFor(record),
     author: profileViewBasic(author, authorDid),
     record,
     viewer,
-    indexedAt: row.created_at,
+    indexedAt: row.created_at as DatetimeString,
     likeCount: row.like_count,
     repostCount: row.repost_count,
     replyCount: row.reply_count,
   }
 }
 
-async function refreshPostCounts(c: ReturnType<typeof cfg>, postId: string, accessToken: string) {
+async function refreshPostCounts(
+  c: ReturnType<typeof cfg>,
+  postId: string,
+  accessToken: string,
+) {
   const [likeRows, repostRows, replyRows] = await Promise.all([
     request<{count: string}[]>(
       c,
@@ -355,7 +476,14 @@ async function refreshPostCounts(c: ReturnType<typeof cfg>, postId: string, acce
   await request(
     c,
     `/rest/v1/chapchap_posts?id=eq.${encodeURIComponent(postId)}`,
-    {method: 'PATCH', body: JSON.stringify({like_count: likeCount, repost_count: repostCount, reply_count: replyCount})},
+    {
+      method: 'PATCH',
+      body: JSON.stringify({
+        like_count: likeCount,
+        repost_count: repostCount,
+        reply_count: replyCount,
+      }),
+    },
     accessToken,
   )
 }
@@ -367,7 +495,7 @@ export function createChapchapData(
 ) {
   const c = cfg(url, anonKey, fetch)
 
-  return {
+  const engine = {
     c,
 
     /** List enrolled schools (id + handle suffix) for account creation. */
@@ -388,26 +516,35 @@ export function createChapchapData(
         {},
         accessToken,
       )
-      const preferences: app.bsky.actor.defs.Preferences = (rows || []).map(
-        ({key, value}) => ({$type: key, ...(value as object)}),
-      )
+      const preferences = (rows || []).map(({key, value}) => ({
+        $type: key,
+        ...(value as object),
+      })) as app.bsky.actor.defs.Preferences
       return {preferences}
     },
 
     /** Set the private preferences attached to the account. */
-    async putPreferences(accessToken: string, {preferences}: {preferences: app.bsky.actor.defs.Preferences}) {
+    async putPreferences(
+      accessToken: string,
+      {preferences}: {preferences: app.bsky.actor.defs.Preferences},
+    ) {
       const profile = await profileForUser(c, accessToken)
       const now = toDatetimeString(new Date())
       const upserts = preferences.map(pref => {
         const key = (pref as any).$type as string
-        const value = {...pref}
+        const value: Record<string, unknown> = {...pref}
         delete value.$type
         return {profile_id: profile.id, key, value, updated_at: now}
       })
-      await request(c, '/rest/v1/chapchap_preferences?on_conflict=profile_id,key', {
-        method: 'POST',
-        body: JSON.stringify(upserts),
-      }, accessToken)
+      await request(
+        c,
+        '/rest/v1/chapchap_preferences?on_conflict=profile_id,key',
+        {
+          method: 'POST',
+          body: JSON.stringify(upserts),
+        },
+        accessToken,
+      )
       return {}
     },
 
@@ -421,7 +558,14 @@ export function createChapchapData(
       const viewerDid = didForUser(profile.id)
       const following = await isFollowing(c, profile.id, row.id, accessToken)
       const followedBy = await isFollowing(c, row.id, profile.id, accessToken)
-      return profileViewFor(row, did, schools[row.school_id] ?? '', viewerDid, following, followedBy)
+      return profileViewFor(
+        row,
+        did,
+        schools[row.school_id] ?? '',
+        viewerDid,
+        following,
+        followedBy,
+      )
     },
 
     /** Get profile views for a list of actors. */
@@ -433,7 +577,16 @@ export function createChapchapData(
       for (const actor of actors) {
         const row = resolveActor(actor, rows)
         if (!row) continue
-        views.push(profileViewFor(row, didForUser(row.id), schools[row.school_id] ?? '', viewerDid, null, null))
+        views.push(
+          profileViewFor(
+            row,
+            didForUser(row.id),
+            schools[row.school_id] ?? '',
+            viewerDid,
+            null,
+            null,
+          ),
+        )
       }
       return {profiles: views}
     },
@@ -445,9 +598,13 @@ export function createChapchapData(
     ) {
       const {rows, schools} = await networkProfiles(c, accessToken)
       const q = term.toLowerCase()
-      const matches = rows.filter(
-        r => r.handle.toLowerCase().includes(q) || (r.display_name || '').toLowerCase().includes(q),
-      ).slice(0, limit)
+      const matches = rows
+        .filter(
+          r =>
+            r.handle.toLowerCase().includes(q) ||
+            (r.display_name || '').toLowerCase().includes(q),
+        )
+        .slice(0, limit)
       return {
         actors: matches.map(r => ({
           $type: 'app.bsky.actor.defs#profileViewBasic' as const,
@@ -462,7 +619,11 @@ export function createChapchapData(
 
     /** List notifications for the requesting account. */
     async listNotifications(
-      {limit = 50, cursor, seenAt}: {limit?: number; cursor?: string; seenAt?: string},
+      {
+        limit = 50,
+        cursor,
+        seenAt,
+      }: {limit?: number; cursor?: string; seenAt?: string},
       accessToken: string,
     ) {
       const profile = await profileForUser(c, accessToken)
@@ -470,8 +631,20 @@ export function createChapchapData(
       let query = `/rest/v1/chapchap_notifications?select=*&recipient_id=eq.${encodeURIComponent(profile.id)}&order=created_at.desc&limit=${limit}`
       if (cursor) query += `&created_at=lt.${encodeURIComponent(cursor)}`
       if (seenAt) query += `&created_at=lte.${encodeURIComponent(seenAt)}`
-      const rows = await request<{id: string; actor_id: string; post_id: string | null; kind: string; reason_subject: string | null; created_at: string; read_at: string | null}[]>(c, query, {}, accessToken)
-      const actorIds = new Set((rows || []).map(r => r.actor_id).filter(Boolean))
+      const rows = await request<
+        {
+          id: string
+          actor_id: string
+          post_id: string | null
+          kind: string
+          reason_subject: string | null
+          created_at: string
+          read_at: string | null
+        }[]
+      >(c, query, {}, accessToken)
+      const actorIds = new Set(
+        (rows || []).map(r => r.actor_id).filter(Boolean),
+      )
       const actors = await request<ProfileRow[]>(
         c,
         `/rest/v1/chapchap_profiles?select=*&id=in.(${Array.from(actorIds).map(encodeURIComponent).join(',')})`,
@@ -479,31 +652,38 @@ export function createChapchapData(
         accessToken,
       )
       const byActor = new Map((actors || []).map(a => [a.id, a]))
-      const notifications: app.bsky.notification.listNotifications.Notification[] = []
+      const notifications: app.bsky.notification.listNotifications.Notification[] =
+        []
       for (const row of rows || []) {
         const actor = byActor.get(row.actor_id)
         const actorDid = actor ? didForUser(actor.id) : undefined
         notifications.push({
-          $type: 'app.bsky.notification.listNotifications#notification' as const,
+          $type:
+            'app.bsky.notification.listNotifications#notification' as const,
           cid: `urn:sha256:${row.id}`,
           uri: `at://${actorDid ?? 'did:plc:unknown'}/app.bsky.feed.post/${row.id}`,
-          author: actor ? {
-            $type: 'app.bsky.actor.defs#profileView' as const,
-            did: actorDid!,
-            handle: actor.handle,
-            displayName: actor.display_name || undefined,
-            labels: profileLabels(actor, schools[actor.school_id] ?? ''),
-            verification: verificationStateFor(actor),
-            createdAt: actor.created_at,
-            indexedAt: actor.created_at,
-          } : undefined as any,
+          author: actor
+            ? {
+                $type: 'app.bsky.actor.defs#profileView' as const,
+                did: actorDid!,
+                handle: actor.handle,
+                displayName: actor.display_name || undefined,
+                labels: profileLabels(actor, schools[actor.school_id] ?? ''),
+                verification: verificationStateFor(actor),
+                createdAt: actor.created_at,
+                indexedAt: actor.created_at,
+              }
+            : (undefined as any),
           isRead: Boolean(row.read_at),
           reason: row.kind as any,
           record: {},
-          indexedAt: row.created_at,
+          indexedAt: row.created_at as DatetimeString,
         })
       }
-      const nextCursor = rows.length === limit ? (rows[rows.length - 1]?.created_at ?? undefined) : undefined
+      const nextCursor =
+        rows.length === limit
+          ? (rows[rows.length - 1]?.created_at ?? undefined)
+          : undefined
       return {cursor: nextCursor, notifications}
     },
 
@@ -521,7 +701,8 @@ export function createChapchapData(
       const profile = await profileForUser(c, accessToken)
       await request(
         c,
-        '/rest/v1/chapchap_notifications?read_at=is.null&recipient_id=eq.' + encodeURIComponent(profile.id),
+        '/rest/v1/chapchap_notifications?read_at=is.null&recipient_id=eq.' +
+          encodeURIComponent(profile.id),
         {method: 'PATCH', body: JSON.stringify({read_at: seenAt})},
         accessToken,
       )
@@ -534,7 +715,9 @@ export function createChapchapData(
       const profile = await profileForUser(c, accessToken)
       const viewerDid = didForUser(profile.id)
       const rkeys = uris.map(u => u.split('/').pop()!).filter(Boolean)
-      const filter = rkeys.map(id => `id=eq.${encodeURIComponent(id)}`).join(' or ')
+      const filter = rkeys
+        .map(id => `id=eq.${encodeURIComponent(id)}`)
+        .join(' or ')
       const rows = await request<PostRow[]>(
         c,
         `/rest/v1/chapchap_posts?select=*&filter=${encodeURIComponent(filter)}&order=created_at.desc`,
@@ -563,10 +746,16 @@ export function createChapchapData(
         accessToken,
       )
       const likesByPost = new Map(
-        (likes || []).map(l => [l.post_id, `at://${viewerDid}/app.bsky.feed.like/${l.post_id}`]),
+        (likes || []).map(l => [
+          l.post_id,
+          `at://${viewerDid}/app.bsky.feed.like/${l.post_id}`,
+        ]),
       )
       const repostsByPost = new Map(
-        (reposts || []).map(r => [r.post_id, `at://${viewerDid}/app.bsky.feed.repost/${r.post_id}`]),
+        (reposts || []).map(r => [
+          r.post_id,
+          `at://${viewerDid}/app.bsky.feed.repost/${r.post_id}`,
+        ]),
       )
       const ctx: PostViewContext = {viewerDid, likesByPost, repostsByPost}
       const posts: app.bsky.feed.defs.PostView[] = []
@@ -589,7 +778,11 @@ export function createChapchapData(
 
     /** Get the requesting account's home timeline (reverse chronological). */
     async getTimeline(
-      {limit = 50, cursor, since}: {limit?: number; cursor?: string; since?: string} = {},
+      {
+        limit = 50,
+        cursor,
+        since,
+      }: {limit?: number; cursor?: string; since?: string} = {},
       accessToken: string,
     ) {
       const profile = await profileForUser(c, accessToken)
@@ -601,7 +794,11 @@ export function createChapchapData(
         accessToken,
       )
       const networkId = school?.[0]?.network_id
-      if (!networkId) return {feed: [] as app.bsky.feed.defs.FeedViewPost[], cursor: undefined}
+      if (!networkId)
+        return {
+          feed: [] as app.bsky.feed.defs.FeedViewPost[],
+          cursor: undefined,
+        }
 
       const networkSchools = await request<{id: string}[]>(
         c,
@@ -621,7 +818,10 @@ export function createChapchapData(
       if (since) query += `&created_at=gt.${encodeURIComponent(since)}`
       else if (cursor) query += `&created_at=lt.${encodeURIComponent(cursor)}`
       const rows = await request<PostRow[]>(c, query, {}, accessToken)
-      const nextCursor = rows.length === limit ? (rows[rows.length - 1]?.created_at ?? undefined) : undefined
+      const nextCursor =
+        rows.length === limit
+          ? (rows[rows.length - 1]?.created_at ?? undefined)
+          : undefined
       const byId = new Map((rows || []).map(r => [r.id, r]))
       const authorIds2 = new Set((rows || []).map(r => r.author_id))
       const authors = await request<ProfileRow[]>(
@@ -644,10 +844,16 @@ export function createChapchapData(
         accessToken,
       )
       const likesByPost = new Map(
-        (likes || []).map(l => [l.post_id, `at://${viewerDid}/app.bsky.feed.like/${l.post_id}`]),
+        (likes || []).map(l => [
+          l.post_id,
+          `at://${viewerDid}/app.bsky.feed.like/${l.post_id}`,
+        ]),
       )
       const repostsByPost = new Map(
-        (reposts || []).map(r => [r.post_id, `at://${viewerDid}/app.bsky.feed.repost/${r.post_id}`]),
+        (reposts || []).map(r => [
+          r.post_id,
+          `at://${viewerDid}/app.bsky.feed.repost/${r.post_id}`,
+        ]),
       )
       const ctx: PostViewContext = {viewerDid, likesByPost, repostsByPost}
       const feed: app.bsky.feed.defs.FeedViewPost[] = []
@@ -661,7 +867,11 @@ export function createChapchapData(
 
     /** Get a hydrated custom feed by generator URI. */
     async getFeed(
-      {feed, limit = 50, cursor}: {feed: string; limit?: number; cursor?: string},
+      {
+        feed,
+        limit = 50,
+        cursor,
+      }: {feed: string; limit?: number; cursor?: string},
       accessToken: string,
     ) {
       const profile = await profileForUser(c, accessToken)
@@ -669,13 +879,21 @@ export function createChapchapData(
       const isNetwork = feed === feedUri('all-naalya')
       const isCampus = feed === feedUri('my-campus')
       const topic =
-        feed === feedUri('official-notices') ? 'announcements' : feed === feedUri('uneb-study-vault') ? 'study-tips' : undefined
+        feed === feedUri('official-notices')
+          ? 'announcements'
+          : feed === feedUri('uneb-study-vault')
+            ? 'study-tips'
+            : undefined
       let query = `/rest/v1/chapchap_posts?select=*&order=created_at.desc&limit=${limit}`
       if (isCampus) query += `&author_id=eq.${encodeURIComponent(profile.id)}`
-      else if (!isNetwork && topic) query += `&feed_topic=eq.${encodeURIComponent(topic)}`
+      else if (!isNetwork && topic)
+        query += `&feed_topic=eq.${encodeURIComponent(topic)}`
       if (cursor) query += `&created_at=lt.${encodeURIComponent(cursor)}`
       const rows = await request<PostRow[]>(c, query, {}, accessToken)
-      const nextCursor = rows.length === limit ? (rows[rows.length - 1]?.created_at ?? undefined) : undefined
+      const nextCursor =
+        rows.length === limit
+          ? (rows[rows.length - 1]?.created_at ?? undefined)
+          : undefined
       const byId = new Map((rows || []).map(r => [r.id, r]))
       const authorIds = new Set((rows || []).map(r => r.author_id))
       const authors = await request<ProfileRow[]>(
@@ -698,10 +916,16 @@ export function createChapchapData(
         accessToken,
       )
       const likesByPost = new Map(
-        (likes || []).map(l => [l.post_id, `at://${viewerDid}/app.bsky.feed.like/${l.post_id}`]),
+        (likes || []).map(l => [
+          l.post_id,
+          `at://${viewerDid}/app.bsky.feed.like/${l.post_id}`,
+        ]),
       )
       const repostsByPost = new Map(
-        (reposts || []).map(r => [r.post_id, `at://${viewerDid}/app.bsky.feed.repost/${r.post_id}`]),
+        (reposts || []).map(r => [
+          r.post_id,
+          `at://${viewerDid}/app.bsky.feed.repost/${r.post_id}`,
+        ]),
       )
       const ctx: PostViewContext = {viewerDid, likesByPost, repostsByPost}
       const feedPosts: app.bsky.feed.defs.FeedViewPost[] = []
@@ -715,7 +939,13 @@ export function createChapchapData(
 
     /** Get an author's post feed. `actor` is a handle. */
     async getAuthorFeed(
-      {actor, limit = 50, cursor, filter = 'posts_with_replies', includePins = false}: {
+      {
+        actor,
+        limit = 50,
+        cursor,
+        filter = 'posts_with_replies',
+        includePins = false,
+      }: {
         actor: string
         limit?: number
         cursor?: string
@@ -736,8 +966,10 @@ export function createChapchapData(
       const target = rows[0]
       const targetDid = didForUser(target.id)
       let query = `/rest/v1/chapchap_posts?select=*&author_id=eq.${encodeURIComponent(target.id)}&order=created_at.desc&limit=${limit}`
-      if (filter === 'posts_no_replies') query += `&reply_to_id=is.null&root_id=is.null`
-      else if (filter === 'posts_and_replies_only') query += `&reply_to_id=not.is.null`
+      if (filter === 'posts_no_replies')
+        query += `&reply_to_id=is.null&root_id=is.null`
+      else if (filter === 'posts_and_replies_only')
+        query += `&reply_to_id=not.is.null`
       if (cursor) query += `&created_at=lt.${encodeURIComponent(cursor)}`
       const posts = await request<PostRow[]>(c, query, {}, accessToken)
       const likes = await request<LikeRow[]>(
@@ -753,10 +985,16 @@ export function createChapchapData(
         accessToken,
       )
       const likesByPost = new Map(
-        (likes || []).map(l => [l.post_id, `at://${viewerDid}/app.bsky.feed.like/${l.post_id}`]),
+        (likes || []).map(l => [
+          l.post_id,
+          `at://${viewerDid}/app.bsky.feed.like/${l.post_id}`,
+        ]),
       )
       const repostsByPost = new Map(
-        (reposts || []).map(r => [r.post_id, `at://${viewerDid}/app.bsky.feed.repost/${r.post_id}`]),
+        (reposts || []).map(r => [
+          r.post_id,
+          `at://${viewerDid}/app.bsky.feed.repost/${r.post_id}`,
+        ]),
       )
       const ctx: PostViewContext = {viewerDid, likesByPost, repostsByPost}
       const feed: app.bsky.feed.defs.FeedViewPost[] = []
@@ -765,13 +1003,20 @@ export function createChapchapData(
       }
       return {
         feed,
-        cursor: posts.length === limit ? (posts[posts.length - 1]?.created_at ?? undefined) : undefined,
+        cursor:
+          posts.length === limit
+            ? (posts[posts.length - 1]?.created_at ?? undefined)
+            : undefined,
       }
     },
 
     /** Get a post thread. */
     async getPostThread(
-      {uri, depth = 6, parentHeight = 80}: {uri: string; depth?: number; parentHeight?: number},
+      {
+        uri,
+        depth = 6,
+        parentHeight = 80,
+      }: {uri: string; depth?: number; parentHeight?: number},
       accessToken: string,
     ) {
       const profile = await profileForUser(c, accessToken)
@@ -792,11 +1037,15 @@ export function createChapchapData(
         accessToken,
       )
       if (!authorRows?.[0]) throw new Error('NotFound')
-      const ctx: PostViewContext = {viewerDid, likesByPost: new Map(), repostsByPost: new Map()}
+      const ctx: PostViewContext = {
+        viewerDid,
+        likesByPost: new Map(),
+        repostsByPost: new Map(),
+      }
       const thread: app.bsky.feed.defs.ThreadViewPost = {
         $type: 'app.bsky.feed.defs#threadViewPost' as const,
         post: await postView(c, root, authorRows[0], ctx),
-        parent: null,
+        parent: undefined,
         replies: [],
       }
       return {thread}
@@ -804,8 +1053,12 @@ export function createChapchapData(
 
     /** Create a record (post, like, repost, follow). Returns {uri, cid}. */
     async createRecord(
-      {collection, record, rkey}: {
-        collection: typeof COLLECTIONS[keyof typeof COLLECTIONS]
+      {
+        collection,
+        record,
+        rkey,
+      }: {
+        collection: (typeof COLLECTIONS)[keyof typeof COLLECTIONS]
         record: unknown
         rkey?: string
       },
@@ -818,47 +1071,62 @@ export function createChapchapData(
 
       if (collection === COLLECTIONS.post) {
         const postRecord = record as app.bsky.feed.post.Main
-        const fullRecord = {...postRecord, createdAt: postRecord.createdAt || now}
+        const fullRecord = {
+          ...postRecord,
+          createdAt: postRecord.createdAt || now,
+        }
+        const {rootId, parentId} = replyIds(fullRecord.reply)
+
+        // Look the parent up before inserting, so a reply to a missing post
+        // fails cleanly instead of leaving an orphan row behind.
+        let parentAuthorId: string | null = null
+        if (parentId) {
+          const parent = await request<{author_id: string}[]>(
+            c,
+            `/rest/v1/chapchap_posts?select=author_id&id=eq.${encodeURIComponent(parentId)}&limit=1`,
+            {},
+            accessToken,
+          )
+          if (!parent?.[0]) {
+            // Mapped to a 4xx by the session's fetch handler.
+            throw new Error('Reply parent post not found')
+          }
+          parentAuthorId = parent[0].author_id
+        }
+
         await request(
           c,
           `/rest/v1/chapchap_posts?on_conflict=id`,
           {
             method: 'POST',
-            body: JSON.stringify([{
-              id,
-              author_id: profile.id,
-              body: fullRecord.text || '',
-              text: fullRecord.text || '',
-              record: fullRecord,
-              feed_topic: 'general',
-              root_id: (fullRecord.reply as any)?.root?.__atproto_ref__ ?? null,
-              reply_to_id: (fullRecord.reply as any)?.parent?.__atproto_ref__ ?? null,
-              like_count: 0,
-              repost_count: 0,
-              reply_count: 0,
-              created_at: fullRecord.createdAt,
-            }]),
+            body: JSON.stringify([
+              {
+                id,
+                author_id: profile.id,
+                body: fullRecord.text || '',
+                text: fullRecord.text || '',
+                record: fullRecord,
+                feed_topic: 'general',
+                root_id: rootId,
+                reply_to_id: parentId,
+                like_count: 0,
+                repost_count: 0,
+                reply_count: 0,
+                created_at: fullRecord.createdAt,
+              },
+            ]),
           },
           accessToken,
         )
         // Notify the parent post's author of a reply.
-        const replyTo = (fullRecord.reply as any)?.parent?.__atproto_ref__
-        if (replyTo) {
-          const parentRkey = String(replyTo).split('/').pop()
-          if (parentRkey) {
-            const parent = await request<{author_id: string}[]>(c,
-              `/rest/v1/chapchap_posts?select=author_id&id=eq.${encodeURIComponent(parentRkey)}&limit=1`,
-              {},
-              accessToken,
-            )
-            await notify(c, accessToken, {
-              recipientId: parent?.[0]?.author_id ?? '',
-              actorId: profile.id,
-              postId: id,
-              kind: 'reply',
-              reasonSubject: `at://${authorDid}/app.bsky.feed.post/${id}`,
-            })
-          }
+        if (parentId && parentAuthorId) {
+          await notify(c, accessToken, {
+            recipientId: parentAuthorId,
+            actorId: profile.id,
+            postId: id,
+            kind: 'reply',
+            reasonSubject: `at://${authorDid}/app.bsky.feed.post/${id}`,
+          })
         }
         const uri = `at://${authorDid}/app.bsky.feed.post/${id}`
         return {uri, cid: await cidFor(fullRecord)}
@@ -871,7 +1139,16 @@ export function createChapchapData(
         await request(
           c,
           `/rest/v1/chapchap_post_likes?on_conflict=actor_id,post_id`,
-          {method: 'POST', body: JSON.stringify([{actor_id: profile.id, post_id: postId, created_at: like.createdAt || now}])},
+          {
+            method: 'POST',
+            body: JSON.stringify([
+              {
+                actor_id: profile.id,
+                post_id: postId,
+                created_at: like.createdAt || now,
+              },
+            ]),
+          },
           accessToken,
         )
         await refreshPostCounts(c, postId, accessToken)
@@ -899,7 +1176,16 @@ export function createChapchapData(
         await request(
           c,
           `/rest/v1/chapchap_post_reposts?on_conflict=actor_id,post_id`,
-          {method: 'POST', body: JSON.stringify([{actor_id: profile.id, post_id: postId, created_at: repost.createdAt || now}])},
+          {
+            method: 'POST',
+            body: JSON.stringify([
+              {
+                actor_id: profile.id,
+                post_id: postId,
+                created_at: repost.createdAt || now,
+              },
+            ]),
+          },
           accessToken,
         )
         await refreshPostCounts(c, postId, accessToken)
@@ -925,7 +1211,16 @@ export function createChapchapData(
         await request(
           c,
           `/rest/v1/chapchap_follows?on_conflict=follower_id,followed_id`,
-          {method: 'POST', body: JSON.stringify([{follower_id: profile.id, followed_id: follow.subject, created_at: follow.createdAt || now}])},
+          {
+            method: 'POST',
+            body: JSON.stringify([
+              {
+                follower_id: profile.id,
+                followed_id: follow.subject,
+                created_at: follow.createdAt || now,
+              },
+            ]),
+          },
           accessToken,
         )
         await notify(c, accessToken, {
@@ -944,8 +1239,11 @@ export function createChapchapData(
 
     /** Delete a record owned by the current user. */
     async deleteRecord(
-      {collection, rkey}: {
-        collection: typeof COLLECTIONS[keyof typeof COLLECTIONS]
+      {
+        collection,
+        rkey,
+      }: {
+        collection: (typeof COLLECTIONS)[keyof typeof COLLECTIONS]
         rkey: string
       },
       accessToken: string,
@@ -972,7 +1270,11 @@ export function createChapchapData(
 
     /** Replace a post record owned by the current user. */
     async putRecord(
-      {collection, rkey, record}: {
+      {
+        collection,
+        rkey,
+        record,
+      }: {
         collection: typeof COLLECTIONS.post
         rkey: string
         record: unknown
@@ -981,39 +1283,132 @@ export function createChapchapData(
     ) {
       const profile = await profileForUser(c, accessToken)
       const postRecord = record as app.bsky.feed.post.Main
-      const fullRecord = {...postRecord, createdAt: postRecord.createdAt || toDatetimeString(new Date())}
+      const fullRecord = {
+        ...postRecord,
+        createdAt: postRecord.createdAt || toDatetimeString(new Date()),
+      }
       await request(
         c,
         `/rest/v1/chapchap_posts?id=eq.${encodeURIComponent(rkey)}&author_id=eq.${encodeURIComponent(profile.id)}`,
-        {method: 'PATCH', body: JSON.stringify({body: fullRecord.text || '', text: fullRecord.text || '', record: fullRecord})},
+        {
+          method: 'PATCH',
+          body: JSON.stringify({
+            body: fullRecord.text || '',
+            text: fullRecord.text || '',
+            record: fullRecord,
+          }),
+        },
         accessToken,
       )
-      return {uri: `at://${didForUser(profile.id)}/app.bsky.feed.post/${rkey}`, cid: await cidFor(fullRecord)}
+      return {
+        uri: `at://${didForUser(profile.id)}/app.bsky.feed.post/${rkey}`,
+        cid: await cidFor(fullRecord),
+      }
+    },
+
+    /**
+     * Apply a batch of repo writes in order, one record at a time.
+     *
+     * This is deliberately NOT atomic: `chapchap_*` tables have no transaction
+     * across them, so if write N fails, writes 1..N-1 stay applied. Callers
+     * validate collections up front (see `isSupportedCollection`) so the usual
+     * failure mode - a request the engine cannot serve at all - is refused
+     * before anything is written.
+     */
+    async applyWrites({writes}: {writes: ApplyWrite[]}, accessToken: string) {
+      const results: ApplyWriteResult[] = []
+      for (const write of writes) {
+        const kind = writeKind(write)
+        if (kind === 'create') {
+          const {uri, cid} = await engine.createRecord(
+            {
+              collection: write.collection as ChapchapCollection,
+              rkey: write.rkey,
+              record: write.value,
+            },
+            accessToken,
+          )
+          results.push({
+            $type: 'com.atproto.repo.applyWrites#createResult',
+            uri,
+            cid,
+            validationStatus: 'valid',
+          })
+        } else if (kind === 'update') {
+          if (!write.rkey) throw new Error('Update write requires an rkey')
+          const {uri, cid} = await engine.putRecord(
+            {
+              collection: write.collection as typeof COLLECTIONS.post,
+              rkey: write.rkey,
+              record: write.value,
+            },
+            accessToken,
+          )
+          results.push({
+            $type: 'com.atproto.repo.applyWrites#updateResult',
+            uri,
+            cid,
+            validationStatus: 'valid',
+          })
+        } else if (kind === 'delete') {
+          if (!write.rkey) throw new Error('Delete write requires an rkey')
+          await engine.deleteRecord(
+            {
+              collection: write.collection as ChapchapCollection,
+              rkey: write.rkey,
+            },
+            accessToken,
+          )
+          results.push({$type: 'com.atproto.repo.applyWrites#deleteResult'})
+        } else {
+          throw new Error(`Unsupported write: ${write.$type}`)
+        }
+      }
+      return {results}
     },
 
     /** Upload a blob and return a lexicon blob reference. Bytes are stored base64-encoded. */
-    async uploadBlob(accessToken: string, {body, type}: {body: ArrayBuffer; type: string}) {
+    async uploadBlob(
+      accessToken: string,
+      {body, type}: {body: ArrayBuffer; type: string},
+    ) {
       const profile = await profileForUser(c, accessToken)
       const bytes = new Uint8Array(body)
       const hash = await crypto.subtle.digest('SHA-256', bytes)
-      const hashHex = Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2, '0')).join('')
+      const hashHex = Array.from(new Uint8Array(hash))
+        .map(b => b.toString(16).padStart(2, '0'))
+        .join('')
       const ext = type.split('/')[1] ?? 'bin'
       const path = `${profile.id}/${hashHex}.${ext}`
       const b64 = btoa(String.fromCharCode(...bytes))
       await request(
         c,
         '/rest/v1/chapchap_blobs',
-        {method: 'POST', body: JSON.stringify([{owner_id: profile.id, content_type: type, size: bytes.length, path, bytes: b64}])},
+        {
+          method: 'POST',
+          body: JSON.stringify([
+            {
+              owner_id: profile.id,
+              content_type: type,
+              size: bytes.length,
+              path,
+              bytes: b64,
+            },
+          ]),
+        },
         accessToken,
       )
       return {
         data: {
           $type: 'blob' as const,
-          ref: {$link: `urn:sha256:${hashHex}`} as unknown as app.bsky.embed.defs.BlobRef,
+          ref: {
+            $link: `urn:sha256:${hashHex}`,
+          } as unknown as app.bsky.embed.images.Image['image'],
           mimeType: type,
           size: bytes.length,
         },
       }
     },
   }
+  return engine
 }

@@ -5,7 +5,12 @@ import type {
 import {type DidString} from '@atproto/syntax'
 
 import {assertSupabaseConfig} from '#/lib/supabaseConfig'
-import {createChapchapData} from './data'
+import {
+  type ApplyWrite,
+  createChapchapData,
+  isSupportedCollection,
+  writeKind,
+} from './data'
 import {createAuthRouter} from './auth'
 
 // Fake JWT so `isSignupQueued` (jwt-decode based) returns false without
@@ -296,6 +301,41 @@ export class ChapChapSession {
           )
           return jsonResponse(result)
         }
+        case 'com.atproto.repo.applyWrites': {
+          const {nsid: _nsid, params} = parseXrpcParams(path, init)
+          const writes = (
+            Array.isArray(params.writes) ? params.writes : []
+          ) as ApplyWrite[]
+          // Refuse before writing anything: a batch that half-applies is worse
+          // than one that never starts.
+          for (const write of writes) {
+            if (!isSupportedCollection(write?.collection)) {
+              return jsonResponse(
+                {
+                  error: 'MethodNotImplemented',
+                  message: `${String(write?.collection)} (applyWrites)`,
+                },
+                501,
+              )
+            }
+            // Only post records are editable; likes, reposts and follows are
+            // create/delete only.
+            if (
+              writeKind(write) === 'update' &&
+              write.collection !== 'app.bsky.feed.post'
+            ) {
+              return jsonResponse(
+                {
+                  error: 'MethodNotImplemented',
+                  message: `update ${write.collection} (applyWrites)`,
+                },
+                501,
+              )
+            }
+          }
+          const result = await this.#engine.applyWrites({writes}, accessToken)
+          return jsonResponse(result)
+        }
         case 'com.atproto.repo.uploadBlob': {
           const body = init?.body
           let bytes: ArrayBuffer
@@ -338,6 +378,11 @@ export class ChapChapSession {
       const msg = e instanceof Error ? e.message : String(e)
       if (msg === 'NotFound') {
         return jsonResponse({error: 'NotFound', message: msg}, 404)
+      }
+      // The engine validates reply parents before inserting; report that as a
+      // client error rather than an internal one.
+      if (msg === 'Reply parent post not found') {
+        return jsonResponse({error: 'InvalidRequest', message: msg}, 400)
       }
       if (
         msg.includes('Invalid school access code') ||
