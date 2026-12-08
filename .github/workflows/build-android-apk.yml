@@ -49,6 +49,23 @@ jobs:
             exit 1
           fi
 
+          # Presence is not enough: a mistyped URL or a service-role/secret key
+          # produces an APK that boots but cannot sign anyone in. Ask the
+          # project itself, and only fail on an explicit rejection.
+          status=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 -H "apikey: $SUPABASE_ANON_KEY" "$SUPABASE_URL/rest/v1/") || status=000
+          case "$status" in
+            200)
+              echo "Supabase URL and client key accepted."
+              ;;
+            401|403)
+              echo "::error::The Supabase project rejected EXPO_PUBLIC_SUPABASE_ANON_KEY (HTTP $status for $SUPABASE_URL/rest/v1/). Use the project's anon/public or publishable key, not a service-role/secret key, and check the Project URL."
+              exit 1
+              ;;
+            *)
+              echo "::warning::Could not reach $SUPABASE_URL to confirm the key (HTTP $status). Continuing; verify sign-in after installing the APK."
+              ;;
+          esac
+
       - name: Write environment variables
         env:
           SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL || vars.EXPO_PUBLIC_SUPABASE_URL }}
