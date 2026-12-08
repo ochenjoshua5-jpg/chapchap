@@ -1,9 +1,9 @@
 import {type Insets, Platform} from 'react-native'
 import {type Service} from '@atproto/lex'
 
+import {getMissingSupabaseEnv} from '#/lib/supabaseConfig'
 import {CHAPCHAP_PROXY_DID, IS_DEV} from '#/env'
 import {type app} from '#/lexicons'
-import {getMissingSupabaseEnv} from '#/lib/supabaseConfig'
 
 export const LOCAL_DEV_SERVICE =
   Platform.OS === 'android' ? 'http://10.0.2.2:2583' : 'http://localhost:2583'
@@ -72,15 +72,13 @@ export const IMAGE_SIZE_CONFIG_2K_1MB = {
   maxSize: 1000000,
 }
 
-const LINK_META_PROXY_URL =
-  `${CHAPCHAP_SERVICE}/functions/v1/link-meta?url=`
+const LINK_META_PROXY_URL = `${CHAPCHAP_SERVICE}/functions/v1/link-meta?url=`
 export function LINK_META_PROXY(_serviceUrl: string) {
   return LINK_META_PROXY_URL
 }
 
 /** Serves a page's favicon as a PNG, at most 64px. */
-const LINK_FAVICON_PROXY_URL =
-  `${CHAPCHAP_SERVICE}/functions/v1/link-favicon?url=`
+const LINK_FAVICON_PROXY_URL = `${CHAPCHAP_SERVICE}/functions/v1/link-favicon?url=`
 export function LINK_FAVICON_PROXY() {
   return LINK_FAVICON_PROXY_URL
 }

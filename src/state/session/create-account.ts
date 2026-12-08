@@ -4,12 +4,7 @@ import {toDatetimeString} from '@atproto/syntax'
 import {overwriteSavedFeeds, setPersonalDetails, upsertProfile} from '@bsky/sdk'
 
 import {networkRetry} from '#/lib/async/retry'
-import {
-  IS_PROD_SERVICE,
-  TIMELINE_SAVED_FEED,
-} from '#/lib/constants'
-import {ChapChapSession} from '#/chapchap-engine/ChapChapSession'
-import type {EngineSession} from './session-core'
+import {IS_PROD_SERVICE, TIMELINE_SAVED_FEED} from '#/lib/constants'
 import {logger} from '#/logger'
 import {snoozeBirthdateUpdateAllowedForDid} from '#/state/birthdate'
 import {restrictChatSettings} from '#/state/queries/messages/restrictChatSettings'
@@ -21,8 +16,10 @@ import {
 } from '#/ageAssurance/data'
 import {unsafeGetAndComputeAgeAssurance} from '#/ageAssurance/state'
 import {features} from '#/analytics'
+import {ChapChapSession} from '#/chapchap-engine/ChapChapSession'
 import {type app} from '#/lexicons'
 import {configureModerationForAccount} from './moderation'
+import type {EngineSession} from './session-core'
 import {
   buildBundle,
   finishPreparation,

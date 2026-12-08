@@ -4,7 +4,6 @@ import {createLexClient} from '#/lib/lexClient'
 import {assertSupabaseConfig} from '#/lib/supabaseConfig'
 import {createAuthRouter} from '#/chapchap-engine/auth'
 import {networkAwareFetch} from './network'
-import type {EngineSession} from './session-core'
 
 /**
  * Build the signed-in appview {@link Client}.
@@ -102,9 +101,8 @@ function createChapChapPublicAgent(): Agent {
 export function getPublicAppviewClient(): Client {
   return (
     chapchapPublicClient ??
-    (chapchapPublicClient = createLexClient(
-      createChapChapPublicAgent(),
-      {includeDeviceSessionHeaders: true},
-    ))
+    (chapchapPublicClient = createLexClient(createChapChapPublicAgent(), {
+      includeDeviceSessionHeaders: true,
+    }))
   )
 }

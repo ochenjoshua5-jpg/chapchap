@@ -10,8 +10,7 @@ import {createAuthRouter} from './auth'
 
 // Fake JWT so `isSignupQueued` (jwt-decode based) returns false without
 // throwing on ChapChap's non-JWT access tokens.
-const FAKE_JWT =
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.e30.fakesig'
+const FAKE_JWT = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.e30.fakesig'
 
 type ChapchapCollection =
   | 'app.bsky.feed.post'
@@ -96,7 +95,10 @@ export class ChapChapSession {
       if (!match) throw new Error(`Not an XRPC path: ${path}`)
       nsid = match[1]
     } catch {
-      return jsonResponse({error: 'BadRequest', message: 'Invalid XRPC path'}, 400)
+      return jsonResponse(
+        {error: 'BadRequest', message: 'Invalid XRPC path'},
+        400,
+      )
     }
 
     // Auth NSIDs are handled by the auth router (signup/login/refresh/logout/getSession/resolveHandle).
@@ -116,12 +118,13 @@ export class ChapChapSession {
     // Data NSIDs are handled by the Supabase-backed data layer.
     const headers = new Headers(init?.headers)
     const accessToken =
-      headers.get('authorization')?.replace(/^Bearer\s+/i, '') || this.#accessToken
+      headers.get('authorization')?.replace(/^Bearer\s+/i, '') ||
+      this.#accessToken
 
     try {
       switch (nsid) {
         case 'app.bsky.feed.getTimeline': {
-          const {nsid: _, params} = parseXrpcParams(path, init)
+          const {nsid: _nsid, params} = parseXrpcParams(path, init)
           const result = await this.#engine.getTimeline(
             {
               limit: params.limit ? Number(params.limit) : 50,
@@ -133,7 +136,7 @@ export class ChapChapSession {
           return jsonResponse(result)
         }
         case 'app.bsky.feed.getFeed': {
-          const {nsid: _, params} = parseXrpcParams(path, init)
+          const {nsid: _nsid, params} = parseXrpcParams(path, init)
           const result = await this.#engine.getFeed(
             {
               feed: params.feed as string,
@@ -145,7 +148,7 @@ export class ChapChapSession {
           return jsonResponse(result)
         }
         case 'app.bsky.feed.getAuthorFeed': {
-          const {nsid: _, params} = parseXrpcParams(path, init)
+          const {nsid: _nsid, params} = parseXrpcParams(path, init)
           const result = await this.#engine.getAuthorFeed(
             {
               actor: params.actor as string,
@@ -159,19 +162,21 @@ export class ChapChapSession {
           return jsonResponse(result)
         }
         case 'app.bsky.feed.getPostThread': {
-          const {nsid: _, params} = parseXrpcParams(path, init)
+          const {nsid: _nsid, params} = parseXrpcParams(path, init)
           const result = await this.#engine.getPostThread(
             {
               uri: params.uri as string,
               depth: params.depth ? Number(params.depth) : 6,
-              parentHeight: params.parentHeight ? Number(params.parentHeight) : 80,
+              parentHeight: params.parentHeight
+                ? Number(params.parentHeight)
+                : 80,
             },
             accessToken,
           )
           return jsonResponse(result)
         }
         case 'app.bsky.feed.getPosts': {
-          const {nsid: _, params} = parseXrpcParams(path, init)
+          const {nsid: _nsid, params} = parseXrpcParams(path, init)
           const result = await this.#engine.getPosts(
             {uris: (params.uris as string[]) || []},
             accessToken,
@@ -179,7 +184,7 @@ export class ChapChapSession {
           return jsonResponse(result)
         }
         case 'app.bsky.feed.getFeedGenerators': {
-          const {nsid: _, params} = parseXrpcParams(path, init)
+          const {nsid: _nsid, params} = parseXrpcParams(path, init)
           const result = await this.#engine.getFeedGenerators(
             {feeds: (params.feeds as string[]) || []},
             accessToken,
@@ -191,14 +196,14 @@ export class ChapChapSession {
           return jsonResponse(result)
         }
         case 'app.bsky.actor.putPreferences': {
-          const {nsid: _, params} = parseXrpcParams(path, init)
+          const {nsid: _nsid, params} = parseXrpcParams(path, init)
           await this.#engine.putPreferences(accessToken, {
             preferences: (params.preferences as any[]) || [],
           })
           return jsonResponse({})
         }
         case 'app.bsky.actor.getProfile': {
-          const {nsid: _, params} = parseXrpcParams(path, init)
+          const {nsid: _nsid, params} = parseXrpcParams(path, init)
           const result = await this.#engine.getProfile(
             {actor: params.actor as string},
             accessToken,
@@ -206,7 +211,7 @@ export class ChapChapSession {
           return jsonResponse(result)
         }
         case 'app.bsky.actor.getProfiles': {
-          const {nsid: _, params} = parseXrpcParams(path, init)
+          const {nsid: _nsid, params} = parseXrpcParams(path, init)
           const result = await this.#engine.getProfiles(
             {actors: (params.actors as string[]) || []},
             accessToken,
@@ -214,15 +219,18 @@ export class ChapChapSession {
           return jsonResponse(result)
         }
         case 'app.bsky.actor.searchActorsTypeahead': {
-          const {nsid: _, params} = parseXrpcParams(path, init)
+          const {nsid: _nsid, params} = parseXrpcParams(path, init)
           const result = await this.#engine.searchActorsTypeahead(
-            {term: (params.term as string) || '', limit: params.limit ? Number(params.limit) : 10},
+            {
+              term: (params.term as string) || '',
+              limit: params.limit ? Number(params.limit) : 10,
+            },
             accessToken,
           )
           return jsonResponse(result)
         }
         case 'app.bsky.notification.listNotifications': {
-          const {nsid: _, params} = parseXrpcParams(path, init)
+          const {nsid: _nsid, params} = parseXrpcParams(path, init)
           const result = await this.#engine.listNotifications(
             {
               limit: params.limit ? Number(params.limit) : 50,
@@ -234,7 +242,7 @@ export class ChapChapSession {
           return jsonResponse(result)
         }
         case 'app.bsky.notification.getUnreadCount': {
-          const {nsid: _, params} = parseXrpcParams(path, init)
+          const {nsid: _nsid, params} = parseXrpcParams(path, init)
           const result = await this.#engine.getUnreadCount(
             {seenAt: params.seenAt as string | undefined},
             accessToken,
@@ -242,12 +250,15 @@ export class ChapChapSession {
           return jsonResponse(result)
         }
         case 'app.bsky.notification.updateSeen': {
-          const {nsid: _, params} = parseXrpcParams(path, init)
-          await this.#engine.updateSeen({seenAt: params.seenAt as string}, accessToken)
+          const {nsid: _nsid, params} = parseXrpcParams(path, init)
+          await this.#engine.updateSeen(
+            {seenAt: params.seenAt as string},
+            accessToken,
+          )
           return jsonResponse({})
         }
         case 'com.atproto.repo.createRecord': {
-          const {nsid: _, params} = parseXrpcParams(path, init)
+          const {nsid: _nsid, params} = parseXrpcParams(path, init)
           const result = await this.#engine.createRecord(
             {
               collection: params.collection as ChapchapCollection,
@@ -259,7 +270,7 @@ export class ChapChapSession {
           return jsonResponse(result)
         }
         case 'com.atproto.repo.deleteRecord': {
-          const {nsid: _, params} = parseXrpcParams(path, init)
+          const {nsid: _nsid, params} = parseXrpcParams(path, init)
           await this.#engine.deleteRecord(
             {
               collection: params.collection as ChapchapCollection,
@@ -270,7 +281,7 @@ export class ChapChapSession {
           return jsonResponse({})
         }
         case 'com.atproto.repo.putRecord': {
-          const {nsid: _, params} = parseXrpcParams(path, init)
+          const {nsid: _nsid, params} = parseXrpcParams(path, init)
           const result = await this.#engine.putRecord(
             {
               collection: params.collection as 'app.bsky.feed.post',

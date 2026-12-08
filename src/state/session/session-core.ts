@@ -7,9 +7,9 @@ import {type DidString} from '@atproto/syntax'
 
 import {assertSupabaseConfig} from '#/lib/supabaseConfig'
 import {logger} from '#/logger'
-import {ChapChapSession} from '#/chapchap-engine/ChapChapSession'
 import {prefetchAgeAssuranceServerData} from '#/ageAssurance/data'
 import {features} from '#/analytics'
+import {ChapChapSession} from '#/chapchap-engine/ChapChapSession'
 import {
   buildAppviewClient,
   buildChatClient,

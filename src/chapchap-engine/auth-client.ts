@@ -70,7 +70,10 @@ function profileByHandlePath(handle: string): string {
   return `/rest/v1/chapchap_profiles?select=id%2Chandle%2Cschool_id%2Crole&handle=eq.${encodeURIComponent(handle)}&limit=1`
 }
 
-function requireTokens(result: AuthTokens): {accessToken: string; refreshToken: string} {
+function requireTokens(result: AuthTokens): {
+  accessToken: string
+  refreshToken: string
+} {
   if (!result.access_token || !result.refresh_token || !result.user?.id) {
     throw new Error('Malformed Supabase auth response')
   }
