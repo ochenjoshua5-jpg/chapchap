@@ -2,17 +2,17 @@
   "version": 2,
   "framework": null,
   "installCommand": "corepack pnpm@12.16.1 install --frozen-lockfile",
-  "buildCommand": "node ./scripts/vercel-build.js",
+  "buildCommand": "node ./scripts/static-host-build.js",
   "outputDirectory": "dist",
   "routes": [
     { "src": "/static/(.*)", "headers": { "cache-control": "public, max-age=31536000, immutable" }, "dest": "/static/$1" },
     { "src": "/icons/(.*)", "headers": { "cache-control": "public, max-age=31536000, immutable" }, "dest": "/icons/$1" },
-    { "src": "/manifest.json", "headers": { "cache-control": "public, max-age=31536000, immutable" }, "dest": "/manifest.json" },
+    { "src": "/manifest.json", "headers": { "cache-control": "public, max-age=0, must-revalidate" }, "dest": "/manifest.json" },
     { "src": "/apple-touch-icon.png", "headers": { "cache-control": "public, max-age=31536000, immutable" }, "dest": "/apple-touch-icon.png" },
     { "src": "/favicon.png", "headers": { "cache-control": "public, max-age=31536000, immutable" }, "dest": "/favicon.png" },
     { "src": "/assets/(.*)", "headers": { "cache-control": "public, max-age=31536000, immutable" }, "dest": "/assets/$1" },
     { "src": "/service-worker.js", "headers": { "service-worker-allowed": "/" }, "dest": "/service-worker.js" },
     { "src": "/sw.js", "headers": { "service-worker-allowed": "/" }, "dest": "/sw.js" },
-    { "src": "/(.*)", "status": 200, "dest": "/index.html" }
+    { "src": "/(.*)", "headers": { "cache-control": "public, max-age=0, must-revalidate" }, "status": 200, "dest": "/index.html" }
   ]
 }

@@ -50,12 +50,21 @@ These commands are defined in `package.json`:
 | `corepack pnpm lint` | Run Oxlint and repository checks, including the backend-target guard |
 | `corepack pnpm typecheck` | Typecheck iOS, Android, and web targets |
 | `corepack pnpm prettier` | Check formatting |
-| `corepack pnpm build-web` | Export and prepare the web build |
+| `corepack pnpm build-web` | Export and prepare the web build for the Go server |
+| `corepack pnpm build:netlify` | Validate Supabase config and build the Netlify static site |
 | `corepack pnpm prebuild` | Regenerate native projects |
 | `corepack pnpm intl:extract` | Extract English translation messages |
 | `corepack pnpm intl:compile` | Compile translation catalogs |
 
 Run `corepack pnpm run` to see the complete script list, including platform builds, E2E/performance tests, and translation workflows.
+
+## Deploying the web app
+
+The web app is a client-rendered Expo export and can be hosted on Netlify. Start
+with [the Netlify deployment guide](docs/deploy-netlify.md) for the Git import,
+required Supabase public configuration, build settings, and launch smoke tests.
+The existing [Vercel guide](docs/deploy-vercel.md) is also available. Both
+static-host builds publish `dist/` and support deep links.
 
 ## Environment variables
 
