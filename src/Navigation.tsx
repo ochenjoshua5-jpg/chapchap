@@ -151,6 +151,53 @@ import {
   StarterPackScreenShort,
 } from '#/screens/StarterPack/StarterPackScreen'
 import {Wizard} from '#/screens/StarterPack/Wizard'
+import {gateDeferredFeature} from '#/components/UnsupportedFeature'
+
+/*
+ * Features below have no ChapChap/Supabase backend yet. Wrapping their screens
+ * here means a deep link, browser URL or an in-app button all land on the
+ * "not available yet" state instead of a screen that fetches data the engine
+ * cannot serve (which used to crash the whole tree).
+ */
+const GatedProfileListScreen = gateDeferredFeature(ProfileListScreen, 'lists')
+const GatedCustomFeedScreen = gateDeferredFeature(
+  CustomFeedScreen,
+  'customFeeds',
+)
+const GatedCustomFeedLikedByScreen = gateDeferredFeature(
+  CustomFeedLikedByScreen,
+  'customFeeds',
+)
+const GatedMessagesScreen = gateDeferredFeature(MessagesScreen, 'messages')
+const GatedMessagesConversationScreen = gateDeferredFeature(
+  MessagesConversationScreen,
+  'messages',
+)
+const GatedMessagesConversationSettingsScreen = gateDeferredFeature(
+  MessagesConversationSettingsScreen,
+  'messages',
+)
+const GatedMessagesJoinRequestsScreen = gateDeferredFeature(
+  MessagesJoinRequestsScreen,
+  'messages',
+)
+const GatedMessagesSettingsScreen = gateDeferredFeature(
+  MessagesSettingsScreen,
+  'messages',
+)
+const GatedMessagesInboxScreen = gateDeferredFeature(
+  MessagesInboxScreen,
+  'messages',
+)
+const GatedStarterPackScreen = gateDeferredFeature(
+  StarterPackScreen,
+  'starterPacks',
+)
+const GatedStarterPackScreenShort = gateDeferredFeature(
+  StarterPackScreenShort,
+  'starterPacks',
+)
+const GatedStarterPackWizard = gateDeferredFeature(Wizard, 'starterPacks')
 import TopicScreen from '#/screens/Topic'
 import {type Theme, useBreakpoints, useTheme} from '#/alf'
 import {
@@ -302,7 +349,7 @@ function commonScreens(Stack: typeof Flat, unreadCountLabel?: string) {
       />
       <Stack.Screen
         name="ProfileList"
-        getComponent={() => ProfileListScreen}
+        getComponent={() => GatedProfileListScreen}
         options={{title: title(msg`List`), requireAuth: true}}
       />
       <Stack.Screen
@@ -357,12 +404,12 @@ function commonScreens(Stack: typeof Flat, unreadCountLabel?: string) {
       />
       <Stack.Screen
         name="CustomFeed"
-        getComponent={() => CustomFeedScreen}
+        getComponent={() => GatedCustomFeedScreen}
         options={{title: title(msg`Feed`)}}
       />
       <Stack.Screen
         name="CustomFeedLikedBy"
-        getComponent={() => CustomFeedLikedByScreen}
+        getComponent={() => GatedCustomFeedLikedByScreen}
         options={{title: title(msg`Liked by`)}}
       />
       <Stack.Screen
@@ -573,27 +620,27 @@ function commonScreens(Stack: typeof Flat, unreadCountLabel?: string) {
       <Stack.Group screenLayout={renderMessagesSplitViewLayout}>
         <Stack.Screen
           name="MessagesConversation"
-          getComponent={() => MessagesConversationScreen}
+          getComponent={() => GatedMessagesConversationScreen}
           options={{title: title(msg`Chat`), requireAuth: true}}
         />
         <Stack.Screen
           name="MessagesConversationSettings"
-          getComponent={() => MessagesConversationSettingsScreen}
+          getComponent={() => GatedMessagesConversationSettingsScreen}
           options={{title: title(msg`Group chat settings`), requireAuth: true}}
         />
         <Stack.Screen
           name="MessagesJoinRequests"
-          getComponent={() => MessagesJoinRequestsScreen}
+          getComponent={() => GatedMessagesJoinRequestsScreen}
           options={{title: title(msg`Requests to join`), requireAuth: true}}
         />
         <Stack.Screen
           name="MessagesSettings"
-          getComponent={() => MessagesSettingsScreen}
+          getComponent={() => GatedMessagesSettingsScreen}
           options={{title: title(msg`Chat settings`), requireAuth: true}}
         />
         <Stack.Screen
           name="MessagesInbox"
-          getComponent={() => MessagesInboxScreen}
+          getComponent={() => GatedMessagesInboxScreen}
           options={{title: title(msg`Chat request inbox`), requireAuth: true}}
         />
       </Stack.Group>
@@ -614,22 +661,22 @@ function commonScreens(Stack: typeof Flat, unreadCountLabel?: string) {
       />
       <Stack.Screen
         name="StarterPack"
-        getComponent={() => StarterPackScreen}
+        getComponent={() => GatedStarterPackScreen}
         options={{title: title(msg`Starter Pack`)}}
       />
       <Stack.Screen
         name="StarterPackShort"
-        getComponent={() => StarterPackScreenShort}
+        getComponent={() => GatedStarterPackScreenShort}
         options={{title: title(msg`Starter Pack`)}}
       />
       <Stack.Screen
         name="StarterPackWizard"
-        getComponent={() => Wizard}
+        getComponent={() => GatedStarterPackWizard}
         options={{title: title(msg`Create a Starter Pack`), requireAuth: true}}
       />
       <Stack.Screen
         name="StarterPackEdit"
-        getComponent={() => Wizard}
+        getComponent={() => GatedStarterPackWizard}
         options={{title: title(msg`Edit your Starter Pack`), requireAuth: true}}
       />
       <Stack.Screen
@@ -891,7 +938,6 @@ function MyProfileTabNavigator() {
   )
 }
 
-
 /**
  * The FlatNavigator is used by Web to represent the routes
  * in a single ("flat") stack.
@@ -928,7 +974,7 @@ const FlatNavigator = ({
       />
       <Flat.Screen
         name="Messages"
-        getComponent={() => MessagesScreen}
+        getComponent={() => GatedMessagesScreen}
         options={{title: title(msg`Messages`), requireAuth: true}}
         layout={renderMessagesSplitViewLayout}
       />

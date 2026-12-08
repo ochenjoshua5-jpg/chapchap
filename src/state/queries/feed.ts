@@ -13,8 +13,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 
-import {sanitizeDisplayName} from '#/lib/strings/display-names'
-import {sanitizeHandle} from '#/lib/strings/handles'
+import {hydrateFeedGenerator, hydrateList} from '#/lib/feed-hydration'
 import {GCTIME, STALE} from '#/state/queries'
 import {RQKEY as listQueryKey} from '#/state/queries/list'
 import {usePreferencesQuery} from '#/state/queries/preferences'
@@ -86,88 +85,7 @@ const feedSourceNSIDs = {
   list: 'app.bsky.graph.list',
 }
 
-export function hydrateFeedGenerator(
-  view: app.bsky.feed.defs.GeneratorView,
-): FeedSourceInfo {
-  const urip = new AtUri(view.uri)
-  const collection =
-    urip.collection === 'app.bsky.feed.generator' ? 'feed' : 'lists'
-  const href = `/profile/${urip.hostname}/${collection}/${urip.rkey}`
-  const route = router.matchPath(href)
-
-  const description = new RichText({
-    text: view.description || '',
-    facets: (view.descriptionFacets || [])?.slice(),
-  })
-
-  if (!view.descriptionFacets) {
-    description.detectFacetsWithoutResolution()
-  }
-
-  return {
-    type: 'feed',
-    view,
-    uri: view.uri,
-    feedDescriptor: `feedgen|${view.uri}`,
-    cid: view.cid,
-    route: {
-      href,
-      name: route[0],
-      params: route[1],
-    },
-    avatar: view.avatar,
-    displayName: view.displayName
-      ? sanitizeDisplayName(view.displayName)
-      : t`Feed by ${sanitizeHandle(view.creator.handle, '@')}`,
-    description,
-    creatorDid: view.creator.did,
-    creatorHandle: view.creator.handle,
-    likeCount: view.likeCount,
-    acceptsInteractions: view.acceptsInteractions,
-    likeUri: view.viewer?.like,
-    contentMode: view.contentMode,
-  }
-}
-
-export function hydrateList(
-  view: app.bsky.graph.defs.ListView,
-): FeedSourceInfo {
-  const urip = new AtUri(view.uri)
-  const collection =
-    urip.collection === 'app.bsky.feed.generator' ? 'feed' : 'lists'
-  const href = `/profile/${urip.hostname}/${collection}/${urip.rkey}`
-  const route = router.matchPath(href)
-
-  const description = new RichText({
-    text: view.description || '',
-    facets: (view.descriptionFacets || [])?.slice(),
-  })
-
-  if (!view.descriptionFacets) {
-    description.detectFacetsWithoutResolution()
-  }
-
-  return {
-    type: 'list',
-    view,
-    uri: view.uri,
-    feedDescriptor: `list|${view.uri}`,
-    route: {
-      href,
-      name: route[0],
-      params: route[1],
-    },
-    cid: view.cid,
-    avatar: view.avatar,
-    description,
-    creatorDid: view.creator.did,
-    creatorHandle: view.creator.handle,
-    displayName: view.name
-      ? sanitizeDisplayName(view.name)
-      : t`User List by ${sanitizeHandle(view.creator.handle, '@')}`,
-    contentMode: undefined,
-  }
-}
+export {hydrateFeedGenerator, hydrateList}
 
 export function getFeedTypeFromUri(uri: string) {
   const {pathname} = new AtUri(uri)
@@ -192,13 +110,15 @@ export function useFeedSourceInfoQuery({uri}: {uri: string}) {
         const data = await client.call(app.bsky.feed.getFeedGenerator, {
           feed: uri as AtUriString,
         })
-        view = hydrateFeedGenerator(data.view)
+        // Both of these endpoints are unimplemented by the ChapChap engine
+        // today; a missing payload means "unsupported", not "crash".
+        view = hydrateFeedGenerator(data?.view)
       } else {
         const data = await client.call(app.bsky.graph.getList, {
           list: uri as AtUriString,
           limit: 1,
         })
-        view = hydrateList(data.list)
+        view = hydrateList(data?.list)
       }
 
       return view
@@ -481,7 +401,12 @@ export function usePinnedFeedsInfos() {
             limit: 1,
           })
           .then(data => {
-            const listView = data.list
+            const listView = data?.list
+            if (!listView?.uri) {
+              // No list data available (unimplemented endpoint). Skip this
+              // pinned item rather than rejecting with a TypeError.
+              return
+            }
             resolved.set(listView.uri, hydrateList(listView))
           }),
       )
@@ -593,7 +518,10 @@ export function useSavedFeeds() {
             limit: 1,
           })
           .then(data => {
-            const listView = data.list
+            const listView = data?.list
+            if (!listView?.uri) {
+              return
+            }
             resolvedLists.set(listView.uri, listView)
           }),
       )
@@ -663,7 +591,9 @@ export function useFeedInfo(feedUri: string | undefined) {
         feed: feedUri as AtUriString,
       })
 
-      const feedSourceInfo = hydrateFeedGenerator(data.view)
+      // 501s (or an empty body) from the engine land here; the guard inside
+      // hydrateFeedGenerator turns that into a typed error, not a crash.
+      const feedSourceInfo = hydrateFeedGenerator(data?.view)
       return feedSourceInfo
     },
   })

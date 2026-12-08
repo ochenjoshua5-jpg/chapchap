@@ -37,6 +37,8 @@ export class ChapChapSession {
   #auth: ReturnType<typeof createAuthRouter>
   #hooks: PasswordSessionOptions
   #destroyed = false
+  /** XRPC methods already reported as unimplemented, so each warns once. */
+  #warnedUnimplemented = new Set<string>()
 
   constructor(sessionData: SessionData, hooks: PasswordSessionOptions) {
     this.#accessToken = sessionData.accessJwt
@@ -85,7 +87,9 @@ export class ChapChapSession {
   /**
    * Route an XRPC request to the engine and return a standard Response.
    * Auth NSIDs go to the auth router; feed/actor/repo NSIDs go to the data
-   * layer. Unknown NSIDs return a valid empty JSON body (200).
+   * layer. Anything the engine does not implement answers 501
+   * `MethodNotImplemented` so callers surface an error instead of handing an
+   * empty object to code that expects real data shapes.
    */
   async fetchHandler(path: string, init?: RequestInit): Promise<Response> {
     if (this.#destroyed) throw new Error('session disposed')
@@ -314,8 +318,21 @@ export class ChapChapSession {
           })
           return jsonResponse(result.data)
         }
-        default:
-          return jsonResponse({})
+        default: {
+          // Returning an empty 200 here used to hide unimplemented features:
+          // callers unwrapped `{}`, hit `undefined.something` and crashed the
+          // render tree. Fail loudly instead, once per method per session.
+          if (!this.#warnedUnimplemented.has(nsid)) {
+            this.#warnedUnimplemented.add(nsid)
+            console.warn(
+              `[ChapChap] XRPC method not implemented: ${nsid}. Add it to ChapChapSession.#xrpc or hide the feature with CHAPCHAP_DEFERRED_FEATURES_OFF.`,
+            )
+          }
+          return jsonResponse(
+            {error: 'MethodNotImplemented', message: nsid},
+            501,
+          )
+        }
       }
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e)

@@ -1,4 +1,5 @@
 import {useCallback, useEffect, useMemo, useState} from 'react'
+import {UnsupportedFeatureScreen} from '#/components/UnsupportedFeature'
 import {useAnimatedRef} from 'react-native-reanimated'
 import {useLingui} from '@lingui/react/macro'
 import {useIsFocused} from '@react-navigation/native'
@@ -102,7 +103,15 @@ function CustomFeedScreenIntermediate({
   feedParams: FeedParams | undefined
 }) {
   const {data: preferences} = usePreferencesQuery()
-  const {data: info} = useFeedSourceInfoQuery({uri: feedUri})
+  const {data: info, error} = useFeedSourceInfoQuery({uri: feedUri})
+
+  // Feed and list detail live behind endpoints the ChapChap engine does not
+  // serve yet (`app.bsky.feed.getFeedGenerator`, `app.bsky.graph.getList`).
+  // The query rejects with UnsupportedFeatureError; show that state instead of
+  // a skeleton that never resolves (or, worse, a crash screen).
+  if (error) {
+    return <UnsupportedFeatureScreen feature="customFeeds" />
+  }
 
   if (!preferences || !info) {
     return (
