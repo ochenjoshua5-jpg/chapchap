@@ -34,7 +34,7 @@ The required Node.js version is `>=24.22.1` (see `package.json`). The repository
 
 Use the Expo terminal shortcuts or run `corepack pnpm web`, `corepack pnpm ios`, or `corepack pnpm android` to launch a platform target. Native builds require the corresponding iOS or Android development toolchain.
 
-For additional native/web build setup, see [docs/build.md](docs/build.md).
+For additional native/web build setup, see [docs/build.md](docs/build.md). Static web deployments are documented for [Vercel](docs/deploy-vercel.md) and [Netlify](docs/deploy-netlify.md).
 
 ## Common package scripts
 
