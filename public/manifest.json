@@ -2,7 +2,7 @@
   "id": "/",
   "name": "ChapChap",
   "short_name": "ChapChap",
-  "description": "School social feed for Naalya. Posts, likes, replies, follows — no Bluesky traffic.",
+  "description": "A social space for school communities. Share updates, follow friends, and stay connected with ChapChap.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

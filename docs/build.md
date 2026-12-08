@@ -6,6 +6,7 @@
 - `pnpm web`
 
 You're all set! For a production static deployment of the web export, see
+[Deploying to Netlify](./deploy-netlify.md) or
 [Deploying to Vercel](./deploy-vercel.md).
 
 ### Web browser support
