@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import {jwtDecode} from 'jwt-decode'
 
+import {assertSupabaseConfig} from '#/lib/supabaseConfig'
 import {didForUser} from './auth'
 
 const SESSION_KEY = '@chapchap/auth:session'
@@ -23,13 +24,7 @@ type AuthTokens = {
 }
 
 function config() {
-  const url = process.env.EXPO_PUBLIC_SUPABASE_URL
-  const anonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY
-  if (!url || !anonKey) {
-    throw new Error(
-      'EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY are required',
-    )
-  }
+  const {url, anonKey} = assertSupabaseConfig()
   const origin = new URL(url).origin
   return {origin, anonKey}
 }

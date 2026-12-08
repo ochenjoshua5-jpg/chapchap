@@ -3,18 +3,15 @@ import {type Service} from '@atproto/lex'
 
 import {CHAPCHAP_PROXY_DID, IS_DEV} from '#/env'
 import {type app} from '#/lexicons'
+import {getMissingSupabaseEnv} from '#/lib/supabaseConfig'
 
 export const LOCAL_DEV_SERVICE =
   Platform.OS === 'android' ? 'http://10.0.2.2:2583' : 'http://localhost:2583'
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL
-const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY
-if (IS_DEV && (!supabaseUrl || !supabaseAnonKey)) {
-  const missing = [
-    !supabaseUrl && 'EXPO_PUBLIC_SUPABASE_URL',
-    !supabaseAnonKey && 'EXPO_PUBLIC_SUPABASE_ANON_KEY',
-  ].filter(Boolean)
+
+if (IS_DEV && getMissingSupabaseEnv().length > 0) {
   throw new Error(
-    `Missing required ChapChap Supabase configuration: ${missing.join(', ')}. ` +
+    `Missing required ChapChap Supabase configuration: ${getMissingSupabaseEnv().join(', ')}. ` +
       'Copy .env.example to .env.local and set the project URL and client-safe anon/publishable key.',
   )
 }

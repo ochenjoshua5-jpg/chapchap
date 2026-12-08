@@ -86,8 +86,31 @@ node --test supabase/tests/*.test.mjs
 4. Sign in with the test account and verify the authenticated app can load its profile/school data. Sign out and sign in again to verify the stored session refresh path.
 5. If signup or reads fail, inspect the Supabase Auth/API logs and the returned error. Do not solve policy errors by switching the client to a service-role key or disabling RLS.
 
+## 7. Build an installable Android APK
+
+The `Build Android APK` GitHub Actions workflow (`.github/workflows/build-android-apk.yml`)
+produces an installable release APK and uploads it as the `chapchap-android-apk`
+artifact. It does **not** read `.env.local` (CI runners only see this repository),
+so the two Supabase values must be available to the workflow. Add them under
+**Settings → Secrets and variables → Actions**, either as repository secrets or
+as repository variables:
+
+- `EXPO_PUBLIC_SUPABASE_URL`
+- `EXPO_PUBLIC_SUPABASE_ANON_KEY`
+
+The workflow fails before building when either is missing, because `EXPO_PUBLIC_*`
+values are inlined into the JavaScript bundle at build time: an APK built without
+them cannot construct its initial session state.
+
 ## Common configuration errors
 
+- **App opens and stays on the splash screen:** the installed APK was built
+  without the Supabase values, so the app throws while building its initial
+  session bundle and the native splash screen is never hidden. Rebuild after
+  adding the two repository secrets or variables described in section 7. Since
+  the startup error boundary was added, a current build instead shows a
+  "This build is missing its backend configuration" screen with the missing
+  variable names; that is the same build-time problem.
 - **Missing-variable error:** `.env.local` is absent, misspelled, or Expo was not restarted. Set both required values.
 - **Invalid URL / failed network request:** copy the Project URL exactly, including `https://`; do not use a dashboard URL or database connection string.
 - **401 / invalid API key:** use the project's anon/public or publishable client key, not a secret/service-role key from another project.

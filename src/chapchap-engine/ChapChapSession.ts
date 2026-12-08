@@ -4,6 +4,7 @@ import type {
 } from '@atproto/lex-password-session'
 import {type DidString} from '@atproto/syntax'
 
+import {assertSupabaseConfig} from '#/lib/supabaseConfig'
 import {createChapchapData} from './data'
 import {createAuthRouter} from './auth'
 
@@ -48,13 +49,7 @@ export class ChapChapSession {
     this.#active = sessionData.active ?? true
     this.#hooks = hooks
 
-    const url = process.env.EXPO_PUBLIC_SUPABASE_URL
-    const anonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY
-    if (!url || !anonKey) {
-      throw new Error(
-        'EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY are required',
-      )
-    }
+    const {url, anonKey} = assertSupabaseConfig()
     // `hooks.fetch` is the session's injected fetch (networkAwareFetch in
     // production), so Supabase requests share the app's reachability signal.
     this.#engine = createChapchapData(url, anonKey, hooks.fetch)
@@ -386,11 +381,7 @@ export class ChapChapSession {
     },
     options: PasswordSessionOptions,
   ): Promise<ChapChapSession> {
-    const url = process.env.EXPO_PUBLIC_SUPABASE_URL
-    const anonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY
-    if (!url || !anonKey) {
-      throw new Error('Supabase config required')
-    }
+    const {url, anonKey} = assertSupabaseConfig()
     const auth = createAuthRouter({url, anonKey, fetch: options.fetch})
     const res = await auth('/xrpc/com.atproto.server.createSession', {
       method: 'POST',
@@ -431,11 +422,7 @@ export class ChapChapSession {
     },
     options: PasswordSessionOptions & {service: string},
   ): Promise<ChapChapSession> {
-    const url = process.env.EXPO_PUBLIC_SUPABASE_URL
-    const anonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY
-    if (!url || !anonKey) {
-      throw new Error('Supabase config required')
-    }
+    const {url, anonKey} = assertSupabaseConfig()
     const auth = createAuthRouter({url, anonKey, fetch: options.fetch})
     const res = await auth('/xrpc/com.atproto.server.createAccount', {
       method: 'POST',

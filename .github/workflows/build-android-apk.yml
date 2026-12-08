@@ -31,6 +31,38 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
+      # `EXPO_PUBLIC_*` values are inlined into the JS bundle at build time.
+      # Without the Supabase pair the app cannot construct its initial
+      # logged-out session bundle, so it throws during the first render and
+      # never leaves the splash screen (nothing else can hide it). Fail the
+      # build here, with an actionable message, instead of shipping that APK.
+      - name: Verify Supabase configuration
+        env:
+          SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL || vars.EXPO_PUBLIC_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY || vars.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+        run: |
+          missing=()
+          [ -n "$SUPABASE_URL" ] || missing+=("EXPO_PUBLIC_SUPABASE_URL")
+          [ -n "$SUPABASE_ANON_KEY" ] || missing+=("EXPO_PUBLIC_SUPABASE_ANON_KEY")
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::error::Missing ${missing[*]}. Add them under Settings -> Secrets and variables -> Actions (secrets or variables), then re-run this workflow. An APK built without them opens and hangs on the splash screen."
+            exit 1
+          fi
+
+      - name: Write environment variables
+        env:
+          SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL || vars.EXPO_PUBLIC_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY || vars.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+        run: |
+          {
+            echo "EXPO_PUBLIC_ENV=production"
+            echo "EXPO_PUBLIC_SUPABASE_URL=$SUPABASE_URL"
+            echo "EXPO_PUBLIC_SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY"
+            echo "EXPO_PUBLIC_RELEASE_VERSION=$(jq -r '.version' package.json)"
+            echo "EXPO_PUBLIC_BUNDLE_IDENTIFIER=$GITHUB_SHA"
+            echo "EXPO_PUBLIC_BUNDLE_DATE=$(date -u +%y%m%d%H)"
+          } >> "$GITHUB_ENV"
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
@@ -47,12 +79,16 @@ jobs:
         env:
           EAS_BUILD_PLATFORM: android
           EXPO_NO_TELEMETRY: 1
+          # This ad-hoc APK is not published to an EAS project, so keep
+          # expo-updates out of it: an unreachable update URL can stall launch.
+          DISABLE_UPDATES: 1
         run: pnpm exec expo prebuild --platform android --no-install
 
       - name: Build Release APK
         working-directory: android
         env:
           NODE_OPTIONS: --max-old-space-size=4096
+          DISABLE_UPDATES: 1
         run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon --stacktrace
 
       - name: Upload ChapChap APK artifact

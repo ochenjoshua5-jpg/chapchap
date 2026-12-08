@@ -1,5 +1,6 @@
 import {sha256} from 'js-sha256'
 
+import {assertSupabaseConfig} from '#/lib/supabaseConfig'
 import {NETWORK_DID} from './feeds'
 
 type Fetcher = typeof fetch
@@ -314,9 +315,6 @@ export function createAuthRouter(config: AuthConfig) {
 }
 
 export function createConfiguredAuthRouter() {
-  const url = process.env.EXPO_PUBLIC_SUPABASE_URL
-  const anonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY
-  if (!url || !anonKey)
-    throw new Error('Supabase URL and anon key are required')
+  const {url, anonKey} = assertSupabaseConfig()
   return createAuthRouter({url, anonKey})
 }
