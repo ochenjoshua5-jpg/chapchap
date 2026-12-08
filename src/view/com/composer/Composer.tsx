@@ -442,7 +442,7 @@ export const ComposePost = ({
   )
 
   const selectVideo = useCallback(
-    async (_postId: string, _asset: ImagePickerAsset) => {
+    async (postId: string, asset: ImagePickerAsset) => {
       Toast.show(l`Video and GIF uploads are currently unavailable.`, {
         type: 'warning',
       })
@@ -495,7 +495,10 @@ export const ComposePost = ({
        * Fail early on duration so we don't spend time compressing a video the
        * server would reject anyway.
        */
-      if (asset.duration != null && asset.duration > VIDEO_MAX_DURATION_MS) {
+      // A video with no duration fails this check, which is what we want: it
+      // has not been probed yet and the probe below cannot run.
+      const duration = asset.duration ?? 0
+      if (duration > VIDEO_MAX_DURATION_MS) {
         composerDispatch({
           type: 'update_post',
           postId: postId,
@@ -1144,7 +1147,11 @@ export const ComposePost = ({
 
           const posts = await retry(
             5,
-            _e => true,
+            // The ChapChap engine does not serve getPostThreadV2 (it answers
+            // 501 MethodNotImplemented). Retrying that five times just adds
+            // seconds to every publish, so give up immediately - the post was
+            // already written.
+            (e: unknown) => !/MethodNotImplemented|501/.test(String(e)),
             async () => {
               const res = await client.call(
                 app.bsky.unspecced.getPostThreadV2,
