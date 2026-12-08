@@ -43,6 +43,8 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL || vars.EXPO_PUBLIC_SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY || vars.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+          URL_SOURCE: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL != '' && 'repository secret' || (vars.EXPO_PUBLIC_SUPABASE_URL != '' && 'repository variable' || 'unset') }}
+          KEY_SOURCE: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY != '' && 'repository secret' || (vars.EXPO_PUBLIC_SUPABASE_ANON_KEY != '' && 'repository variable' || 'unset') }}
         run: |
           missing=()
           [ -n "$SUPABASE_URL" ] || missing+=("EXPO_PUBLIC_SUPABASE_URL")
@@ -52,20 +54,48 @@ jobs:
             exit 1
           fi
 
+          echo "EXPO_PUBLIC_SUPABASE_URL comes from a $URL_SOURCE; EXPO_PUBLIC_SUPABASE_ANON_KEY comes from a $KEY_SOURCE."
+
+          # Diagnose the values without printing them: a pasted trailing newline
+          # or space is the most common reason a correct-looking key is rejected.
+          for name in EXPO_PUBLIC_SUPABASE_URL EXPO_PUBLIC_SUPABASE_ANON_KEY; do
+            value="${!name}"
+            if [ "$value" != "$(printf '%s' "$value" | tr -d '[:space:]')" ]; then
+              echo "::warning::$name contains whitespace or a newline. Re-add it without surrounding spaces."
+            fi
+          done
+
+          host=$(printf '%s' "$SUPABASE_URL" | awk -F'/+' '{print $2}')
+          case "$SUPABASE_URL" in
+            https://*) ;;
+            *) echo "::warning::EXPO_PUBLIC_SUPABASE_URL does not start with https://" ;;
+          esac
+          case "$host" in
+            *.supabase.co) ;;
+            *) echo "::warning::EXPO_PUBLIC_SUPABASE_URL host '$host' does not look like a Supabase project URL" ;;
+          esac
+
           # Presence is not enough: a mistyped URL or a service-role/secret key
           # produces an APK that boots but cannot sign anyone in. Ask the
           # project itself, and only fail on an explicit rejection.
-          status=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 -H "apikey: $SUPABASE_ANON_KEY" "$SUPABASE_URL/rest/v1/") || status=000
+          body=$(mktemp)
+          status=$(curl -sS -o "$body" -w '%{http_code}' --max-time 20 -H "apikey: $SUPABASE_ANON_KEY" "$SUPABASE_URL/rest/v1/") || status=000
+          detail=$(head -c 300 "$body" 2>/dev/null | tr '\n' ' ')
+          echo "Probe: host=$host HTTP $status${detail:+ response: $detail}"
           case "$status" in
             200)
               echo "Supabase URL and client key accepted."
               ;;
             401|403)
-              echo "::error::The Supabase project rejected EXPO_PUBLIC_SUPABASE_ANON_KEY (HTTP $status for $SUPABASE_URL/rest/v1/). Use the project's anon/public or publishable key, not a service-role/secret key, and check the Project URL."
+              echo "::error::The Supabase project rejected EXPO_PUBLIC_SUPABASE_ANON_KEY (HTTP $status for host $host). Supabase answered: ${detail:-no response body}. Use the project's anon/public or publishable key, not a service-role or secret key, and make sure the URL and the key belong to the same project."
+              exit 1
+              ;;
+            404)
+              echo "::error::No Supabase REST endpoint answered at host $host (HTTP 404). The project ref in EXPO_PUBLIC_SUPABASE_URL is wrong, or the project is paused/deleted."
               exit 1
               ;;
             *)
-              echo "::warning::Could not reach $SUPABASE_URL to confirm the key (HTTP $status). Continuing; verify sign-in after installing the APK."
+              echo "::warning::Could not reach host $host to confirm the key (HTTP $status). Continuing; verify sign-in after installing the APK."
               ;;
           esac
 
