@@ -16,6 +16,7 @@ import {
 } from '@react-navigation/native'
 
 import {DISCOVER_FEED_URI, VIDEO_FEED_URIS} from '#/lib/constants'
+import {createFollowingFeedSourceInfo} from '#/lib/feed-info'
 import {useOpenComposer} from '#/lib/hooks/useOpenComposer'
 import {getRootNavigation, getTabState, TabState} from '#/lib/routes/helpers'
 import {type CommonNavigatorParams} from '#/lib/routes/types'
@@ -52,7 +53,7 @@ export function FeedPage({
   renderEmptyState,
   renderEndOfFeed,
   savedFeedConfig,
-  feedInfo,
+  feedInfo: feedInfoProp,
 }: {
   testID?: string
   feed: FeedDescriptor
@@ -62,8 +63,20 @@ export function FeedPage({
   renderEmptyState: () => JSX.Element
   renderEndOfFeed?: () => JSX.Element
   savedFeedConfig?: app.bsky.actor.defs.SavedFeed
-  feedInfo: FeedSourceInfo
+  /**
+   * Callers must pass a real info object. It is optional here only so that a
+   * miss degrades to the Following timeline instead of white-screening the app
+   * on `feedInfo.uri`.
+   */
+  feedInfo?: FeedSourceInfo
 }) {
+  if (!feedInfoProp && __DEV__) {
+    console.warn(
+      'FeedPage rendered without feedInfo; falling back to Following. ' +
+        'This is a bug in the caller.',
+    )
+  }
+  const feedInfo = feedInfoProp ?? createFollowingFeedSourceInfo()
   const ax = useAnalytics()
   const {hasSession} = useSession()
   const {_} = useLingui()
