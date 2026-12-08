@@ -93,6 +93,12 @@ let config = getSentryExpoConfig(import.meta.dirname, {
       config.cacheVersion += ':PROFILE'
     }
 
+    if (process.env.CHAPCHAP_NETLIFY_BUILD === '1') {
+      // Do not reuse transforms produced with worklets bundle mode.
+      // @ts-expect-error readonly property
+      config.cacheVersion += ':NETLIFY_WEB'
+    }
+
     const resolver: CustomResolver = (context, moduleName, platform) => {
       if (
         platform === 'web' &&
@@ -142,7 +148,9 @@ let config = getSentryExpoConfig(import.meta.dirname, {
   },
 })
 
-config = getBundleModeMetroConfig(config)
+if (process.env.CHAPCHAP_NETLIFY_BUILD !== '1') {
+  config = getBundleModeMetroConfig(config)
+}
 
 if (!Array.isArray(config.cacheStores)) {
   throw Error('Update the worklets cache check: cacheStores is not an array.')

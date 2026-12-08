@@ -67,7 +67,9 @@ const stripSentryDebug = ({types}) => ({
 })
 
 const workletsPluginOptions = {
-  bundleMode: true,
+  // The Netlify-only web export uses standard worklet transforms to reduce
+  // Metro's peak memory. Native builds retain the repository's bundle mode.
+  bundleMode: process.env.CHAPCHAP_NETLIFY_BUILD !== '1',
   strictGlobal: true, // optional, but recommended
 }
 

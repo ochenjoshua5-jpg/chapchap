@@ -52,7 +52,8 @@ describe('ChapChapSession stub XRPC handling', () => {
   it('identifies the missing method in the response body', async () => {
     const session = createSession()
 
-    // `com.atproto.repo.applyWrites` is implemented now; see apply-writes.test.ts.
+    // `com.atproto.repo.applyWrites` is implemented now (see
+    // apply-writes.test.ts), so the unimplemented list no longer includes it.
     for (const nsid of [
       'app.bsky.feed.getFeedGenerator',
       'app.bsky.graph.getStarterPack',
