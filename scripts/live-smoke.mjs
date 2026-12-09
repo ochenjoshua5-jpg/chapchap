@@ -64,6 +64,7 @@ async function runCase(testCase, index) {
   const slug = `${index + 1}-${testCase.code.trim().replace(/[^a-z0-9]/gi, '') || 'code'}`
   let verdict = 'unknown'
   let detail = ''
+  let typed = ''
 
   try {
     await page.goto(SITE, {waitUntil: 'domcontentloaded', timeout: 60000})
@@ -91,7 +92,20 @@ async function runCase(testCase, index) {
       .locator(`[data-testid="schoolButton_${testCase.school}"]`)
       .click({timeout: 10000})
     await page.locator(t('doneBtn')).click()
-    await page.locator(t('chapchapGuestAccessCodeInput')).fill(testCase.code)
+    // The picker re-renders the form, so wait for it to settle and then make
+    // sure the value actually landed before submitting: a fill that races the
+    // re-render submits an empty field, which the app answers with
+    // "Enter your school access code."
+    const input = page.locator(t('chapchapGuestAccessCodeInput'))
+    await input.waitFor({timeout: 15000})
+    await page.waitForTimeout(800)
+    await input.click()
+    await input.fill('')
+    await input.pressSequentially(testCase.code, {delay: 40})
+    if ((await input.inputValue()) !== testCase.code) {
+      await input.fill(testCase.code)
+    }
+    typed = await input.inputValue()
     await page.locator(t('chapchapGuestContinueButton')).click()
 
     // Wait for one of the four outcomes.
@@ -137,6 +151,9 @@ async function runCase(testCase, index) {
   log(
     `| \`${testCase.code}\` | ${testCase.school} | ${testCase.expect} | **${verdict}** | ${ok ? 'PASS' : 'FAIL'} |`,
   )
+  if (typed !== testCase.code) {
+    log(`  - field held ${JSON.stringify(typed)} before submit`)
+  }
   if (detail) log(`  - detail: ${detail}`)
   if (consoleErrors.length)
     log(`  - console: ${consoleErrors.slice(0, 3).join(' / ')}`)
