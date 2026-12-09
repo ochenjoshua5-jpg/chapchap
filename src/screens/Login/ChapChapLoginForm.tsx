@@ -1,28 +1,27 @@
-import {useCallback, useEffect, useRef, useState} from 'react'
+import {useCallback, useRef, useState} from 'react'
 import {Keyboard, ScrollView, TextInput, View} from 'react-native'
 import {Trans, useLingui} from '@lingui/react/macro'
 
-import {
-  clearSession,
-  fetchSamplePosts,
-  loadSession,
-  signIn,
-  signOut,
-  signUp,
-  storeSession,
-  type ChapchapSession,
-} from '#/chapchap-engine/auth-client'
+import {signUp} from '#/chapchap-engine/auth-client'
 import {SchoolPickerDialog} from './components/SchoolPickerDialog'
-import {atoms as a, useTheme} from '#/alf'
+import {atoms as a, tokens, useTheme} from '#/alf'
+import {CHAPCHAP_SERVICE} from '#/lib/constants'
+import {useSessionApi} from '#/state/session'
 import {useDialogControl} from '#/components/Dialog'
 import * as Dialog from '#/components/Dialog'
-import {Button} from '#/components/Button'
+import {Button, ButtonIcon, ButtonText} from '#/components/Button'
 import * as TextField from '#/components/forms/TextField'
 import {PasswordField} from '#/components/forms/PasswordField'
+import {Eye_Stroke2_Corner0_Rounded as EyeIcon} from '#/components/icons/Eye'
+import {EyeSlash_Stroke2_Corner0_Rounded as EyeSlashIcon} from '#/components/icons/EyeSlash'
+import {Key_Stroke2_Corner2_Rounded as KeyIcon} from '#/components/icons/Key'
 import {Text} from '#/components/Typography'
 import {Loader} from '#/components/Loader'
 
 type Mode = 'signin' | 'signup'
+
+/** ChapChap usernames: letters, numbers and underscores; the school supplies the suffix. */
+const USERNAME_PATTERN = /^[A-Za-z0-9_]+$/
 
 /**
  * ChapChap login form. Replaces the hosting-provider flow with a school picker
@@ -33,13 +32,16 @@ type Mode = 'signin' | 'signup'
 export function ChapChapLoginForm({
   onPressBack,
   onAuthSuccess,
+  initialMode = 'signin',
 }: {
   onPressBack: () => void
   onAuthSuccess: () => void
+  /** The logged-out "Create account" entry point opens straight into signup. */
+  initialMode?: Mode
 }) {
   const t = useTheme()
   const {t: l} = useLingui()
-  const [mode, setMode] = useState<Mode>('signin')
+  const [mode, setMode] = useState<Mode>(initialMode)
   const [processing, setProcessing] = useState(false)
   const [error, setError] = useState('')
   const [email, setEmail] = useState('')
@@ -51,40 +53,19 @@ export function ChapChapLoginForm({
     handle_suffix: string
   } | null>(null)
   const [accessCode, setAccessCode] = useState('')
-  const [session, setSession] = useState<ChapchapSession | null>(null)
-  const [posts, setPosts] = useState<
-    {id: string; body: string; created_at: string}[]
-  >([])
-  const [postsLoading, setPostsLoading] = useState(false)
+  // The access code is typed in the open; the toggle hides it.
+  const [revealAccessCode, setRevealAccessCode] = useState(true)
+  // Set when Supabase created the account but wants the email confirmed first.
+  const [confirmEmailSentTo, setConfirmEmailSentTo] = useState<string | null>(
+    null,
+  )
   const schoolInputControl = useDialogControl()
   const emailRef = useRef<React.ComponentRef<typeof TextInput>>(null)
   const passwordRef = useRef<React.ComponentRef<typeof TextInput>>(null)
 
-  useEffect(() => {
-    let mounted = true
-    void (async () => {
-      const stored = await loadSession()
-      if (mounted && stored) {
-        setSession(stored)
-        void fetchPosts(stored.accessToken)
-      }
-    })()
-    return () => {
-      mounted = false
-    }
-  }, [])
-
   const onSelectSchool = useCallback(
-    (
-      selection: {
-        school: {id: string; name: string; handle_suffix: string}
-        code: string
-      } | null,
-    ) => {
-      if (selection) {
-        setSelectedSchool(selection.school)
-        setAccessCode(selection.code)
-      }
+    (school: {id: string; name: string; handle_suffix: string}) => {
+      setSelectedSchool(school)
     },
     [],
   )
@@ -93,31 +74,53 @@ export function ChapChapLoginForm({
     schoolInputControl.open()
   }, [schoolInputControl])
 
-  const attempt = async (fn: () => Promise<ChapchapSession>) => {
-    Keyboard.dismiss()
-    setProcessing(true)
-    setError('')
-    try {
-      const result = await fn()
-      await storeSession(result)
-      setSession(result)
-      void fetchPosts(result.accessToken)
-      onAuthSuccess()
-    } catch (err) {
-      setProcessing(false)
-      setError(String(err))
-    }
-  }
+  /*
+   * Signing in has to go through the app's session layer, not a local
+   * AsyncStorage copy: `login` builds the real bundle and dispatches
+   * `switched-to-account`, which is what moves the app off this screen and into
+   * the signed-in shell, and what makes the session survive a reload.
+   */
+  const {login} = useSessionApi()
+
+  const attempt = useCallback(
+    async (work: () => Promise<void>) => {
+      Keyboard.dismiss()
+      setProcessing(true)
+      setError('')
+      try {
+        await work()
+        onAuthSuccess()
+        // The session provider re-renders into the signed-in shell; this form
+        // unmounts, so `processing` is intentionally left on.
+      } catch (err) {
+        setProcessing(false)
+        // Auth failures carry a student-facing message; show it as-is.
+        setError(
+          err instanceof Error && err.message
+            ? err.message
+            : l`Sign in failed. Try again.`,
+        )
+      }
+    },
+    [l, onAuthSuccess],
+  )
 
   const onPressSignIn = useCallback(() => {
-    void attempt(() => signIn({email, password}))
-  }, [email, password])
+    const identifier = email.trim()
+    void attempt(async () => {
+      await login(
+        {service: CHAPCHAP_SERVICE, identifier, password},
+        'LoginForm',
+      )
+    })
+  }, [attempt, email, password, login])
 
   const onPressSignUp = useCallback(() => {
+    const usernamePart = username.trim()
     if (
       !selectedSchool ||
       !accessCode.trim() ||
-      !username ||
+      !usernamePart ||
       !email ||
       !password
     ) {
@@ -126,45 +129,83 @@ export function ChapChapLoginForm({
       )
       return
     }
-    void attempt(() =>
-      signUp({
-        email,
+    if (!USERNAME_PATTERN.test(usernamePart)) {
+      setError(l`Usernames can use letters, numbers and underscores only.`)
+      return
+    }
+    const identifier = email.trim()
+    void attempt(async () => {
+      // Create the account first, then enter it through the same session path
+      // as sign-in. This form collects no birthdate, so it deliberately avoids
+      // the signup flow that seeds birthdate/age-assurance state.
+      const result = await signUp({
+        email: identifier,
         password,
         schoolId: selectedSchool.id,
-        username,
+        username: usernamePart,
         inviteCode: accessCode.trim(),
-      }),
-    )
-  }, [selectedSchool, accessCode, username, email, password])
-
-  const fetchPosts = useCallback(async (accessToken: string) => {
-    setPostsLoading(true)
-    try {
-      const next = await fetchSamplePosts(accessToken, 50)
-      setPosts(next)
-    } catch {
-      // Posts are optional on the login screen; keep the session.
-    } finally {
-      setPostsLoading(false)
-    }
-  }, [])
-
-  const onPressLogout = useCallback(async () => {
-    if (session) {
-      try {
-        await signOut(session.accessToken)
-      } catch {
-        // Ignore logout errors locally.
+      })
+      if (result.status === 'confirm-email') {
+        // Not an error: the account exists and Supabase wants the address
+        // confirmed before it will issue a session.
+        setProcessing(false)
+        setConfirmEmailSentTo(identifier)
+        return
       }
-    }
-    await clearSession()
-    setSession(null)
-    setPosts([])
-  }, [session])
+      await login(
+        {service: CHAPCHAP_SERVICE, identifier, password},
+        'LoginForm',
+      )
+    })
+  }, [attempt, selectedSchool, accessCode, username, email, password, login, l])
 
+  const usernamePart = username.trim()
+  const usernameIsValid =
+    usernamePart.length > 0 && USERNAME_PATTERN.test(usernamePart)
   const handle = selectedSchool
-    ? `${username}${selectedSchool.handle_suffix}`
+    ? `${usernamePart || l`username`}${selectedSchool.handle_suffix}`
     : ''
+  const chooseSchoolLabel = selectedSchool
+    ? l`School: ${selectedSchool.name}`
+    : l`Choose school`
+
+  /*
+   * Supabase created the account but will not issue a session until the email
+   * is confirmed. That is a normal signup outcome, so it gets its own screen
+   * rather than an error banner over a form the student cannot use yet.
+   */
+  if (confirmEmailSentTo) {
+    return (
+      <ScrollView
+        testID="chapchapCheckEmailScreen"
+        style={a.flex_1}
+        contentContainerStyle={[a.gap_md, a.py_lg]}>
+        <Text style={[a.text_3xl, a.font_semi_bold]}>
+          <Trans>Check your email</Trans>
+        </Text>
+        <Text style={[t.atoms.text_contrast_medium, a.text_md]}>
+          <Trans>
+            We sent a confirmation link to {confirmEmailSentTo}. Confirm your
+            email, then sign in.
+          </Trans>
+        </Text>
+        <Button
+          testID="chapchapCheckEmailSignInButton"
+          color="primary"
+          size="large"
+          onPress={() => {
+            setConfirmEmailSentTo(null)
+            setPassword('')
+            setMode('signin')
+          }}
+          label={l`Back to sign in`}>
+          <ButtonText>
+            <Trans>Back to sign in</Trans>
+          </ButtonText>
+        </Button>
+      </ScrollView>
+    )
+  }
 
   return (
     <ScrollView
@@ -174,7 +215,6 @@ export function ChapChapLoginForm({
       <SchoolPickerDialog
         control={schoolInputControl}
         currentSchool={selectedSchool}
-        currentCode={accessCode}
         onSelect={onSelectSchool}
       />
       <View style={[a.gap_md, a.w_full]}>
@@ -229,7 +269,10 @@ export function ChapChapLoginForm({
               disabled={processing}
               onPress={onPressSignIn}
               label={processing ? l`Signing in…` : l`Sign in`}>
-              {processing ? <Loader children={<></>} /> : <></>}
+              <ButtonText>
+                <Trans>Sign in</Trans>
+              </ButtonText>
+              {processing && <ButtonIcon icon={Loader} />}
             </Button>
 
             <Text style={[a.text_sm, t.atoms.text_contrast_medium, a.mt_md]}>
@@ -246,15 +289,17 @@ export function ChapChapLoginForm({
             <Text style={[a.text_3xl, a.font_semi_bold]}>
               <Trans>Create your ChapChap account</Trans>
             </Text>
-            <Text style={[t.atoms.text_contrast_medium, a.text_md]}>
-              <Trans>Your handle will be</Trans> <Text>{handle}</Text>
-              <Trans>.</Trans>
-            </Text>
+            {selectedSchool && (
+              <Text style={[t.atoms.text_contrast_medium, a.text_md]}>
+                <Trans>Your handle will be</Trans> <Text>@{handle}</Text>
+              </Text>
+            )}
 
             <TextField.LabelText>
               <Trans>Username</Trans>
             </TextField.LabelText>
-            <TextField.Root>
+            <TextField.Root
+              isInvalid={usernamePart.length > 0 && !usernameIsValid}>
               <TextField.Input
                 testID="chapchapUsernameInput"
                 autoCapitalize="none"
@@ -264,7 +309,15 @@ export function ChapChapLoginForm({
                 onChangeText={setUsername}
                 editable={!processing}
               />
+              {selectedSchool && (
+                <TextField.SuffixText label={selectedSchool.handle_suffix}>
+                  {selectedSchool.handle_suffix}
+                </TextField.SuffixText>
+              )}
             </TextField.Root>
+            <Text style={[t.atoms.text_contrast_medium, a.text_xs]}>
+              <Trans>Letters, numbers and underscores only.</Trans>
+            </Text>
 
             <TextField.LabelText>
               <Trans>Email</Trans>
@@ -300,18 +353,15 @@ export function ChapChapLoginForm({
               size="large"
               disabled={processing}
               onPress={openSchoolPicker}
-              label={
-                selectedSchool
-                  ? `School: ${selectedSchool.name}`
-                  : 'Choose school'
-              }
-              children={<></>}
-            />
+              label={chooseSchoolLabel}>
+              <ButtonText>{chooseSchoolLabel}</ButtonText>
+            </Button>
 
             <TextField.LabelText>
               <Trans>Access code</Trans>
             </TextField.LabelText>
             <TextField.Root>
+              <TextField.Icon icon={KeyIcon} />
               <TextField.Input
                 testID="chapchapAccessCodeInput"
                 value={accessCode}
@@ -319,9 +369,32 @@ export function ChapChapLoginForm({
                 label="school access code"
                 autoCapitalize="none"
                 autoCorrect={false}
-                secureTextEntry
+                secureTextEntry={!revealAccessCode}
                 editable={!processing}
               />
+              <View
+                style={[a.z_10, a.pl_sm, {marginRight: tokens.space.xs * -1}]}>
+                <Button
+                  testID="chapchapRevealAccessCodeButton"
+                  onPress={() => setRevealAccessCode(v => !v)}
+                  label={
+                    revealAccessCode ? l`Hide access code` : l`Show access code`
+                  }
+                  color="secondary"
+                  size="small"
+                  shape="round"
+                  style={[a.bg_transparent]}
+                  hitSlop={tokens.space.sm}>
+                  {revealAccessCode ? (
+                    <EyeSlashIcon
+                      size="md"
+                      style={[t.atoms.text_contrast_medium]}
+                    />
+                  ) : (
+                    <EyeIcon size="md" style={[t.atoms.text_contrast_medium]} />
+                  )}
+                </Button>
+              </View>
             </TextField.Root>
 
             <Button
@@ -331,7 +404,10 @@ export function ChapChapLoginForm({
               disabled={processing}
               onPress={onPressSignUp}
               label={processing ? l`Creating account…` : l`Create account`}>
-              {processing ? <Loader children={<></>} /> : <></>}
+              <ButtonText>
+                <Trans>Create account</Trans>
+              </ButtonText>
+              {processing && <ButtonIcon icon={Loader} />}
             </Button>
 
             <Text style={[a.text_sm, t.atoms.text_contrast_medium, a.mt_md]}>
@@ -358,63 +434,16 @@ export function ChapChapLoginForm({
           </View>
         )}
 
-        {session && (
-          <View style={[a.mt_lg, a.gap_sm]}>
-            <Text style={[a.font_semi_bold]}>
-              <Trans>Signed in as {session.handle}</Trans>
-            </Text>
-            <Text style={[t.atoms.text_contrast_medium, a.text_sm]}>
-              <Trans>Sample posts:</Trans>
-            </Text>
-            {postsLoading ? (
-              <View style={a.py_sm}>
-                <Loader />
-              </View>
-            ) : posts.length === 0 ? (
-              <Text style={[t.atoms.text_contrast_medium, a.text_sm]}>
-                <Trans>No sample posts yet.</Trans>
-              </Text>
-            ) : (
-              <ScrollView
-                style={a.w_full}
-                contentContainerStyle={a.gap_sm}
-                horizontal>
-                {posts.map(post => (
-                  <View
-                    key={post.id}
-                    style={[
-                      a.px_sm,
-                      a.py_xs,
-                      a.rounded_sm,
-                      t.atoms.bg_contrast_100,
-                    ]}>
-                    <Text style={[a.text_sm, a.font_medium]}>{post.body}</Text>
-                    <Text style={[a.text_xs, t.atoms.text_contrast_medium]}>
-                      {new Date(post.created_at).toLocaleString()}
-                    </Text>
-                  </View>
-                ))}
-              </ScrollView>
-            )}
-            <Button
-              testID="chapchapLogoutButton"
-              color="negative"
-              size="small"
-              onPress={onPressLogout}
-              label={l`Log out`}
-              children={<></>}
-            />
-          </View>
-        )}
-
         <Button
           testID="chapchapBackButton"
           color="secondary"
           size="small"
           onPress={onPressBack}
-          label={l`Back`}
-          children={<></>}
-        />
+          label={l`Back`}>
+          <ButtonText>
+            <Trans>Back</Trans>
+          </ButtonText>
+        </Button>
       </View>
     </ScrollView>
   )

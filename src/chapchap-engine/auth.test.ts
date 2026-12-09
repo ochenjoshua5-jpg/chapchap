@@ -20,8 +20,12 @@ function mockSupabase() {
     }
     if (u.pathname === '/auth/v1/signup') {
       // Mimics the database signup trigger. This is NOT an integration test.
+      // What the Supabase signup trigger raises for a bad code.
       if (data.data.chapchap_invite_code !== 'valid')
-        return json({error: 'invalid'}, 400)
+        return json(
+          {code: 'P0001', message: 'Invalid school or access code'},
+          400,
+        )
       const user = {
         id: `00000000-0000-4000-8000-${String(++serial).padStart(12, '0')}`,
         email: data.email,
@@ -143,5 +147,117 @@ describe('Supabase auth router', () => {
     expect(new Set(mock.hosts)).toEqual(
       new Set(['https://project.supabase.co']),
     )
+  })
+})
+
+describe('friendly auth failures', () => {
+  const callWith = (status: number, body: unknown) => async (nsid: string) => {
+    const route = createAuthRouter({
+      url: 'https://project.supabase.co',
+      anonKey: 'anon',
+      fetch: async () => Response.json(body, {status}),
+    })
+    return await route(`/xrpc/${nsid}`, {
+      method: 'POST',
+      body: JSON.stringify({
+        identifier: 'alice@example.test',
+        password: 'pass',
+        handle: 'alice.naalyass.ug',
+        email: 'alice@example.test',
+        inviteCode: 'code',
+      }),
+    })
+  }
+
+  it.each([
+    {
+      name: 'wrong password',
+      status: 400,
+      body: {
+        error_code: 'invalid_credentials',
+        msg: 'Invalid login credentials',
+      },
+      nsid: 'com.atproto.server.createSession',
+      code: 'InvalidCredentials',
+      message: 'Wrong email or password.',
+    },
+    {
+      name: 'duplicate account',
+      status: 422,
+      body: {error_code: 'user_already_exists', msg: 'User already registered'},
+      nsid: 'com.atproto.server.createAccount',
+      code: 'AccountExists',
+      message: 'An account with this email already exists. Try signing in.',
+    },
+    {
+      name: 'unconfirmed email',
+      status: 400,
+      body: {error_code: 'email_not_confirmed', msg: 'Email not confirmed'},
+      nsid: 'com.atproto.server.createSession',
+      code: 'EmailNotConfirmed',
+      message: 'Please confirm your email, then sign in.',
+    },
+    {
+      name: 'rejected access code',
+      status: 400,
+      body: {code: 'P0001', message: 'Invalid school or access code'},
+      nsid: 'com.atproto.server.createAccount',
+      code: 'InvalidAccessCode',
+      message:
+        'That school access code was not accepted. Check it and try again.',
+    },
+    {
+      name: 'weak password',
+      status: 422,
+      body: {
+        error_code: 'weak_password',
+        msg: 'Password should be at least 6 characters.',
+      },
+      nsid: 'com.atproto.server.createAccount',
+      code: 'WeakPassword',
+      message: 'Password should be at least 6 characters.',
+    },
+    {
+      name: 'rate limited',
+      status: 429,
+      body: {msg: 'Request rate limit reached'},
+      nsid: 'com.atproto.server.createSession',
+      code: 'TooManyRequests',
+      message: 'Too many attempts. Wait a minute and try again.',
+    },
+    {
+      name: 'everything else',
+      status: 500,
+      body: {msg: 'Internal server error'},
+      nsid: 'com.atproto.server.createSession',
+      code: 'AuthFailed',
+      message: 'We could not complete that request. Try again in a moment.',
+    },
+  ])('maps $name', async ({status, body, nsid, code, message}) => {
+    const res = await callWith(status, body)(nsid)
+    expect(res.status).toBe(status)
+    await expect(res.json()).resolves.toEqual({error: code, message})
+  })
+
+  it('reports a missing connection instead of a raw fetch error', async () => {
+    const route = createAuthRouter({
+      url: 'https://project.supabase.co',
+      anonKey: 'anon',
+      fetch: async () => {
+        throw new TypeError('Failed to fetch')
+      },
+    })
+    const res = await route('/xrpc/com.atproto.server.createSession', {
+      method: 'POST',
+      body: JSON.stringify({
+        identifier: 'alice@example.test',
+        password: 'pass',
+      }),
+    })
+    expect(res.status).toBe(503)
+    await expect(res.json()).resolves.toEqual({
+      error: 'NetworkError',
+      message: 'No connection. Check your internet and retry.',
+    })
   })
 })

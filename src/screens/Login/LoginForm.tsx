@@ -16,11 +16,16 @@ type LoginFormProps = {
 }
 
 /** Sign-in is Supabase-only; provider/PDS login flows are intentionally gone. */
-export function LoginForm({onPressBack, onAttemptSuccess}: LoginFormProps) {
+export function LoginForm({
+  onPressBack,
+  onAttemptSuccess,
+  initialMode,
+}: LoginFormProps & {initialMode?: 'signin' | 'signup'}) {
   return (
     <ChapChapLoginForm
       onPressBack={onPressBack}
       onAuthSuccess={onAttemptSuccess}
+      initialMode={initialMode}
     />
   )
 }

@@ -1,5 +1,6 @@
 import {sha256} from 'js-sha256'
 
+import {logger} from '#/logger'
 import {assertSupabaseConfig} from '#/lib/supabaseConfig'
 import {NETWORK_DID} from './feeds'
 
@@ -49,6 +50,105 @@ class AuthError extends Error {
 }
 
 /**
+ * What a student sees when the request never reached Supabase. Shared with the
+ * client-side auth helpers so both paths read the same.
+ */
+export const NETWORK_ERROR_MESSAGE =
+  'No connection. Check your internet and retry.'
+
+/** Shown for failures we can't classify; the details go to the log instead. */
+const GENERIC_ERROR_MESSAGE =
+  'We could not complete that request. Try again in a moment.'
+
+/**
+ * The error shapes Supabase returns. GoTrue (auth) and PostgREST (data) name
+ * the same thing differently: `msg`, `message`, `error_description`, or a bare
+ * `error` string.
+ */
+type ErrorBody = {
+  msg?: string
+  message?: string
+  error?: string | {message?: string}
+  error_description?: string
+  error_code?: string
+  code?: string
+}
+
+function rawMessageOf(body: ErrorBody): string {
+  const fromError =
+    typeof body.error === 'string' ? body.error : body.error?.message
+  return body.msg || body.error_description || body.message || fromError || ''
+}
+
+/**
+ * Map a failed Supabase response to a short, student-friendly message.
+ *
+ * Order matters: the specific cases are checked before the generic one, and a
+ * weak-password rejection passes Supabase's own minimum-length text through
+ * because it already names the rule the student has to satisfy.
+ *
+ * The raw upstream message is logged only when nothing matched. Request bodies
+ * (passwords, access codes) are never logged.
+ */
+export function describeAuthFailure(
+  status: number,
+  body: ErrorBody,
+): {code: string; message: string} {
+  const raw = rawMessageOf(body)
+  const text = raw.toLowerCase()
+  const has = (pattern: RegExp) =>
+    pattern.test(text) || pattern.test(body.error_code ?? body.code ?? '')
+
+  if (status === 429) {
+    return {
+      code: 'TooManyRequests',
+      message: 'Too many attempts. Wait a minute and try again.',
+    }
+  }
+  if (has(/already registered|already exists|already been registered/)) {
+    return {
+      code: 'AccountExists',
+      message: 'An account with this email already exists. Try signing in.',
+    }
+  }
+  if (has(/email[_ ]not[_ ]confirmed|email not verified/)) {
+    return {
+      code: 'EmailNotConfirmed',
+      message: 'Please confirm your email, then sign in.',
+    }
+  }
+  if (has(/invalid login credentials|invalid[_ ]grant|invalid credentials/)) {
+    return {code: 'InvalidCredentials', message: 'Wrong email or password.'}
+  }
+  if (
+    has(
+      /(invalid|incorrect|missing|wrong).{0,20}(access|invite|school)( |-)?code|invalid school/,
+    )
+  ) {
+    return {
+      code: 'InvalidAccessCode',
+      message:
+        'That school access code was not accepted. Check it and try again.',
+    }
+  }
+  if (has(/password should be at least|password is too short|weak password/)) {
+    // Supabase already says "Password should be at least N characters."
+    return {code: 'WeakPassword', message: raw}
+  }
+  logger.warn('Supabase auth request failed', {status, message: raw})
+  return {code: 'AuthFailed', message: GENERIC_ERROR_MESSAGE}
+}
+
+/** Read the JSON error body without letting a non-JSON body mask the failure. */
+async function readErrorBody(res: Response): Promise<ErrorBody> {
+  try {
+    return (await res.json()) as ErrorBody
+  } catch {
+    return {}
+  }
+}
+
+/**
  * In-process handlers for auth NSIDs. Only talks to the configured Supabase
  * origin. Does not install itself into the app's existing Agent/session layer.
  * The signup database trigger must be installed before this is exposed.
@@ -84,13 +184,24 @@ export function createAuthRouter(config: AuthConfig) {
     headers.set('apikey', config.anonKey)
     headers.set('Authorization', `Bearer ${token || config.anonKey}`)
     if (init.body) headers.set('Content-Type', 'application/json')
-    const res = await requestFetch(`${origin}${path}`, {...init, headers})
-    if (!res.ok)
-      throw new AuthError(
-        'AuthFailed',
-        'Authentication or account lookup failed',
+    let res: Response
+    try {
+      res = await requestFetch(`${origin}${path}`, {...init, headers})
+    } catch (error) {
+      // A cancelled request is not a connectivity problem; let it through.
+      if (error instanceof Error && error.name === 'AbortError') throw error
+      logger.warn('Supabase auth request could not reach the server', {
+        error: String(error),
+      })
+      throw new AuthError('NetworkError', NETWORK_ERROR_MESSAGE, 503)
+    }
+    if (!res.ok) {
+      const {code, message} = describeAuthFailure(
         res.status,
+        await readErrorBody(res),
       )
+      throw new AuthError(code, message, res.status)
+    }
     if (res.status === 204) return undefined as T
     return (await res.json()) as T
   }
