@@ -1,6 +1,10 @@
 import {sha256} from 'js-sha256'
 
 import {logger} from '#/logger'
+import {
+  ACCESS_CODE_REJECTED_MESSAGE,
+  normalizeAccessCode,
+} from '#/lib/accessCode'
 import {assertSupabaseConfig} from '#/lib/supabaseConfig'
 import {NETWORK_DID} from './feeds'
 import {GUEST_HANDLE} from './guest'
@@ -132,11 +136,7 @@ export function describeAuthFailure(
       /(invalid|incorrect|missing|wrong).{0,20}(access|invite|school)( |-)?code|invalid school/,
     )
   ) {
-    return {
-      code: 'InvalidAccessCode',
-      message:
-        'That school access code was not accepted. Check it and try again.',
-    }
+    return {code: 'InvalidAccessCode', message: ACCESS_CODE_REJECTED_MESSAGE}
   }
   if (has(/password should be at least|password is too short|weak password/)) {
     // Supabase already says "Password should be at least N characters."
@@ -332,7 +332,11 @@ export function createAuthRouter(config: AuthConfig) {
                   0,
                   -school.handle_suffix.length,
                 ),
-                chapchap_invite_code: body.inviteCode,
+                // Normalised once, at the wire boundary: the trigger compares
+                // against sha256(lowercase code).
+                chapchap_invite_code: normalizeAccessCode(
+                  typeof body.inviteCode === 'string' ? body.inviteCode : '',
+                ),
               },
             }),
           })

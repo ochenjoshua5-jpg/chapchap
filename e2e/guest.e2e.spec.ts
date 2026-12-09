@@ -10,11 +10,14 @@
  *     npx playwright test --config e2e/playwright.config.ts
  *
  * Steps:
- *   1. a wrong code is rejected with the exact wording and leaves the app on
+ *   1. submitting the form with no code asks for one and leaves the app on the
+ *      form;
+ *   2. a wrong code is rejected with the exact wording and leaves the app on
  *      the form;
- *   2. a valid code enters the shell, the feed renders read-only, and a reload
- *      resumes the stored guest session instead of creating a new anonymous
- *      user.
+ *   3. a valid code — typed with stray spaces and the wrong case, because codes
+ *      are normalised before they are sent — enters the shell, the feed renders
+ *      read-only, and a reload resumes the stored guest session instead of
+ *      creating a new anonymous user.
  */
 import {test, expect, type Page} from '@playwright/test'
 
@@ -58,6 +61,17 @@ test.describe('guest browsing', () => {
     await page.locator(t('doneBtn')).click()
   }
 
+  test('an empty access code asks for one', async ({page}) => {
+    await openGuestForm(page)
+    await chooseSchool(page)
+    await page.locator(t('chapchapGuestContinueButton')).click()
+
+    await expect(
+      page.getByText('Enter your school access code.', {exact: true}),
+    ).toBeVisible()
+    await expect(page.locator(t('chapchapGuestContinueButton'))).toBeVisible()
+  })
+
   test('a wrong access code is refused in plain words', async ({page}) => {
     await openGuestForm(page)
     await chooseSchool(page)
@@ -65,9 +79,10 @@ test.describe('guest browsing', () => {
     await page.locator(t('chapchapGuestContinueButton')).click()
 
     await expect(
-      page.getByText('That school access code was not accepted.', {
-        exact: true,
-      }),
+      page.getByText(
+        'That school access code was not accepted. Check it and try again.',
+        {exact: true},
+      ),
     ).toBeVisible()
     // Still on the guest form, not in the app shell.
     await expect(page.locator(t('chapchapGuestContinueButton'))).toBeVisible()
@@ -82,7 +97,14 @@ test.describe('guest browsing', () => {
 
     await openGuestForm(page)
     await chooseSchool(page)
-    await page.locator(t('chapchapGuestAccessCodeInput')).fill(CODE!)
+    // Case and surrounding spaces must not matter: the app normalises the code
+    // into `normalizeAccessCode` before it reaches the server.
+    await page
+      .locator(t('chapchapGuestAccessCodeInput'))
+      .fill(`  ${CODE!.toUpperCase()}  `)
+    await expect(page.locator(t('chapchapGuestAccessCodeInput'))).toHaveValue(
+      `  ${CODE!.toUpperCase()}  `,
+    )
     await page.locator(t('chapchapGuestContinueButton')).click()
 
     // In the shell: the profile link only exists with an active session.

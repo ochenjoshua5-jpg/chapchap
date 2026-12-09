@@ -4,6 +4,10 @@ import {Plural, Trans, useLingui} from '@lingui/react/macro'
 import * as EmailValidator from 'email-validator'
 import type tldts from 'tldts'
 
+import {
+  ACCESS_CODE_REQUIRED_MESSAGE,
+  normalizeAccessCode,
+} from '#/lib/accessCode'
 import {isEmailMaybeInvalid} from '#/lib/strings/email'
 import {logger} from '#/logger'
 import {useSignupContext} from '#/screens/Signup/state'
@@ -16,9 +20,9 @@ import * as DateField from '#/components/forms/DateField'
 import {type DateFieldRef} from '#/components/forms/DateField/types'
 import {HostingProvider} from '#/components/forms/HostingProvider'
 import {PasswordField} from '#/components/forms/PasswordField'
+import {AccessCodeField} from '#/components/forms/AccessCodeField'
 import * as TextField from '#/components/forms/TextField'
 import {Envelope_Stroke2_Corner0_Rounded as Envelope} from '#/components/icons/Envelope'
-import {Ticket_Stroke2_Corner0_Rounded as Ticket} from '#/components/icons/Ticket'
 import {createStaticClick, SimpleInlineLinkText} from '#/components/Link'
 import {Loader} from '#/components/Loader'
 import {usePreemptivelyCompleteActivePolicyUpdate} from '#/components/PolicyUpdateOverlay/usePreemptivelyCompleteActivePolicyUpdate'
@@ -119,10 +123,13 @@ export function StepInfo({
       return
     }
 
-    if (state.serviceDescription?.inviteCodeRequired && !inviteCode) {
+    if (
+      state.serviceDescription?.inviteCodeRequired &&
+      !normalizeAccessCode(inviteCode)
+    ) {
       return dispatch({
         type: 'setError',
-        value: l`Please enter your invite code.`,
+        value: ACCESS_CODE_REQUIRED_MESSAGE,
         field: 'invite-code',
       })
     }
@@ -202,35 +209,19 @@ export function StepInfo({
         ) : state.serviceDescription ? (
           <>
             {state.serviceDescription.inviteCodeRequired && (
-              <View>
-                <TextField.LabelText>
-                  <Trans>Invite code</Trans>
-                </TextField.LabelText>
-                <TextField.Root isInvalid={state.errorField === 'invite-code'}>
-                  <TextField.Icon icon={Ticket} />
-                  <TextField.Input
-                    onChangeText={value => {
-                      dispatch({type: 'setInviteCode', value: value.trim()})
-                      if (
-                        state.errorField === 'invite-code' &&
-                        value.trim().length > 0
-                      ) {
-                        dispatch({type: 'clearError'})
-                      }
-                    }}
-                    label={l`Required for this provider`}
-                    value={state.inviteCode}
-                    autoCapitalize="none"
-                    autoComplete="email"
-                    keyboardType="email-address"
-                    returnKeyType="next"
-                    submitBehavior={native('submit')}
-                    onSubmitEditing={native(() =>
-                      emailInputRef.current?.focus(),
-                    )}
-                  />
-                </TextField.Root>
-              </View>
+              <AccessCodeField
+                value={state.inviteCode}
+                onChangeText={value => {
+                  dispatch({type: 'setInviteCode', value})
+                  if (
+                    state.errorField === 'invite-code' &&
+                    normalizeAccessCode(value).length > 0
+                  ) {
+                    dispatch({type: 'clearError'})
+                  }
+                }}
+                onSubmitEditing={native(() => emailInputRef.current?.focus())}
+              />
             )}
             <View>
               <TextField.LabelText>

@@ -1,6 +1,10 @@
+import {
+  ACCESS_CODE_REJECTED_MESSAGE,
+  normalizeAccessCode,
+} from '#/lib/accessCode'
 import {assertSupabaseConfig} from '#/lib/supabaseConfig'
 import {describeAuthFailure, didForUser, NETWORK_ERROR_MESSAGE} from './auth'
-import {GUEST_CODE_REJECTED_MESSAGE, GUEST_HANDLE} from './guest'
+import {GUEST_HANDLE} from './guest'
 
 export type ChapchapSchool = {id: string; name: string; handle_suffix: string}
 export type ChapchapSession = {
@@ -195,7 +199,12 @@ async function redeemGuestGrant(
       '/rest/v1/rpc/chapchap_guest_redeem',
       {
         method: 'POST',
-        body: JSON.stringify({p_school: schoolId, p_code: code}),
+        // The grant table stores sha256(lowercase code), so the code has to be
+        // normalised exactly here, on the way out.
+        body: JSON.stringify({
+          p_school: schoolId,
+          p_code: normalizeAccessCode(code),
+        }),
       },
       accessToken,
     )
@@ -204,7 +213,7 @@ async function redeemGuestGrant(
     // `describeAuthFailure`, so match on what a rejected code reads like rather
     // than on the raw upstream text.
     if (error instanceof Error && /access code/i.test(error.message)) {
-      throw new Error(GUEST_CODE_REJECTED_MESSAGE)
+      throw new Error(ACCESS_CODE_REJECTED_MESSAGE)
     }
     throw error
   }
@@ -247,7 +256,8 @@ export async function signUp(params: {
 }): Promise<SignUpResult> {
   const {anonKey} = config()
   // The school access code is validated server-side by the signup trigger;
-  // the client never decides whether a code is valid.
+  // the client never decides whether a code is valid. It is only normalised,
+  // because the stored hash is of the lowercase code.
   const result = await request<AuthTokens>('/auth/v1/signup', {
     method: 'POST',
     headers: {
@@ -262,7 +272,7 @@ export async function signUp(params: {
         chapchap_signup: 'v1',
         chapchap_school_id: params.schoolId,
         chapchap_username: params.username,
-        chapchap_invite_code: params.inviteCode,
+        chapchap_invite_code: normalizeAccessCode(params.inviteCode),
       },
     }),
   })

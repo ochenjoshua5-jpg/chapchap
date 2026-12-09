@@ -108,7 +108,10 @@ describe('Supabase auth router', () => {
         handle: `${name}.naalyass.ug`,
         email: `${name}@example.test`,
         password: 'pass',
-        inviteCode: 'valid',
+        // The mock compares the raw string, like the server's trigger hashing
+        // sha256(lowercase(code)) does: only client-side normalisation can make
+        // a sloppily typed code pass.
+        inviteCode: name === 'alice' ? ' VALID ' : 'valid',
       })
       expect(created.ok).toBe(true)
       expect(isValidHandle((await created.json()).handle)).toBe(true)

@@ -3,8 +3,13 @@ import {Keyboard, ScrollView, TextInput, View} from 'react-native'
 import {Trans, useLingui} from '@lingui/react/macro'
 
 import {signUp} from '#/chapchap-engine/auth-client'
+import {
+  ACCESS_CODE_REQUIRED_MESSAGE,
+  normalizeAccessCode,
+} from '#/lib/accessCode'
+import {AccessCodeField} from '#/components/forms/AccessCodeField'
 import {SchoolPickerDialog} from './components/SchoolPickerDialog'
-import {atoms as a, tokens, useTheme} from '#/alf'
+import {atoms as a, useTheme} from '#/alf'
 import {CHAPCHAP_SERVICE} from '#/lib/constants'
 import {useSessionApi} from '#/state/session'
 import {useDialogControl} from '#/components/Dialog'
@@ -12,9 +17,6 @@ import * as Dialog from '#/components/Dialog'
 import {Button, ButtonIcon, ButtonText} from '#/components/Button'
 import * as TextField from '#/components/forms/TextField'
 import {PasswordField} from '#/components/forms/PasswordField'
-import {Eye_Stroke2_Corner0_Rounded as EyeIcon} from '#/components/icons/Eye'
-import {EyeSlash_Stroke2_Corner0_Rounded as EyeSlashIcon} from '#/components/icons/EyeSlash'
-import {Key_Stroke2_Corner2_Rounded as KeyIcon} from '#/components/icons/Key'
 import {Text} from '#/components/Typography'
 import {Loader} from '#/components/Loader'
 
@@ -52,9 +54,11 @@ export function ChapChapLoginForm({
     name: string
     handle_suffix: string
   } | null>(null)
+  /*
+   * Stored exactly as typed; `normalizeAccessCode` is the only place that
+   * trims or lowercases, and it runs where the code leaves the app.
+   */
   const [accessCode, setAccessCode] = useState('')
-  // The access code is typed in the open; the toggle hides it.
-  const [revealAccessCode, setRevealAccessCode] = useState(true)
   // Set when Supabase created the account but wants the email confirmed first.
   const [confirmEmailSentTo, setConfirmEmailSentTo] = useState<string | null>(
     null,
@@ -121,13 +125,18 @@ export function ChapChapLoginForm({
    * `signInAsGuest` throws and no session is kept.
    */
   const onPressGuest = useCallback(() => {
-    if (!selectedSchool || !accessCode.trim()) {
-      setError(l`Choose your school and enter its access code`)
+    if (!selectedSchool) {
+      setError(l`Choose your school`)
+      return
+    }
+    if (!normalizeAccessCode(accessCode)) {
+      setError(ACCESS_CODE_REQUIRED_MESSAGE)
       return
     }
     void attempt(async () => {
+      // Untouched: the engine normalises it on the way to the grant RPC.
       await loginAsGuest(
-        {schoolId: selectedSchool.id, code: accessCode.trim()},
+        {schoolId: selectedSchool.id, code: accessCode},
         'LoginForm',
       )
     })
@@ -135,16 +144,16 @@ export function ChapChapLoginForm({
 
   const onPressSignUp = useCallback(() => {
     const usernamePart = username.trim()
-    if (
-      !selectedSchool ||
-      !accessCode.trim() ||
-      !usernamePart ||
-      !email ||
-      !password
-    ) {
-      setError(
-        l`School, access code, username, email and password are required`,
-      )
+    if (!selectedSchool) {
+      setError(l`Choose your school`)
+      return
+    }
+    if (!normalizeAccessCode(accessCode)) {
+      setError(ACCESS_CODE_REQUIRED_MESSAGE)
+      return
+    }
+    if (!usernamePart || !email || !password) {
+      setError(l`Username, email and password are required`)
       return
     }
     if (!USERNAME_PATTERN.test(usernamePart)) {
@@ -161,7 +170,8 @@ export function ChapChapLoginForm({
         password,
         schoolId: selectedSchool.id,
         username: usernamePart,
-        inviteCode: accessCode.trim(),
+        // Untouched: signUp normalises it once, on the way out.
+        inviteCode: accessCode,
       })
       if (result.status === 'confirm-email') {
         // Not an error: the account exists and Supabase wants the address
@@ -391,45 +401,13 @@ export function ChapChapLoginForm({
               <ButtonText>{chooseSchoolLabel}</ButtonText>
             </Button>
 
-            <TextField.LabelText>
-              <Trans>Access code</Trans>
-            </TextField.LabelText>
-            <TextField.Root>
-              <TextField.Icon icon={KeyIcon} />
-              <TextField.Input
-                testID="chapchapAccessCodeInput"
-                value={accessCode}
-                onChangeText={setAccessCode}
-                label="school access code"
-                autoCapitalize="none"
-                autoCorrect={false}
-                secureTextEntry={!revealAccessCode}
-                editable={!processing}
-              />
-              <View
-                style={[a.z_10, a.pl_sm, {marginRight: tokens.space.xs * -1}]}>
-                <Button
-                  testID="chapchapRevealAccessCodeButton"
-                  onPress={() => setRevealAccessCode(v => !v)}
-                  label={
-                    revealAccessCode ? l`Hide access code` : l`Show access code`
-                  }
-                  color="secondary"
-                  size="small"
-                  shape="round"
-                  style={[a.bg_transparent]}
-                  hitSlop={tokens.space.sm}>
-                  {revealAccessCode ? (
-                    <EyeSlashIcon
-                      size="md"
-                      style={[t.atoms.text_contrast_medium]}
-                    />
-                  ) : (
-                    <EyeIcon size="md" style={[t.atoms.text_contrast_medium]} />
-                  )}
-                </Button>
-              </View>
-            </TextField.Root>
+            <AccessCodeField
+              testID="chapchapAccessCodeInput"
+              value={accessCode}
+              onChangeText={setAccessCode}
+              disabled={processing}
+              onSubmitEditing={onPressSignUp}
+            />
 
             <Button
               testID="chapchapSignUpButton"
@@ -475,22 +453,13 @@ export function ChapChapLoginForm({
               <ButtonText>{chooseSchoolLabel}</ButtonText>
             </Button>
 
-            <TextField.LabelText>
-              <Trans>Access code</Trans>
-            </TextField.LabelText>
-            <TextField.Root>
-              <TextField.Icon icon={KeyIcon} />
-              <TextField.Input
-                testID="chapchapGuestAccessCodeInput"
-                value={accessCode}
-                onChangeText={setAccessCode}
-                label="school access code"
-                autoCapitalize="none"
-                autoCorrect={false}
-                secureTextEntry={!revealAccessCode}
-                editable={!processing}
-              />
-            </TextField.Root>
+            <AccessCodeField
+              testID="chapchapGuestAccessCodeInput"
+              value={accessCode}
+              onChangeText={setAccessCode}
+              disabled={processing}
+              onSubmitEditing={onPressGuest}
+            />
 
             <Button
               testID="chapchapGuestContinueButton"

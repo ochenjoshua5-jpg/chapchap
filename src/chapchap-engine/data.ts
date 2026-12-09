@@ -549,8 +549,8 @@ async function postView(
    * the item when it is missing, which looks exactly like an empty feed.
    */
   const record: app.bsky.feed.post.Main = {
-    $type: 'app.bsky.feed.post',
     ...stored,
+    $type: 'app.bsky.feed.post',
   }
   const uri = `at://${authorDid}/app.bsky.feed.post/${row.id}`
   /*

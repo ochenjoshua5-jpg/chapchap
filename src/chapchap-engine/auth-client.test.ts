@@ -127,6 +127,30 @@ describe('Supabase auth client', () => {
     })
   })
 
+  it('normalises the access code before it is sent to the server', async () => {
+    fetchMock.mockResolvedValueOnce(
+      response({
+        id: '22222222-2222-4222-8222-000000000001',
+        email: 'person@example.test',
+        email_confirmed_at: null,
+      }),
+    )
+    await signUp({
+      email: 'person@example.test',
+      password: 'secret',
+      schoolId: 'school',
+      username: 'person',
+      inviteCode: '  12ABc ',
+    })
+
+    const [, init] = fetchMock.mock.calls[0]!
+    expect(JSON.parse(String(init?.body)).data).toMatchObject({
+      // The server stores sha256(lowercase(code)), so this must be the exact
+      // string it hashes: trimmed and lowercased.
+      chapchap_invite_code: '12abc',
+    })
+  })
+
   it('surfaces network failures', async () => {
     fetchMock.mockRejectedValueOnce(new TypeError('offline'))
     await expect(
@@ -161,7 +185,8 @@ describe('Supabase auth client', () => {
       .mockResolvedValueOnce(response(guestUser))
 
     await expect(
-      signInAsGuest({schoolId: 'school-1', code: 'code123'}),
+      // Typed with the wrong case and stray spaces, as a student would.
+      signInAsGuest({schoolId: 'school-1', code: '  Code123  '}),
     ).resolves.toMatchObject({
       accessToken: validJwt,
       refreshToken: 'guest-refresh',
@@ -204,7 +229,9 @@ describe('Supabase auth client', () => {
 
     await expect(
       signInAsGuest({schoolId: 'school-1', code: 'wrong'}),
-    ).rejects.toThrow('That school access code was not accepted.')
+    ).rejects.toThrow(
+      'That school access code was not accepted. Check it and try again.',
+    )
 
     // No guest session survives: the tokens are revoked, never returned.
     expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([

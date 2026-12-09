@@ -15,6 +15,9 @@ export const GUEST_HANDLE = 'Guest'
 export const GUEST_READ_ONLY_MESSAGE =
   'Guests can only browse. Create an account to post, like and follow.'
 
-/** Exact wording for a guest access code the school did not accept. */
-export const GUEST_CODE_REJECTED_MESSAGE =
-  'That school access code was not accepted.'
+/*
+ * Access-code wording is not guest-specific: signup, guest redemption and the
+ * existing-account errors all show `ACCESS_CODE_REJECTED_MESSAGE` from
+ * `src/lib/accessCode.ts`, which is also the only place a code may be trimmed or
+ * lowercased.
+ */

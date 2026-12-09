@@ -60,11 +60,12 @@ export const UNREAD_NOTIFICATION_CAP = 100
  * the UI share it; re-exported here for app code that already imports
  * constants.
  */
+export {GUEST_HANDLE, GUEST_READ_ONLY_MESSAGE} from '#/chapchap-engine/guest'
 export {
-  GUEST_CODE_REJECTED_MESSAGE,
-  GUEST_HANDLE,
-  GUEST_READ_ONLY_MESSAGE,
-} from '#/chapchap-engine/guest'
+  ACCESS_CODE_REJECTED_MESSAGE,
+  ACCESS_CODE_REQUIRED_MESSAGE,
+  normalizeAccessCode,
+} from '#/lib/accessCode'
 
 export function IS_TEST_USER(handle?: string) {
   return handle && handle?.endsWith('.test')
