@@ -112,8 +112,19 @@ async function runCase(testCase, index) {
     const deadline = Date.now() + 60000
     while (Date.now() < deadline) {
       const body = await page.evaluate(() => document.body.innerText)
-      if (body.includes(BANNER)) {
+      // "Accepted" is the app shell: the read-only banner where that variant
+      // renders, or simply being inside the feed with the guest form gone.
+      const inShell =
+        body.includes(BANNER) ||
+        body.includes('Your following feed is empty') ||
+        body.includes('Find accounts to follow') ||
+        body.includes('My Campus') ||
+        (body.includes('Following') && body.includes('Discover'))
+      const formGone =
+        (await page.locator(t('chapchapGuestContinueButton')).count()) === 0
+      if (inShell && formGone) {
         verdict = 'accepted'
+        detail = body.includes(BANNER) ? 'banner' : 'app shell'
         break
       }
       if (body.includes(LOCKED)) {
