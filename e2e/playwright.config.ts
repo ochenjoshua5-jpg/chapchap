@@ -5,7 +5,7 @@ export default defineConfig({
   // chapchap.e2e.spec.ts needs the seeded admin accounts; signed-out.e2e.spec.ts
   // runs against any deployment, with an empty browser profile; guest.e2e.spec.ts
   // skips itself unless E2E_GUEST_SCHOOL and E2E_GUEST_CODE are set.
-  testMatch: /(chapchap|signed-out|guest)\.e2e\.spec\.ts/,
+  testMatch: /(chapchap|signed-out|guest|universal-code)\.e2e\.spec\.ts/,
   timeout: 180_000,
   workers: 1, // steps share state: run in order
   fullyParallel: false,

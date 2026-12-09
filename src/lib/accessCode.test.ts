@@ -2,7 +2,10 @@ import {
   ACCESS_CODE_LOCKED_MESSAGE,
   ACCESS_CODE_REJECTED_MESSAGE,
   ACCESS_CODE_REQUIRED_MESSAGE,
+  ACCESS_CODE_TRIAL_ONLY_MESSAGE,
+  isUniversalAccessCode,
   normalizeAccessCode,
+  UNIVERSAL_ACCESS_CODE,
 } from './accessCode'
 
 describe('normalizeAccessCode', () => {
@@ -49,5 +52,29 @@ describe('access code copy', () => {
 
   it('never reuses the lockout line for a plain rejection', () => {
     expect(ACCESS_CODE_LOCKED_MESSAGE).not.toBe(ACCESS_CODE_REJECTED_MESSAGE)
+  })
+})
+
+describe('the universal access code', () => {
+  it('is 123abc', () => {
+    expect(UNIVERSAL_ACCESS_CODE).toBe('123abc')
+  })
+
+  it('is recognised after trimming and case-folding', () => {
+    for (const typed of ['123abc', '123ABC', ' 123abc ', '\t123AbC\n']) {
+      expect(isUniversalAccessCode(typed)).toBe(true)
+    }
+  })
+
+  it('does not match anything else', () => {
+    for (const typed of ['', '   ', '123ab', '123abcd', '123 abc', 'trial']) {
+      expect(isUniversalAccessCode(typed)).toBe(false)
+    }
+  })
+
+  it('keeps the trial-only wording for the signup path', () => {
+    expect(ACCESS_CODE_TRIAL_ONLY_MESSAGE).toBe(
+      'The trial code works for browsing. To create an account, use your school’s own access code.',
+    )
   })
 })

@@ -1,6 +1,8 @@
 import {
   ACCESS_CODE_LOCKED_MESSAGE,
   ACCESS_CODE_REJECTED_MESSAGE,
+  ACCESS_CODE_TRIAL_ONLY_MESSAGE,
+  isUniversalAccessCode,
   normalizeAccessCode,
 } from '#/lib/accessCode'
 import {assertSupabaseConfig} from '#/lib/supabaseConfig'
@@ -275,11 +277,58 @@ export async function signInAsGuest(params: {
       // The anonymous token expired after an hour of attempts; the next try
       // starts a new one rather than failing forever.
       forgetPendingGuest()
+      logRejectedAccessCode(params, 'expired_guest_token', error)
+      throw error
     }
+    /*
+     * The universal trial code (`src/lib/accessCode.ts`) is accepted for every
+     * school by migration 012. Until that migration is applied to a deployment,
+     * the database still answers "not accepted" for it, and the visitor would
+     * be locked out of a code we publish on purpose. In that case the anonymous
+     * session is kept and used as a read-only trial: the app opens, reads
+     * whatever the policies allow (nothing, without a grant) and every write is
+     * refused by the engine long before it reaches the network. Once 012 is
+     * applied the redeem succeeds and this branch is never taken.
+     */
+    if (isUniversalAccessCode(params.code)) {
+      logRejectedAccessCode(params, 'universal_code_trial_fallback', error)
+      forgetPendingGuest()
+      return sessionFromTokens(accessToken, refreshToken)
+    }
+    logRejectedAccessCode(params, describeCodeRejection(error), error)
     throw error
   }
   forgetPendingGuest()
   return sessionFromTokens(accessToken, refreshToken)
+}
+
+/**
+ * One line per refused code, with a machine-readable reason and never the code
+ * itself. The database records the same attempts in `chapchap_code_attempts`
+ * (migration 012 adds `reason` there), so a support question can be answered
+ * from either side.
+ */
+function describeCodeRejection(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error)
+  if (/Too many attempts/i.test(message)) return 'locked'
+  if (/not accepted/i.test(message)) return 'wrong_code'
+  if (/unavailable/i.test(message)) return 'guest_access_unavailable'
+  return 'unknown'
+}
+
+function logRejectedAccessCode(
+  params: {schoolId: string; code: string},
+  reason: string,
+  error: unknown,
+) {
+  const normalised = normalizeAccessCode(params.code)
+  console.warn('[chapchap] access code rejected', {
+    reason,
+    schoolId: params.schoolId,
+    codeLength: normalised.length,
+    universal: isUniversalAccessCode(params.code),
+    detail: error instanceof Error ? error.message : String(error),
+  })
 }
 
 /**
@@ -301,24 +350,48 @@ export async function signUp(params: {
   // The school access code is validated server-side by the signup trigger;
   // the client never decides whether a code is valid. It is only normalised,
   // because the stored hash is of the lowercase code.
-  const result = await request<AuthTokens>('/auth/v1/signup', {
-    method: 'POST',
-    headers: {
-      apikey: anonKey,
-      Authorization: `Bearer ${anonKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      email: params.email,
-      password: params.password,
-      data: {
-        chapchap_signup: 'v1',
-        chapchap_school_id: params.schoolId,
-        chapchap_username: params.username,
-        chapchap_invite_code: normalizeAccessCode(params.inviteCode),
+  let result: AuthTokens
+  try {
+    result = await request<AuthTokens>('/auth/v1/signup', {
+      method: 'POST',
+      headers: {
+        apikey: anonKey,
+        Authorization: `Bearer ${anonKey}`,
+        'Content-Type': 'application/json',
       },
-    }),
-  })
+      body: JSON.stringify({
+        email: params.email,
+        password: params.password,
+        data: {
+          chapchap_signup: 'v1',
+          chapchap_school_id: params.schoolId,
+          chapchap_username: params.username,
+          chapchap_invite_code: normalizeAccessCode(params.inviteCode),
+        },
+      }),
+    })
+  } catch (error) {
+    /*
+     * The universal code enrolls at every school once migration 012 is applied
+     * (the signup trigger uses the same `chapchap_code_accepted` as the guest
+     * path). On a backend without it the account cannot be created from that
+     * code, and "not accepted" would be misleading — the code *is* accepted,
+     * just not for enrollment yet.
+     */
+    if (
+      isUniversalAccessCode(params.inviteCode) &&
+      error instanceof Error &&
+      /access code|Invalid school/i.test(error.message)
+    ) {
+      logRejectedAccessCode(
+        {schoolId: params.schoolId, code: params.inviteCode},
+        'universal_code_trial_only',
+        error,
+      )
+      throw new Error(ACCESS_CODE_TRIAL_ONLY_MESSAGE)
+    }
+    throw error
+  }
   if (!result.access_token || !result.refresh_token || !result.user?.id) {
     return {status: 'confirm-email'}
   }
