@@ -1,0 +1,71 @@
+name: Live smoke
+
+# Drives the deployed site in Chromium at phone size from a runner, then posts
+# what the visitor sees (text, console errors, failed requests) as a comment.
+# The agent sandbox can reach neither the deployment nor workflow logs.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/live-smoke.yml'
+      - 'scripts/live-smoke.mjs'
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: live-smoke
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Install Playwright
+        run: |
+          npm init -y > /dev/null 2>&1 || true
+          npm i --no-save playwright@1.56.1 > /dev/null
+          npx playwright install --with-deps chromium
+
+      - name: Run the smoke test
+        env:
+          SITE: https://chapchapapp.vercel.app
+          REPORT: ${{ runner.temp }}/live-report.md
+          SHOTS: ${{ runner.temp }}/live-shots
+        run: node scripts/live-smoke.mjs || true
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-smoke-screenshots
+          path: ${{ runner.temp }}/live-shots/*.png
+          if-no-files-found: ignore
+
+      - name: Post the report as a comment
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPORT: ${{ runner.temp }}/live-report.md
+        run: |
+          if [ ! -s "$REPORT" ]; then
+            printf '## Live smoke\n\nNo report was produced.\n' > "$REPORT"
+          fi
+          head -c 60000 "$REPORT" > "$RUNNER_TEMP/body.md"
+          jq -Rs '{body: .}' "$RUNNER_TEMP/body.md" > "$RUNNER_TEMP/payload.json"
+          gh api -X POST "repos/${GITHUB_REPOSITORY}/issues/29/comments" \
+            --input "$RUNNER_TEMP/payload.json" > /dev/null
+          echo "Report posted to pull request #29."
