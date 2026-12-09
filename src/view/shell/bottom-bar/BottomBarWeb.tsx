@@ -15,7 +15,7 @@ import {useHomeBadge} from '#/state/home-badge'
 import {useUnreadMessageCount} from '#/state/queries/messages/list-conversations'
 import {useUnreadNotifications} from '#/state/queries/notifications/unread'
 import {useProfileQuery} from '#/state/queries/profile'
-import {useSession} from '#/state/session'
+import {useRequireAuth, useSession} from '#/state/session'
 import {useLoggedOutViewControls} from '#/state/shell/logged-out'
 import {useShellLayout} from '#/state/shell/shell-layout'
 import {useCloseAllActiveElements} from '#/state/util'
@@ -53,7 +53,8 @@ type NavItemValue = 'home' | 'search' | 'chat' | 'notifications' | 'profile'
 
 export function BottomBarWeb() {
   const {_} = useLingui()
-  const {hasSession, currentAccount} = useSession()
+  const {hasSession, isGuest, currentAccount} = useSession()
+  const requireAuth = useRequireAuth()
   const t = useTheme()
   const footerMinimalShellTransform = useMinimalShellFooterTransform()
   const {requestSwitchToAccount} = useLoggedOutViewControls()
@@ -168,7 +169,8 @@ export function BottomBarWeb() {
                   routeName="Notifications"
                   href="/notifications"
                   navItem="notifications"
-                  notificationCount={notificationCountStr}>
+                  notificationCount={notificationCountStr}
+                  onPress={isGuest ? () => requireAuth(() => {}) : undefined}>
                   {({isActive}) => {
                     const Icon = isActive ? BellFilled : Bell
                     return (
@@ -282,6 +284,12 @@ const NavItem: React.FC<{
   hasNew?: boolean
   notificationCount?: string
   onLongPress?: () => void
+  /**
+   * Replaces navigation, for tabs a session may not open yet. `Link` passes it
+   * straight to its press handler, so the URL stays for readers of the markup
+   * but a guest never lands on the screen behind it.
+   */
+  onPress?: () => void
 }> = ({
   children,
   href,
@@ -290,6 +298,7 @@ const NavItem: React.FC<{
   hasNew,
   notificationCount,
   onLongPress,
+  onPress,
 }) => {
   const t = useTheme()
   const {_} = useLingui()
@@ -331,7 +340,8 @@ const NavItem: React.FC<{
       aria-label={routeName}
       accessible={true}
       onBeforePress={onBeforePress}
-      onLongPress={onLongPress}>
+      onLongPress={onLongPress}
+      onPress={onPress}>
       {children({isActive})}
       {notificationCount ? (
         <View

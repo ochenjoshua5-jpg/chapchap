@@ -27,10 +27,13 @@ jest.mock('@react-navigation/native', () => ({
 jest.mock('#/state/session', () => ({
   useSession: () => ({
     hasSession: mockHasSession,
+    isGuest: false,
     currentAccount: mockHasSession
       ? {did: 'did:plc:viewer', handle: 'viewer.test'}
       : undefined,
   }),
+  // A signed-in student passes every guard, so the drawer behaves as before.
+  useRequireAuth: () => (callback: () => void) => callback(),
 }))
 jest.mock('#/state/shell', () => ({
   useSetDrawerOpen: () => mockSetDrawerOpen,

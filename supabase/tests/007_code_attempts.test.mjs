@@ -82,9 +82,10 @@ function asMember(userId, action) {
 const rows = async (sql, params) => (await db.query(sql, params)).rows
 
 /*
- * A rejected code is an empty result, not an error: migration 010 returns NULL
- * so the recorded failure is not rolled back with an exception. The lockout, on
- * the other hand, raises.
+ * A rejected code is a normal result, not an error: migration 010 keeps the
+ * recorded failure by returning instead of raising, and 011 puts the lockout in
+ * that same result once the budget is spent. An already-locked caller is
+ * refused with an exception before the code is looked at.
  */
 const redeem = (userId, school, code) =>
   asGuest(userId, () =>
@@ -147,12 +148,20 @@ const age = (userId, minutes) =>
     ),
   )
 
-/** Spend `n` wrong codes and describe what each attempt answered. */
+/**
+ * Spend `n` wrong codes and describe what each attempt answered:
+ * ACCEPTED, REJECTED, LOCKED (the answer said so), or LOCKED_ERROR (raised).
+ */
 async function failTimes(userId, school, n, code = 'not-the-code') {
   const answers = []
   for (let i = 0; i < n; i++) {
     await redeem(userId, school, code).then(
-      granted => answers.push(granted.length ? 'ACCEPTED' : 'REJECTED'),
+      answer => {
+        const row = answer[0]
+        if (!row) return answers.push('REJECTED')
+        if (row.granted) return answers.push('ACCEPTED')
+        answers.push(row.locked ? 'LOCKED' : 'REJECTED')
+      },
       error => answers.push(error.message),
     )
   }
@@ -181,10 +190,11 @@ try {
     '008_chapchap_blob_owner_rls.sql',
     '009_chapchap_guest_access.sql',
     '010_chapchap_code_attempts.sql',
+    '011_chapchap_code_attempts_answer.sql',
   ]) {
     await db.exec(await readFile(`supabase/migrations/${file}`, 'utf8'))
   }
-  console.log('PASS: migrations 001-010 apply cleanly')
+  console.log('PASS: migrations 001-011 apply cleanly')
 
   await owner(async () => {
     await db.query(
@@ -250,13 +260,23 @@ try {
   )
 
   // -------------------------------------------------------------------------
-  // five failures lock the session out
+  // five failures lock the session out — and the fifth says so
   // -------------------------------------------------------------------------
   const answers = await failTimes(ids.guest1, ids.schoolA, 5)
-  assert.deepEqual(answers, Array(5).fill('REJECTED'))
+  assert.deepEqual(answers, [
+    'REJECTED',
+    'REJECTED',
+    'REJECTED',
+    'REJECTED',
+    // The failure that uses up the budget is answered with the lockout, so the
+    // student learns it on the screen they are looking at.
+    'LOCKED',
+  ])
   assert.equal(await attempts(ids.guest1), 5)
   assert.equal(await grants(ids.guest1), 0)
-  console.log('PASS: five wrong codes are recorded and answer "not accepted"')
+  console.log(
+    'PASS: five wrong codes are recorded, and the fifth answers with the lockout',
+  )
 
   await assert.rejects(redeem(ids.guest1, ids.schoolA, CODE_A), LOCKED)
   await assert.rejects(redeem(ids.guest1, ids.schoolA, 'another-wrong'), LOCKED)
@@ -277,6 +297,7 @@ try {
   // other users are unaffected
   // -------------------------------------------------------------------------
   const otherGrant = (await redeem(ids.guest2, ids.schoolA, CODE_A))[0]
+  assert.equal(otherGrant.granted, true)
   assert.equal(otherGrant.school_id, ids.schoolA)
   // …including one who has failed a few times of their own, short of five.
   assert.deepEqual(
@@ -323,7 +344,9 @@ try {
   console.log('PASS: the lockout expires after 15 minutes and access returns')
 
   // -------------------------------------------------------------------------
-  // chapchap_enroll is protected the same way
+  // chapchap_enroll is protected the same way — but it still answers a
+  // rejection with no rows (010's shape); only redeem reports the lockout in
+  // the answer, because it is the only caller the app ships.
   // -------------------------------------------------------------------------
   const enrollAnswers = []
   for (let i = 0; i < 5; i++) {

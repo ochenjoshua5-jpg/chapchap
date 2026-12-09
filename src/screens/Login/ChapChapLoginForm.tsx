@@ -2,7 +2,7 @@ import {useCallback, useRef, useState} from 'react'
 import {Keyboard, ScrollView, TextInput, View} from 'react-native'
 import {Trans, useLingui} from '@lingui/react/macro'
 
-import {signUp} from '#/chapchap-engine/auth-client'
+import {requestPasswordReset, signUp} from '#/chapchap-engine/auth-client'
 import {
   ACCESS_CODE_REQUIRED_MESSAGE,
   normalizeAccessCode,
@@ -20,7 +20,23 @@ import {PasswordField} from '#/components/forms/PasswordField'
 import {Text} from '#/components/Typography'
 import {Loader} from '#/components/Loader'
 
-type Mode = 'signin' | 'signup' | 'guest'
+type Mode = 'signin' | 'signup' | 'guest' | 'reset'
+
+/**
+ * Supabase's own minimum is 6, but a student's school account is worth more than
+ * that; the signup form refuses anything shorter and says why.
+ */
+const MIN_PASSWORD_LENGTH = 8
+
+/*
+ * `palette.primary_500` is the button fill, not a text colour: as 13px text on
+ * the dark surface it measured 3.97:1. The dark themes invert the primary ramp,
+ * so the readable end is the high numbers there: `primary_600` is 6.2:1 on
+ * white and `primary_700` is 7.5:1 on the dark surface.
+ */
+function linkColor(t: ReturnType<typeof useTheme>) {
+  return t.scheme === 'light' ? t.palette.primary_600 : t.palette.primary_700
+}
 
 /** ChapChap usernames: letters, numbers and underscores; the school supplies the suffix. */
 const USERNAME_PATTERN = /^[A-Za-z0-9_]+$/
@@ -63,6 +79,8 @@ export function ChapChapLoginForm({
   const [confirmEmailSentTo, setConfirmEmailSentTo] = useState<string | null>(
     null,
   )
+  // Set once a password-reset email has been asked for.
+  const [resetEmailSentTo, setResetEmailSentTo] = useState<string | null>(null)
   const schoolInputControl = useDialogControl()
   const emailRef = useRef<React.ComponentRef<typeof TextInput>>(null)
   const passwordRef = useRef<React.ComponentRef<typeof TextInput>>(null)
@@ -142,6 +160,19 @@ export function ChapChapLoginForm({
     })
   }, [attempt, selectedSchool, accessCode, loginAsGuest, l])
 
+  const onPressSendReset = useCallback(() => {
+    const identifier = email.trim()
+    if (!identifier) {
+      setError(l`Enter your email address.`)
+      return
+    }
+    void attempt(async () => {
+      await requestPasswordReset(identifier)
+      setProcessing(false)
+      setResetEmailSentTo(identifier)
+    })
+  }, [attempt, email, l])
+
   const onPressSignUp = useCallback(() => {
     const usernamePart = username.trim()
     if (!selectedSchool) {
@@ -154,6 +185,12 @@ export function ChapChapLoginForm({
     }
     if (!usernamePart || !email || !password) {
       setError(l`Username, email and password are required`)
+      return
+    }
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      setError(
+        l`Your password must be at least ${MIN_PASSWORD_LENGTH} characters long.`,
+      )
       return
     }
     if (!USERNAME_PATTERN.test(usernamePart)) {
@@ -235,6 +272,43 @@ export function ChapChapLoginForm({
     )
   }
 
+  /*
+   * A reset email has gone out. Same shape as the confirmation screen: not an
+   * error, and the form the student cannot use yet is not shown behind it.
+   */
+  if (resetEmailSentTo) {
+    return (
+      <ScrollView
+        testID="chapchapResetSentScreen"
+        style={a.flex_1}
+        contentContainerStyle={[a.gap_md, a.py_lg]}>
+        <Text style={[a.text_3xl, a.font_semi_bold]}>
+          <Trans>Check your email</Trans>
+        </Text>
+        <Text style={[t.atoms.text_contrast_medium, a.text_md]}>
+          <Trans>
+            We sent a password reset link to {resetEmailSentTo}. Open it to
+            choose a new password.
+          </Trans>
+        </Text>
+        <Button
+          testID="chapchapResetSentBackButton"
+          color="secondary"
+          size="large"
+          onPress={() => {
+            setResetEmailSentTo(null)
+            setPassword('')
+            setMode('signin')
+          }}
+          label={l`Back to sign in`}>
+          <ButtonText>
+            <Trans>Back to sign in</Trans>
+          </ButtonText>
+        </Button>
+      </ScrollView>
+    )
+  }
+
   return (
     <ScrollView
       testID="chapchapLoginForm"
@@ -290,6 +364,18 @@ export function ChapChapLoginForm({
               editable={!processing}
             />
 
+            <Text style={[a.text_sm, t.atoms.text_contrast_medium]}>
+              <Text
+                testID="chapchapForgotPasswordLink"
+                onPress={() => {
+                  setError('')
+                  setMode('reset')
+                }}
+                style={[a.text_sm, {color: linkColor(t)}]}>
+                <Trans>Forgot password?</Trans>
+              </Text>
+            </Text>
+
             <Button
               testID="chapchapSignInButton"
               color="primary"
@@ -307,7 +393,7 @@ export function ChapChapLoginForm({
               <Trans>New to ChapChap?</Trans>{' '}
               <Text
                 onPress={() => setMode('signup')}
-                style={[a.text_sm, {color: t.palette.primary_500}]}>
+                style={[a.text_sm, {color: linkColor(t)}]}>
                 <Trans>Create account</Trans>
               </Text>
             </Text>
@@ -322,11 +408,66 @@ export function ChapChapLoginForm({
                 setPassword('')
                 setMode('guest')
               }}
-              label={l`Browse as a guest`}>
+              label={l`Explore with school code`}>
               <ButtonText>
-                <Trans>Browse as a guest</Trans>
+                <Trans>Explore with school code</Trans>
               </ButtonText>
             </Button>
+          </>
+        ) : mode === 'reset' ? (
+          <>
+            <Text style={[a.text_3xl, a.font_semi_bold]}>
+              <Trans>Reset your password</Trans>
+            </Text>
+            <Text style={[t.atoms.text_contrast_medium, a.text_md]}>
+              <Trans>
+                Enter the email you signed up with and we'll send you a link to
+                choose a new password.
+              </Trans>
+            </Text>
+
+            <TextField.LabelText>
+              <Trans>Email</Trans>
+            </TextField.LabelText>
+            <TextField.Root>
+              <TextField.Input
+                testID="chapchapResetEmailInput"
+                autoCapitalize="none"
+                autoComplete="email"
+                autoCorrect={false}
+                keyboardType="email-address"
+                label="Email address"
+                value={email}
+                onChangeText={setEmail}
+                onSubmitEditing={onPressSendReset}
+                editable={!processing}
+              />
+            </TextField.Root>
+
+            <Button
+              testID="chapchapSendResetButton"
+              color="primary"
+              size="large"
+              disabled={processing}
+              onPress={onPressSendReset}
+              label={processing ? l`Sending…` : l`Send reset link`}>
+              <ButtonText>
+                <Trans>Send reset link</Trans>
+              </ButtonText>
+              {processing && <ButtonIcon icon={Loader} />}
+            </Button>
+
+            <Text style={[a.text_sm, t.atoms.text_contrast_medium, a.mt_md]}>
+              <Text
+                testID="chapchapResetBackToSignInLink"
+                onPress={() => {
+                  setError('')
+                  setMode('signin')
+                }}
+                style={[a.text_sm, {color: linkColor(t)}]}>
+                <Trans>Back to sign in</Trans>
+              </Text>
+            </Text>
           </>
         ) : mode === 'signup' ? (
           <>
@@ -426,7 +567,7 @@ export function ChapChapLoginForm({
               <Trans>Already have an account?</Trans>{' '}
               <Text
                 onPress={() => setMode('signin')}
-                style={[a.text_sm, {color: t.palette.primary_500}]}>
+                style={[a.text_sm, {color: linkColor(t)}]}>
                 <Trans>Sign in</Trans>
               </Text>
             </Text>
@@ -434,7 +575,7 @@ export function ChapChapLoginForm({
         ) : (
           <>
             <Text style={[a.text_3xl, a.font_semi_bold]}>
-              <Trans>Browse as a guest</Trans>
+              <Trans>Explore with school code</Trans>
             </Text>
             <Text style={[t.atoms.text_contrast_medium, a.text_md]}>
               <Trans>
@@ -481,7 +622,7 @@ export function ChapChapLoginForm({
                   setError('')
                   setMode('signin')
                 }}
-                style={[a.text_sm, {color: t.palette.primary_500}]}>
+                style={[a.text_sm, {color: linkColor(t)}]}>
                 <Trans>Sign in</Trans>
               </Text>
             </Text>

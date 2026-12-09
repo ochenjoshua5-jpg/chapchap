@@ -23,13 +23,14 @@ import {type CommonNavigatorParams} from '#/lib/routes/types'
 import {listenSoftReset} from '#/state/events'
 import {useSetHomeBadge} from '#/state/home-badge'
 import {type FeedSourceInfo} from '#/state/queries/feed'
-import {useSession} from '#/state/session'
+import {useRequireAuth, useSession} from '#/state/session'
 import {FAB} from '#/view/com/util/fab/FAB'
 import {type ListMethods} from '#/view/com/util/List'
 import {LoadLatestBtn} from '#/view/com/util/load-latest/LoadLatestBtn'
 import {MainScrollProvider} from '#/view/com/util/MainScrollProvider'
 import {useBreakpoints, useTheme} from '#/alf'
 import {useHeaderOffset} from '#/components/hooks/useHeaderOffset'
+import {GuestBanner} from '#/components/GuestBanner'
 import {EditBig_Stroke2_Corner2_Rounded as EditBigIcon} from '#/components/icons/EditBig'
 import {useAnalytics} from '#/analytics'
 import {IS_NATIVE} from '#/env'
@@ -78,7 +79,8 @@ export function FeedPage({
   }
   const feedInfo = feedInfoProp ?? createFollowingFeedSourceInfo()
   const ax = useAnalytics()
-  const {hasSession, isGuest} = useSession()
+  const {hasSession} = useSession()
+  const requireAuth = useRequireAuth()
   const {_} = useLingui()
   const navigation = useNavigation<NavigationProp<CommonNavigatorParams>>()
   const isScreenFocused = useIsFocused()
@@ -138,8 +140,8 @@ export function FeedPage({
   }, [onSoftReset, isPageFocused])
 
   const onPressCompose = useCallback(() => {
-    openComposer({logContext: 'Fab'})
-  }, [openComposer])
+    requireAuth(() => openComposer({logContext: 'Fab'}))
+  }, [openComposer, requireAuth])
 
   const onPressLoadLatest = useCallback(() => {
     scrollToTop()
@@ -174,6 +176,7 @@ export function FeedPage({
             onHasNew={setHasNew}
             renderEmptyState={renderEmptyState}
             renderEndOfFeed={renderEndOfFeed}
+            ListHeaderComponent={() => <GuestBanner />}
             headerOffset={headerOffset}
             savedFeedConfig={savedFeedConfig}
             isVideoFeed={isVideoFeed}
@@ -196,8 +199,11 @@ export function FeedPage({
           />
         )}
 
-      {/* A guest can read the feed but cannot write: migration 009 refuses it. */}
-      {hasSession && !isGuest && (
+      {/*
+       * Shown to guests too: tapping it explains why they cannot post yet and
+       * offers the way out, instead of hiding the affordance entirely.
+       */}
+      {hasSession && (
         <FAB
           testID="composeFAB"
           onPress={onPressCompose}

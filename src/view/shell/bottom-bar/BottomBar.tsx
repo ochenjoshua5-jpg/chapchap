@@ -23,7 +23,7 @@ import {useUnreadMessageCount} from '#/state/queries/messages/list-conversations
 import {useUpdateAllRead} from '#/state/queries/messages/update-all-read'
 import {useUnreadNotifications} from '#/state/queries/notifications/unread'
 import {useProfileQuery} from '#/state/queries/profile'
-import {useSession} from '#/state/session'
+import {useRequireAuth, useSession} from '#/state/session'
 import {useLoggedOutViewControls} from '#/state/shell/logged-out'
 import {useShellLayout} from '#/state/shell/shell-layout'
 import {useCloseAllActiveElements} from '#/state/util'
@@ -64,6 +64,7 @@ import {styles} from './BottomBarStyles'
 
 export function BottomBar({navigation}: BottomTabBarProps) {
   const {hasSession, currentAccount} = useSession()
+  const requireAuth = useRequireAuth()
   const t = useTheme()
   const {t: l} = useLingui()
   const ax = useAnalytics()
@@ -134,9 +135,10 @@ export function BottomBar({navigation}: BottomTabBarProps) {
   )
   const onPressHome = useCallback(() => onPressTab('Home'), [onPressTab])
   const onPressSearch = useCallback(() => onPressTab('Search'), [onPressTab])
+  // A guest has no notifications to read; ask them to make an account first.
   const onPressNotifications = useCallback(
-    () => onPressTab('Notifications'),
-    [onPressTab],
+    () => requireAuth(() => onPressTab('Notifications')),
+    [onPressTab, requireAuth],
   )
   const onPressProfile = useCallback(() => {
     onPressTab('MyProfile')

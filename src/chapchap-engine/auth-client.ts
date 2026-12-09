@@ -1,4 +1,5 @@
 import {
+  ACCESS_CODE_LOCKED_MESSAGE,
   ACCESS_CODE_REJECTED_MESSAGE,
   normalizeAccessCode,
 } from '#/lib/accessCode'
@@ -60,7 +61,10 @@ async function request<T>(
     throw new Error(describeAuthFailure(res.status, body).message)
   }
   if (res.status === 204) return undefined as T
-  return (await res.json()) as T
+  // GoTrue answers some calls (password recovery, for one) with 200 and no
+  // body, so a successful response is not always JSON.
+  const text = await res.text()
+  return (text ? JSON.parse(text) : undefined) as T
 }
 
 export async function listSchools(): Promise<ChapchapSchool[]> {
@@ -171,26 +175,18 @@ async function createAnonymousUser(): Promise<{
   return {accessToken, refreshToken, userId: result.user.id}
 }
 
-/** Best-effort revoke of an anonymous user we decided not to keep. */
-async function discardAnonymousSession(accessToken: string): Promise<void> {
-  try {
-    await signOut(accessToken)
-  } catch {
-    // The grant was never issued, so a failed logout only leaves an empty
-    // anonymous user behind; it can read nothing and must not mask the reason
-    // the guest was turned away.
-  }
-}
-
 /**
  * Redeem a school access code for a guest grant.
  *
  * The database decides whether the code is valid. Since migration 010 a
  * rejected code is not an error but an empty result: the RPC has to keep the
- * failure row it just recorded, and an exception would roll it back. A lockout
- * still arrives as an error, already mapped to student-facing wording by
- * `describeAuthFailure` (the failure path below re-applies the older wording
- * for an invalid code, which is what a database without 010 raises).
+ * failure row it just recorded, and an exception would roll it back. Migration
+ * 011 adds a `locked` flag to that answer, so the fifth failure — the one that
+ * uses up the budget — reaches the screen as the lockout instead of "not
+ * accepted". An already-locked caller still gets an exception, mapped to the
+ * same wording by `describeAuthFailure` (the failure path below re-applies the
+ * older wording for an invalid code, which is what a database without 010
+ * raises).
  */
 async function redeemGuestGrant(
   accessToken: string,
@@ -198,7 +194,7 @@ async function redeemGuestGrant(
   code: string,
 ): Promise<void> {
   try {
-    const granted = await request<unknown>(
+    const granted = await request<{granted: boolean; locked: boolean}[]>(
       '/rest/v1/rpc/chapchap_guest_redeem',
       {
         method: 'POST',
@@ -211,9 +207,17 @@ async function redeemGuestGrant(
       },
       accessToken,
     )
-    // The RPC returns one grant when the code is accepted, nothing when it is
-    // not. An empty result is the rejection.
-    if (!Array.isArray(granted) || granted.length === 0) {
+    // One row comes back for a caller who was allowed to try: `granted` for an
+    // accepted code, `granted: false` with `locked: true` when that failure was
+    // the fifth. No rows at all is a plain rejection.
+    const answer = Array.isArray(granted) ? granted[0] : undefined
+    if (!answer) {
+      throw new Error(ACCESS_CODE_REJECTED_MESSAGE)
+    }
+    if (answer.locked) {
+      throw new Error(ACCESS_CODE_LOCKED_MESSAGE)
+    }
+    if (!answer.granted) {
       throw new Error(ACCESS_CODE_REJECTED_MESSAGE)
     }
   } catch (error) {
@@ -225,22 +229,48 @@ async function redeemGuestGrant(
 }
 
 /**
+ * The anonymous user a visitor is currently guessing codes with.
+ *
+ * It is kept between attempts on purpose. Migration 010 counts failures per
+ * user, so minting a fresh anonymous user for every wrong code — which is what
+ * this used to do — gave every guess a fresh budget and made the limit
+ * unreachable from the UI. The identity has no grant and therefore reads
+ * nothing; only a redeemed code turns it into a session.
+ */
+let pendingGuest: {accessToken: string; refreshToken: string} | null = null
+
+/** Drop the pending guest, e.g. after its token expired or it was locked out. */
+export function forgetPendingGuest() {
+  pendingGuest = null
+}
+
+/**
  * Sign in as a read-only guest of one school.
  *
- * The anonymous user is discarded when the code is rejected, so a wrong code
- * never leaves the app holding tokens that could browse the school network.
+ * On a rejected code the anonymous user is kept (see above) so the next attempt
+ * counts against the same failure budget; the thrown error already says what is
+ * wrong. Only an accepted code promotes it to a session.
  */
 export async function signInAsGuest(params: {
   schoolId: string
   code: string
 }): Promise<ChapchapSession> {
-  const {accessToken, refreshToken} = await createAnonymousUser()
+  pendingGuest ??= await createAnonymousUser()
+  const {accessToken, refreshToken} = pendingGuest
   try {
     await redeemGuestGrant(accessToken, params.schoolId, params.code)
   } catch (error) {
-    await discardAnonymousSession(accessToken)
+    if (
+      error instanceof Error &&
+      /Authentication required/i.test(error.message)
+    ) {
+      // The anonymous token expired after an hour of attempts; the next try
+      // starts a new one rather than failing forever.
+      forgetPendingGuest()
+    }
     throw error
   }
+  forgetPendingGuest()
   return sessionFromTokens(accessToken, refreshToken)
 }
 
@@ -310,6 +340,21 @@ export async function getSession(
   accessToken: string,
 ): Promise<ChapchapSession> {
   return sessionFromTokens(accessToken, '')
+}
+
+/**
+ * Ask Supabase to email a password-reset link.
+ *
+ * Always resolves for a syntactically valid address: GoTrue does not say whether
+ * the account exists, and neither should this screen — that would turn the form
+ * into an account oracle.
+ */
+export async function requestPasswordReset(email: string): Promise<void> {
+  await request('/auth/v1/recover', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({email}),
+  })
 }
 
 export async function signOut(accessToken: string): Promise<void> {

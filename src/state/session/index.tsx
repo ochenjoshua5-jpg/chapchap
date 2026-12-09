@@ -18,6 +18,7 @@ import {useGlobalDialogsControlContext} from '#/components/dialogs/Context'
 import {AnalyticsContext, useAnalyticsBase, utils} from '#/analytics'
 import {IS_WEB} from '#/env'
 import {GUEST_HANDLE} from '#/chapchap-engine/guest'
+import {openGuestAccountSheet} from '#/lib/guestAccountSheet'
 import {com} from '#/lexicons'
 import {emitSessionDropped} from '../events'
 import {getPublicAppviewClient} from './clients'
@@ -802,13 +803,25 @@ export function useSessionApi() {
   return useContext(ApiContext)
 }
 
+/**
+ * Gate a write behind an account.
+ *
+ * Signed out, that means the sign-in dialog. A guest is signed in but read-only
+ * (migration 009 refuses every write), so it gets the guest sheet instead of a
+ * request that can only fail in the database.
+ */
 export function useRequireAuth() {
-  const {hasSession} = useSession()
+  const {hasSession, isGuest} = useSession()
   const closeAll = useCloseAllActiveElements()
   const {signinDialogControl} = useGlobalDialogsControlContext()
 
   return useCallback(
     (fn: () => unknown) => {
+      if (isGuest) {
+        closeAll()
+        openGuestAccountSheet()
+        return
+      }
       if (hasSession) {
         fn()
       } else {
@@ -816,7 +829,7 @@ export function useRequireAuth() {
         signinDialogControl.open()
       }
     },
-    [hasSession, signinDialogControl, closeAll],
+    [hasSession, isGuest, signinDialogControl, closeAll],
   )
 }
 

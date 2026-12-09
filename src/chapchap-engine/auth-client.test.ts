@@ -4,7 +4,13 @@ import {
   ACCESS_CODE_LOCKED_MESSAGE,
   ACCESS_CODE_REJECTED_MESSAGE,
 } from '#/lib/accessCode'
-import {signIn, signInAsGuest, signOut, signUp} from './auth-client'
+import {
+  forgetPendingGuest,
+  signIn,
+  signInAsGuest,
+  signOut,
+  signUp,
+} from './auth-client'
 
 const validJwt = `eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.${Buffer.from(
   JSON.stringify({exp: Math.floor(Date.now() / 1000) + 3600}),
@@ -36,6 +42,9 @@ describe('Supabase auth client', () => {
   beforeEach(() => {
     fetchMock.mockReset()
     global.fetch = fetchMock
+    // The anonymous user a guest guesses codes with lives at module scope, so
+    // one test's pending guest must not leak into the next.
+    forgetPendingGuest()
   })
 
   it('signs in and loads the ChapChap profile', async () => {
@@ -183,9 +192,18 @@ describe('Supabase auth client', () => {
           user: guestUser,
         }),
       )
-      // The grant is redeemed with the anonymous access token; one row back
-      // means the code was accepted.
-      .mockResolvedValueOnce(response([{user_id: guestUser.id}]))
+      // The grant is redeemed with the anonymous access token; migration 011
+      // answers with one row, `granted` set, when the code was accepted.
+      .mockResolvedValueOnce(
+        response([
+          {
+            granted: true,
+            locked: false,
+            school_id: 'school-1',
+            network_id: 'n1',
+          },
+        ]),
+      )
       // Session resolution sees the anonymous user and never asks for a profile.
       .mockResolvedValueOnce(response(guestUser))
 
@@ -238,11 +256,11 @@ describe('Supabase auth client', () => {
       'That school access code was not accepted. Check it and try again.',
     )
 
-    // No guest session survives: the tokens are revoked, never returned.
+    // The anonymous user is kept: migration 010 counts failures per user, so
+    // throwing it away here would give every guess a fresh budget.
     expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([
       'https://test.supabase.co/auth/v1/signup',
       'https://test.supabase.co/rest/v1/rpc/chapchap_guest_redeem',
-      'https://test.supabase.co/auth/v1/logout',
     ])
   })
 
@@ -262,18 +280,85 @@ describe('Supabase auth client', () => {
       // Migration 010 answers a rejected code with no rows, not an error, so the
       // recorded failure survives.
       .mockResolvedValueOnce(response([]))
-      .mockResolvedValueOnce(new Response(null, {status: 204}))
 
     await expect(
       signInAsGuest({schoolId: 'school-1', code: 'wrong-code'}),
     ).rejects.toThrow(ACCESS_CODE_REJECTED_MESSAGE)
 
-    // No guest session survives: the anonymous user is revoked.
+    // No session, and no extra anonymous user either.
     expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([
       'https://test.supabase.co/auth/v1/signup',
       'https://test.supabase.co/rest/v1/rpc/chapchap_guest_redeem',
-      'https://test.supabase.co/auth/v1/logout',
     ])
+  })
+
+  it('answers the fifth wrong code with the lockout itself', async () => {
+    const guestUser = {
+      id: '33333333-3333-4333-8333-333333333333',
+      is_anonymous: true,
+    }
+    fetchMock
+      .mockResolvedValueOnce(
+        response({
+          access_token: validJwt,
+          refresh_token: 'guest-refresh',
+          user: guestUser,
+        }),
+      )
+      // Migration 011: the failure that uses up the budget comes back as a
+      // rejection that already says the caller is locked out.
+      .mockResolvedValueOnce(
+        response([
+          {granted: false, locked: true, school_id: null, network_id: null},
+        ]),
+      )
+
+    await expect(
+      signInAsGuest({schoolId: 'school-1', code: 'fifth-wrong'}),
+    ).rejects.toThrow(ACCESS_CODE_LOCKED_MESSAGE)
+  })
+
+  it('reuses the anonymous user across attempts, so failures accumulate', async () => {
+    const guestUser = {
+      id: '33333333-3333-4333-8333-333333333333',
+      is_anonymous: true,
+    }
+    fetchMock
+      .mockResolvedValueOnce(
+        response({
+          access_token: validJwt,
+          refresh_token: 'guest-refresh',
+          user: guestUser,
+        }),
+      )
+      .mockResolvedValueOnce(response([]))
+      .mockResolvedValueOnce(response([]))
+      .mockResolvedValueOnce(
+        response([
+          {granted: false, locked: true, school_id: null, network_id: null},
+        ]),
+      )
+
+    await expect(
+      signInAsGuest({schoolId: 'school-1', code: 'wrong-1'}),
+    ).rejects.toThrow(ACCESS_CODE_REJECTED_MESSAGE)
+    await expect(
+      signInAsGuest({schoolId: 'school-1', code: 'wrong-2'}),
+    ).rejects.toThrow(ACCESS_CODE_REJECTED_MESSAGE)
+    await expect(
+      signInAsGuest({schoolId: 'school-1', code: 'right-code'}),
+    ).rejects.toThrow(ACCESS_CODE_LOCKED_MESSAGE)
+
+    // One anonymous signup for three attempts, all redeemed by the same token:
+    // the database sees one user with three failures, not three strangers.
+    const calls = fetchMock.mock.calls.map(([url]) => String(url))
+    expect(calls.filter(u => u.endsWith('/auth/v1/signup'))).toHaveLength(1)
+    const tokens = new Set(
+      fetchMock.mock.calls
+        .filter(([url]) => String(url).includes('chapchap_guest_redeem'))
+        .map(([, init]) => new Headers(init?.headers).get('authorization')),
+    )
+    expect(tokens.size).toBe(1)
   })
 
   it('surfaces the guessing lockout in plain words', async () => {

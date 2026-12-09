@@ -45,7 +45,7 @@ export const Login = ({
   onPressCreateAccount: () => void
   /**
    * Opens the ChapChap form on the signup side ("Create account" uses it) or
-   * on its guest side ("Browse as a guest" uses that).
+   * on its guest side ("Explore with school code" uses that).
    */
   initialMode?: 'signin' | 'signup' | 'guest'
 }) => {
@@ -150,7 +150,7 @@ export const Login = ({
         initialMode === 'signup'
           ? l`Create account`
           : initialMode === 'guest'
-            ? l`Browse as a guest`
+            ? l`Explore with school code`
             : l`Sign in`
       description =
         initialMode === 'signup'

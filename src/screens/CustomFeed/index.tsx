@@ -25,7 +25,7 @@ import {
 } from '#/state/queries/preferences'
 import {useResolveUriQuery} from '#/state/queries/resolve-uri'
 import {truncateAndInvalidate} from '#/state/queries/util'
-import {useSession} from '#/state/session'
+import {useRequireAuth, useSession} from '#/state/session'
 import {PostFeed} from '#/view/com/posts/PostFeed'
 import {EmptyState} from '#/view/com/util/EmptyState'
 import {ErrorScreen} from '#/view/com/util/error/ErrorScreen'
@@ -33,6 +33,7 @@ import {FAB} from '#/view/com/util/fab/FAB'
 import {type ListRef} from '#/view/com/util/List'
 import {LoadLatestBtn} from '#/view/com/util/load-latest/LoadLatestBtn'
 import {useTheme} from '#/alf'
+import {GuestBanner} from '#/components/GuestBanner'
 import {EditBig_Stroke2_Corner2_Rounded as EditBigIcon} from '#/components/icons/EditBig'
 import {HashtagWide_Stroke1_Corner0_Rounded as HashtagWideIcon} from '#/components/icons/Hashtag'
 import * as Layout from '#/components/Layout'
@@ -140,7 +141,8 @@ export function CustomFeedScreenInner({
   feedParams: FeedParams | undefined
 }) {
   const {t: l} = useLingui()
-  const {hasSession, isGuest} = useSession()
+  const {hasSession} = useSession()
+  const requireAuth = useRequireAuth()
   const {openComposer} = useOpenComposer()
   const isScreenFocused = useIsFocused()
   const t = useTheme()
@@ -196,6 +198,7 @@ export function CustomFeedScreenInner({
       <CustomFeedHeader info={feedInfo} isTrending={isTrending} />
       <FeedFeedbackProvider value={feedFeedback}>
         <PostFeed
+          ListHeaderComponent={() => <GuestBanner />}
           enabled
           description={isTrending ? feedInfo.description : undefined}
           feed={feed}
@@ -216,10 +219,10 @@ export function CustomFeedScreenInner({
           showIndicator={hasNew}
         />
       )}
-      {hasSession && !isGuest && (
+      {hasSession && (
         <FAB
           testID="composeFAB"
-          onPress={() => openComposer({logContext: 'Fab'})}
+          onPress={() => requireAuth(() => openComposer({logContext: 'Fab'}))}
           icon={<EditBigIcon size="lg" fill={t.palette.white} />}
           accessibilityRole="button"
           accessibilityLabel={l`New post`}

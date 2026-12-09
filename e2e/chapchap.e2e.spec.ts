@@ -34,7 +34,9 @@ function trackNetwork(ctx: BrowserContext) {
 function assertNoLeaks(step: string) {
   const leaks = seen.filter(u => LEAK.test(u))
   if (leaks.length) {
-    throw new Error(`[${step}] requests to Bluesky hosts: ${[...new Set(leaks)].join(', ')}`)
+    throw new Error(
+      `[${step}] requests to Bluesky hosts: ${[...new Set(leaks)].join(', ')}`,
+    )
   }
 }
 
@@ -50,7 +52,11 @@ async function step(name: string, page: Page, fn: () => Promise<void>) {
     results.push({step: name, status: 'PASS'})
   } catch (e: any) {
     await shot(page, `${name}-FAIL`).catch(() => {})
-    results.push({step: name, status: 'FAIL', note: String(e.message).slice(0, 400)})
+    results.push({
+      step: name,
+      status: 'FAIL',
+      note: String(e.message).slice(0, 400),
+    })
     throw e // stop at first unfixable failure
   }
 }
@@ -58,10 +64,14 @@ async function step(name: string, page: Page, fn: () => Promise<void>) {
 async function login(page: Page, user: {u: string; p: string}) {
   await page.goto('/')
   // logged-out landing -> Sign in
-  const signIn = page.locator(`${t('signInButton')}, ${t('signinOrCreateAccount')}`).first()
+  const signIn = page
+    .locator(`${t('signInButton')}, ${t('signinOrCreateAccount')}`)
+    .first()
   await signIn.click()
   // SCHOOL_PICKER: if the school picker is shown first, pick the Naalya network.
-  const picker = page.locator(`${t('selectServiceButton')}, ${t('bskyServiceSelectBtn')}`).first()
+  const picker = page
+    .locator(`${t('selectServiceButton')}, ${t('bskyServiceSelectBtn')}`)
+    .first()
   if (await picker.isVisible().catch(() => false)) {
     // leave default school network selected; uncomment to choose explicitly
     // await picker.click()
@@ -71,7 +81,9 @@ async function login(page: Page, user: {u: string; p: string}) {
   await page.keyboard.press('Enter')
   const next = page.locator(t('loginNextButton'))
   if (await next.isVisible().catch(() => false)) await next.click()
-  await expect(page.locator(t('homeScreen')).first()).toBeVisible({timeout: 30_000})
+  await expect(page.locator(t('homeScreen')).first()).toBeVisible({
+    timeout: 30_000,
+  })
 }
 
 test.describe.serial('ChapChap MVP proof (a)-(l)', () => {
@@ -80,7 +92,8 @@ test.describe.serial('ChapChap MVP proof (a)-(l)', () => {
 
   test.beforeAll(async ({browser}) => {
     for (const v of [A1.u, A1.p, A2.u, A2.p]) {
-      if (!v) throw new Error('Set E2E_ADMIN1_USER/PASS and E2E_ADMIN2_USER/PASS')
+      if (!v)
+        throw new Error('Set E2E_ADMIN1_USER/PASS and E2E_ADMIN2_USER/PASS')
     }
     ctx1 = await browser.newContext()
     ctx2 = await browser.newContext()
@@ -92,7 +105,11 @@ test.describe.serial('ChapChap MVP proof (a)-(l)', () => {
 
   test.afterAll(async () => {
     writeFileSync('e2e-results/table.json', JSON.stringify(results, null, 2))
-    const md = ['| Step | Result | Note |', '|---|---|---|', ...results.map(r => `| ${r.step} | ${r.status} | ${r.note ?? ''} |`)]
+    const md = [
+      '| Step | Result | Note |',
+      '|---|---|---|',
+      ...results.map(r => `| ${r.step} | ${r.status} | ${r.note ?? ''} |`),
+    ]
     writeFileSync('e2e-results/table.md', md.join('\n'))
     await ctx1.close()
     await ctx2.close()
@@ -101,17 +118,25 @@ test.describe.serial('ChapChap MVP proof (a)-(l)', () => {
   test('a: sign-in screen loads, no Bluesky traffic', async () => {
     await step('a-signin-loads', p1, async () => {
       await p1.goto('/')
-      await expect(p1.locator(`${t('signInButton')}, ${t('signinOrCreateAccount')}`).first()).toBeVisible({timeout: 30_000})
+      await expect(
+        p1
+          .locator(`${t('signInButton')}, ${t('signinOrCreateAccount')}`)
+          .first(),
+      ).toBeVisible({timeout: 30_000})
     })
   })
 
   test('b: log in as admin1', async () => {
-    await step('b-login', p1, async () => { await login(p1, A1) })
+    await step('b-login', p1, async () => {
+      await login(p1, A1)
+    })
   })
 
   test('c: home shows sample posts', async () => {
     await step('c-home-sample-posts', p1, async () => {
-      await expect(p1.locator(t('postText')).first()).toBeVisible({timeout: 30_000})
+      await expect(p1.locator(t('postText')).first()).toBeVisible({
+        timeout: 30_000,
+      })
       expect(await p1.locator(t('postText')).count()).toBeGreaterThan(3)
     })
   })
@@ -119,7 +144,9 @@ test.describe.serial('ChapChap MVP proof (a)-(l)', () => {
   test('d: reload keeps the session', async () => {
     await step('d-reload-persists', p1, async () => {
       await p1.reload()
-      await expect(p1.locator(t('homeScreen')).first()).toBeVisible({timeout: 30_000})
+      await expect(p1.locator(t('homeScreen')).first()).toBeVisible({
+        timeout: 30_000,
+      })
       await expect(p1.locator(t('composeFAB'))).toBeVisible()
     })
   })
@@ -129,7 +156,9 @@ test.describe.serial('ChapChap MVP proof (a)-(l)', () => {
       await p1.locator(t('composeFAB')).click()
       await p1.locator(t('composerTextInput')).fill(POST_TEXT)
       await p1.locator(t('composerPublishBtn')).click()
-      await expect(p1.getByText(POST_TEXT).first()).toBeVisible({timeout: 20_000})
+      await expect(p1.getByText(POST_TEXT).first()).toBeVisible({
+        timeout: 20_000,
+      })
     })
   })
 
@@ -157,7 +186,9 @@ test.describe.serial('ChapChap MVP proof (a)-(l)', () => {
       await p1.locator(t('replyBtn')).first().click()
       await p1.locator(t('composerTextInput')).fill(REPLY_TEXT)
       await p1.locator(t('composerPublishBtn')).click()
-      await expect(p1.getByText(REPLY_TEXT).first()).toBeVisible({timeout: 20_000})
+      await expect(p1.getByText(REPLY_TEXT).first()).toBeVisible({
+        timeout: 20_000,
+      })
     })
   })
 
@@ -175,7 +206,9 @@ test.describe.serial('ChapChap MVP proof (a)-(l)', () => {
   test('j: delete own post', async () => {
     await step('j-delete-own-post', p1, async () => {
       await p1.goto('/')
-      await expect(p1.getByText(POST_TEXT).first()).toBeVisible({timeout: 20_000})
+      await expect(p1.getByText(POST_TEXT).first()).toBeVisible({
+        timeout: 20_000,
+      })
       await p1.locator(t('postDropdownBtn')).first().click()
       await p1.locator(t('postDropdownDeleteBtn')).click()
       await p1.locator(t('confirmBtn')).click()
@@ -186,17 +219,32 @@ test.describe.serial('ChapChap MVP proof (a)-(l)', () => {
   test('k: post an image', async () => {
     await step('k-post-image', p1, async () => {
       // 1x1 PNG
-      const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
+      const png = Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+        'base64',
+      )
       await p1.locator(t('composeFAB')).click()
-      await p1.locator(t('composerTextInput')).fill(`ChapChap e2e image ${stamp}`)
+      await p1
+        .locator(t('composerTextInput'))
+        .fill(`ChapChap e2e image ${stamp}`)
       const [chooser] = await Promise.all([
         p1.waitForEvent('filechooser'),
         p1.locator(t('openMediaBtn')).click(),
       ])
-      await chooser.setFiles({name: 'e2e.png', mimeType: 'image/png', buffer: png})
-      await expect(p1.locator(`${t('selectedPhotosView')}, ${t('selectedPhotoImage')}`).first()).toBeVisible({timeout: 15_000})
+      await chooser.setFiles({
+        name: 'e2e.png',
+        mimeType: 'image/png',
+        buffer: png,
+      })
+      await expect(
+        p1
+          .locator(`${t('selectedPhotosView')}, ${t('selectedPhotoImage')}`)
+          .first(),
+      ).toBeVisible({timeout: 15_000})
       await p1.locator(t('composerPublishBtn')).click()
-      await expect(p1.getByText(`ChapChap e2e image ${stamp}`).first()).toBeVisible({timeout: 30_000})
+      await expect(
+        p1.getByText(`ChapChap e2e image ${stamp}`).first(),
+      ).toBeVisible({timeout: 30_000})
     })
   })
 
@@ -204,7 +252,9 @@ test.describe.serial('ChapChap MVP proof (a)-(l)', () => {
     await step('l-second-account-visibility', p2, async () => {
       await login(p2, A2)
       await p2.reload()
-      await expect(p2.getByText(`ChapChap e2e image ${stamp}`).first()).toBeVisible({timeout: 30_000})
+      await expect(
+        p2.getByText(`ChapChap e2e image ${stamp}`).first(),
+      ).toBeVisible({timeout: 30_000})
     })
   })
 })

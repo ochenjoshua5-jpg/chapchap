@@ -18,8 +18,11 @@
  *      code refused before it is even looked at;
  *   4. a valid code — typed with stray spaces and the wrong case, because codes
  *      are normalised before they are sent — enters the shell, the feed renders
- *      read-only, and a reload resumes the stored guest session instead of
- *      creating a new anonymous user.
+ *      read-only with a banner that says so, and a reload resumes the stored
+ *      guest session (and the banner) instead of creating a new anonymous user;
+ *   5. every write surface a guest can reach — like, repost, reply, compose,
+ *      bookmark, the notifications tab — asks for an account in the same sheet,
+ *      writes nothing, and throws nothing.
  */
 import {test, expect, type Page} from '@playwright/test'
 
@@ -91,15 +94,30 @@ test.describe('guest browsing', () => {
     await page.screenshot({path: `${SHOTS}/guest-wrong-code.png`})
   })
 
-  test('a locked-out guest is told to wait, not that the code is wrong', async ({
+  test('five wrong codes end in the lockout, not a sixth guess', async ({
     page,
   }) => {
     await openGuestForm(page)
     await chooseSchool(page)
-    // The stub backend answers this code with migration 010's lockout error.
-    await page
-      .locator(t('chapchapGuestAccessCodeInput'))
-      .fill('locked-out-code')
+
+    // Four wrong codes are answered in plain words. Migration 011 makes the
+    // fifth — the one that uses up the budget — answer with the lockout.
+    for (let attempt = 1; attempt <= 4; attempt++) {
+      await page
+        .locator(t('chapchapGuestAccessCodeInput'))
+        .fill(`not-the-code-${attempt}`)
+      await page.locator(t('chapchapGuestContinueButton')).click()
+      await expect(
+        page.getByText(
+          'That school access code was not accepted. Check it and try again.',
+          {
+            exact: true,
+          },
+        ),
+      ).toBeVisible()
+    }
+
+    await page.locator(t('chapchapGuestAccessCodeInput')).fill('not-the-code-5')
     await page.locator(t('chapchapGuestContinueButton')).click()
 
     await expect(
@@ -107,7 +125,15 @@ test.describe('guest browsing', () => {
         exact: true,
       }),
     ).toBeVisible()
+    // Still on the form, and even the right code is refused now.
     await expect(page.locator(t('chapchapGuestContinueButton'))).toBeVisible()
+    await page.locator(t('chapchapGuestAccessCodeInput')).fill(CODE!)
+    await page.locator(t('chapchapGuestContinueButton')).click()
+    await expect(
+      page.getByText('Too many attempts. Wait 15 minutes, then try again.', {
+        exact: true,
+      }),
+    ).toBeVisible()
     await page.screenshot({path: `${SHOTS}/guest-locked-out.png`})
   })
 
@@ -135,7 +161,18 @@ test.describe('guest browsing', () => {
     })
     await expect(page.locator(t('chapchapGuestContinueButton'))).toHaveCount(0)
 
-    // Read-only: neither the page FAB nor the desktop compose button is offered.
+    // The banner says what a guest session is, in words a first-time student
+    // can act on, and carries the one control that changes the situation.
+    const banner = page.locator(t('guestBanner')).first()
+    await expect(banner).toBeVisible()
+    await expect(
+      banner.getByText(
+        'Exploring as a guest. Create an account to post, like, reply and follow.',
+        {exact: true},
+      ),
+    ).toBeVisible()
+    // Read-only: no composer is offered at this size. (On a phone the FAB is
+    // shown and opens the account sheet instead — see the 390px steps below.)
     await expect(page.locator(t('composeFAB'))).toHaveCount(0)
     await expect(
       page.getByRole('button', {name: /compose new post/i}),
@@ -152,6 +189,8 @@ test.describe('guest browsing', () => {
       requests.filter(url => url.includes('/auth/v1/signup')),
       'a reload created a new anonymous user instead of reusing the session',
     ).toEqual([])
+    // Guest mode survived: the banner is still there.
+    await expect(page.locator(t('guestBanner')).first()).toBeVisible()
 
     // The profile route shows the guest screen rather than an error.
     await page.locator(GUEST_PROFILE).first().click()
@@ -162,5 +201,67 @@ test.describe('guest browsing', () => {
       page.locator(t('guestProfileCreateAccountButton')),
     ).toBeVisible()
     await page.screenshot({path: `${SHOTS}/guest-profile.png`})
+  })
+
+  /*
+   * The write surfaces differ by width — a phone gets the bottom tab bar and
+   * the page FAB, a desktop the left nav — so this step runs at the size the
+   * matrix was measured at: a 390px browser.
+   */
+  test.describe('at 390px', () => {
+    test.use({viewport: {width: 390, height: 844}})
+
+    test('every write surface asks a guest to create an account', async ({
+      page,
+    }) => {
+      const errors: string[] = []
+      page.on('pageerror', e => errors.push(e.message))
+
+      await openGuestForm(page)
+      await chooseSchool(page)
+      await page.locator(t('chapchapGuestAccessCodeInput')).fill(CODE!)
+      await page.locator(t('chapchapGuestContinueButton')).click()
+      await expect(page.locator(t('likeBtn')).first()).toBeVisible({
+        timeout: 60_000,
+      })
+
+      const sheet = page.getByText('Create an account to do this', {
+        exact: true,
+      })
+      /** Tap something a guest cannot do; the sheet must answer, not an error. */
+      async function expectSheet(name: string, act: () => Promise<void>) {
+        await act()
+        await expect(
+          sheet,
+          `${name} did not open the account sheet`,
+        ).toBeVisible()
+        await page.locator(t('guestSignupDismissButton')).click()
+        await expect(sheet).toHaveCount(0)
+      }
+
+      await expectSheet('like', () =>
+        page.locator(t('likeBtn')).first().click(),
+      )
+      await expectSheet('repost', () =>
+        page.locator(t('repostBtn')).first().click(),
+      )
+      await expectSheet('reply', () =>
+        page.locator(t('replyBtn')).first().click(),
+      )
+      await expectSheet('compose', () =>
+        page.locator(t('composeFAB')).first().click(),
+      )
+      await expectSheet('bookmark', () =>
+        page.locator(t('postBookmarkBtn')).first().click(),
+      )
+      await expectSheet('notifications tab', () =>
+        page.getByRole('link', {name: 'Notifications'}).first().click(),
+      )
+
+      // Nothing was written and nothing broke: the count never moved and no
+      // uncaught error came out of the read-only guards.
+      await expect(page.locator(t('likeBtn')).first()).toContainText('1')
+      expect(errors, `the guest flow threw: ${errors.join(' | ')}`).toEqual([])
+    })
   })
 })

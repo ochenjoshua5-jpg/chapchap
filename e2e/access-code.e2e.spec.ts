@@ -22,6 +22,8 @@ import {test, expect, type Page} from '@playwright/test'
 
 const SCHOOL = process.env.E2E_GUEST_SCHOOL
 const CODE = process.env.E2E_GUEST_CODE
+/** The school's handle suffix; `.naalyass.ug` is the seeded default. */
+const SUFFIX = process.env.E2E_SCHOOL_SUFFIX ?? '.naalyass.ug'
 const SHOTS = 'e2e-results/screenshots'
 const REJECTED =
   'That school access code was not accepted. Check it and try again.'
@@ -135,7 +137,7 @@ test.describe('school access code', () => {
       timeout: 60_000,
     })
     await expect(
-      page.locator(`a[href="/profile/${username}.naalyass.ug"]`).first(),
+      page.locator(`a[href="/profile/${username}${SUFFIX}"]`).first(),
     ).toBeVisible({timeout: 60_000})
     await page.screenshot({path: `${SHOTS}/access-code-signed-up.png`})
   })

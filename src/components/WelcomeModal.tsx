@@ -1,5 +1,5 @@
 import {useEffect, useEffectEvent, useState} from 'react'
-import {Pressable, View} from 'react-native'
+import {View} from 'react-native'
 import {ImageBackground} from 'expo-image'
 import {Trans, useLingui} from '@lingui/react/macro'
 import * as FocusGuards from '@radix-ui/react-focus-guards'
@@ -7,7 +7,7 @@ import * as FocusScope from '@radix-ui/react-focus-scope'
 
 import {useLoggedOutViewControls} from '#/state/shell/logged-out'
 import {Logo} from '#/view/icons/Logo'
-import {atoms as a, flatten, useBreakpoints, web} from '#/alf'
+import {atoms as a, flatten, useBreakpoints, useTheme, web} from '#/alf'
 import {Button, ButtonText} from '#/components/Button'
 import {type WelcomeModalControl} from '#/components/hooks/useWelcomeModal.shared'
 import {TimesLarge_Stroke2_Corner0_Rounded as XIcon} from '#/components/icons/Times'
@@ -21,12 +21,12 @@ interface WelcomeModalProps {
 }
 
 export function WelcomeModal({control}: WelcomeModalProps) {
+  const t = useTheme()
   const {t: l} = useLingui()
   const ax = useAnalytics()
   const {requestSwitchToAccount} = useLoggedOutViewControls()
   const {gtMobile} = useBreakpoints()
   const [isExiting, setIsExiting] = useState(false)
-  const [signInLinkHovered, setSignInLinkHovered] = useState(false)
 
   const fadeOutAndClose = (callback?: () => void) => {
     setIsExiting(true)
@@ -52,11 +52,6 @@ export function WelcomeModal({control}: WelcomeModalProps) {
     requestSwitchToAccount({requestedAccount: 'new'})
   }
 
-  const onPressExplore = () => {
-    ax.metric('welcomeModal:exploreClicked', {})
-    fadeOutAndClose()
-  }
-
   /*
    * Read-only entry: skips account creation entirely and asks only for the
    * school and its access code.
@@ -73,6 +68,15 @@ export function WelcomeModal({control}: WelcomeModalProps) {
   }
 
   FocusGuards.useFocusGuards()
+
+  /*
+   * The card behind these two buttons is artwork, and it stays pale in dark
+   * mode, so the text is a fixed dark blue rather than a palette colour that
+   * flips with the theme: `primary_600` on the clouds measured 4.33:1 in light
+   * mode and the dark palette's light blue only 1.12:1 — both under what a 15px
+   * label needs. This literal is 8.6:1 on the artwork and cannot flip.
+   */
+  const linkText = {color: '#003A8C'}
 
   return (
     <View
@@ -140,14 +144,13 @@ export function WelcomeModal({control}: WelcomeModalProps) {
                     gtMobile ? a.text_4xl : a.text_3xl,
                     a.font_semi_bold,
                     a.text_center,
-                    {color: '#354358'},
+                    /*
+                     * Solid, not the gradient fade this used to carry: on the
+                     * pale artwork the faded tail ("control.") measured 1.7:1,
+                     * under even the 3:1 large-text rule. #313F54 is 8.4:1.
+                     */
+                    {color: '#313F54'},
                     web({
-                      backgroundImage:
-                        'linear-gradient(180deg, #313F54 0%, #667B99 83.65%, rgba(102, 123, 153, 0.50) 100%)',
-                      backgroundClip: 'text',
-                      WebkitBackgroundClip: 'text',
-                      WebkitTextFillColor: 'transparent',
-                      color: 'transparent',
                       lineHeight: 1.2,
                       letterSpacing: -0.5,
                     }),
@@ -159,82 +162,68 @@ export function WelcomeModal({control}: WelcomeModalProps) {
                   <Trans>Social media you control.</Trans>
                 </Text>
               </View>
-              <View style={[a.gap_md, a.align_center]}>
-                <View>
-                  <Button
-                    onPress={onPressCreateAccount}
-                    label={l`Create account`}
-                    size="large"
-                    color="primary"
-                    style={{
-                      width: 200,
-                      backgroundColor: '#006AFF',
-                    }}>
-                    <ButtonText>
-                      <Trans>Create account</Trans>
-                    </ButtonText>
-                  </Button>
-                  <Button
-                    onPress={onPressExplore}
-                    label={l`See what's inside`}
-                    size="large"
-                    color="primary"
-                    variant="ghost"
-                    style={[a.bg_transparent, {width: 200}]}
-                    hoverStyle={[a.bg_transparent]}>
-                    {({hovered}) => (
-                      <ButtonText
-                        style={[hovered && [a.underline], {color: '#006AFF'}]}>
-                        <Trans>See what's inside</Trans>
-                      </ButtonText>
-                    )}
-                  </Button>
-                </View>
+              {/*
+                Three ways in, all buttons with visible text: create an
+                account, sign in to one that exists, or explore a school's feed
+                read-only with its access code. The guest entry replaced an
+                "Explore" link that only dismissed the sheet.
+              */}
+              <View style={[a.gap_sm, a.align_center]}>
                 <Button
-                  testID="welcomeModalGuestButton"
-                  onPress={onPressGuest}
-                  label={l`Browse as a guest`}
+                  testID="welcomeModalCreateAccountButton"
+                  onPress={onPressCreateAccount}
+                  label={l`Create account`}
+                  size="large"
+                  color="primary"
+                  style={{
+                    width: 220,
+                    backgroundColor: '#006AFF',
+                  }}>
+                  <ButtonText>
+                    <Trans>Create account</Trans>
+                  </ButtonText>
+                </Button>
+                <Button
+                  testID="welcomeModalSignInButton"
+                  onPress={onPressSignIn}
+                  label={l`Sign in`}
                   size="large"
                   color="primary"
                   variant="ghost"
-                  style={[a.bg_transparent, {width: 200}]}
+                  style={[a.bg_transparent, {width: 220}]}
                   hoverStyle={[a.bg_transparent]}>
                   {({hovered}) => (
-                    <ButtonText
-                      style={[hovered && [a.underline], {color: '#006AFF'}]}>
-                      <Trans>Browse as a guest</Trans>
+                    <ButtonText style={[linkText, hovered && [a.underline]]}>
+                      <Trans>Sign in</Trans>
                     </ButtonText>
                   )}
                 </Button>
-                <View style={[a.align_center, {minWidth: 200}]}>
-                  <Text
-                    style={[
-                      a.text_md,
-                      a.text_center,
-                      {color: '#405168', lineHeight: 24},
-                    ]}>
-                    <Trans>Already have an account?</Trans>{' '}
-                    <Pressable
-                      onPress={onPressSignIn}
-                      onPointerEnter={() => setSignInLinkHovered(true)}
-                      onPointerLeave={() => setSignInLinkHovered(false)}
-                      accessibilityRole="button"
-                      accessibilityLabel={l`Sign in`}
-                      accessibilityHint="">
-                      <Text
-                        style={[
-                          a.font_medium,
-                          {
-                            color: '#006AFF',
-                            fontSize: undefined,
-                          },
-                          signInLinkHovered && a.underline,
-                        ]}>
-                        <Trans>Sign in</Trans>
-                      </Text>
-                    </Pressable>
-                  </Text>
-                </View>
+                <Button
+                  testID="welcomeModalGuestButton"
+                  onPress={onPressGuest}
+                  label={l`Explore with school code`}
+                  size="large"
+                  color="primary"
+                  variant="ghost"
+                  style={[a.bg_transparent, {width: 220}]}
+                  hoverStyle={[a.bg_transparent]}>
+                  {({hovered}) => (
+                    <ButtonText style={[linkText, hovered && [a.underline]]}>
+                      <Trans>Explore with school code</Trans>
+                    </ButtonText>
+                  )}
+                </Button>
+                <Text
+                  style={[
+                    a.text_xs,
+                    a.text_center,
+                    a.pt_sm,
+                    {color: '#405168'},
+                  ]}>
+                  <Trans>
+                    Exploring shows your school's feed without an account.
+                  </Trans>
+                </Text>
               </View>
             </View>
             <Button

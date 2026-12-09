@@ -125,21 +125,30 @@ let RepostButtonDialogInner = ({
   const {_} = useLingui()
   const haptics = useHaptics()
   const control = Dialog.useDialogContext()
+  const requireAuth = useRequireAuth()
 
+  /*
+   * The menu itself is not gated (a guest can look), but the two actions are:
+   * a guest gets the "create an account" sheet instead of a failed write.
+   */
   const onPressRepost = useCallback(() => {
     if (!isReposted) haptics.confirm()
 
-    control.close(() => {
-      onRepost()
-    })
-  }, [control, isReposted, onRepost, haptics])
+    requireAuth(() =>
+      control.close(() => {
+        onRepost()
+      }),
+    )
+  }, [control, isReposted, onRepost, haptics, requireAuth])
 
   const onPressQuote = useCallback(() => {
     haptics.confirm()
-    control.close(() => {
-      onQuote()
-    })
-  }, [control, onQuote, haptics])
+    requireAuth(() =>
+      control.close(() => {
+        onQuote()
+      }),
+    )
+  }, [control, onQuote, haptics, requireAuth])
 
   const onPressClose = useCallback(() => control.close(), [control])
 

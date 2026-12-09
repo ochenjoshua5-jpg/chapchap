@@ -99,10 +99,11 @@ try {
     '008_chapchap_blob_owner_rls.sql',
     '009_chapchap_guest_access.sql',
     '010_chapchap_code_attempts.sql',
+    '011_chapchap_code_attempts_answer.sql',
   ]) {
     await db.exec(await readFile(`supabase/migrations/${file}`, 'utf8'))
   }
-  console.log('PASS: migrations 001-010 apply cleanly')
+  console.log('PASS: migrations 001-011 apply cleanly')
 
   // -------------------------------------------------------------------------
   // seed: two networks, one school and two members in each, one post each
@@ -210,11 +211,18 @@ try {
 
   // -------------------------------------------------------------------------
   // wrong code fails and leaves no grant behind. Since migration 010 a rejection
-  // is "no rows" rather than an error, so that the recorded failure survives;
-  // the guessing limit itself is proven in 007_code_attempts.test.mjs.
+  // is not an error, so that the recorded failure survives; since 011 it is one
+  // row with `granted = false` (and `locked` once the budget is spent). The
+  // guessing limit itself is proven in 007_code_attempts.test.mjs.
   // -------------------------------------------------------------------------
-  assert.deepEqual(await redeem(ids.guestB, ids.schoolA, 'not-the-code'), [])
-  assert.deepEqual(await redeem(ids.guestB, ids.schoolA, null), [])
+  for (const answer of [
+    await redeem(ids.guestB, ids.schoolA, 'not-the-code'),
+    await redeem(ids.guestB, ids.schoolA, null),
+  ]) {
+    assert.equal(answer.length, 1)
+    assert.equal(answer[0].granted, false)
+    assert.equal(answer[0].school_id, null)
+  }
   assert.equal(
     (
       await owner(() =>
@@ -231,6 +239,7 @@ try {
   // a guest with a valid grant reads their network, and only their network
   // -------------------------------------------------------------------------
   const grant = (await redeem(ids.guestA, ids.schoolA, CODE_A))[0]
+  assert.equal(grant.granted, true)
   assert.equal(grant.school_id, ids.schoolA)
   assert.equal(grant.network_id, ids.netA)
   assert.ok(new Date(grant.expires_at) > new Date())
