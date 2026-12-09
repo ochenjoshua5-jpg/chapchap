@@ -2,7 +2,8 @@ name: Live smoke
 
 # Drives the deployed site in Chromium at phone size from a runner, then posts
 # what the visitor sees (text, console errors, failed requests) as a comment.
-# The agent sandbox can reach neither the deployment nor workflow logs.
+# The agent sandbox can reach neither the deployment nor workflow logs, so every
+# step writes into the report itself - a failure is still a report.
 on:
   workflow_dispatch:
   push:
@@ -34,18 +35,48 @@ jobs:
         with:
           node-version: '24'
 
+      # Playwright lives outside the repository on purpose: the repo pins pnpm
+      # and a full install here would cost minutes for no benefit.
       - name: Install Playwright
         run: |
-          npm init -y > /dev/null 2>&1 || true
-          npm i --no-save playwright@1.56.1 > /dev/null
-          npx playwright install --with-deps chromium
+          set -o pipefail
+          mkdir -p /tmp/pw
+          cd /tmp/pw
+          npm init -y > /dev/null
+          {
+            echo '### Playwright install'
+            echo '```text'
+            npm i playwright@1.56.1 2>&1 | tail -5
+            npx playwright install --with-deps chromium 2>&1 | tail -8
+            echo '```'
+            echo
+          } | tee -a "$REPORT"
+        env:
+          REPORT: ${{ runner.temp }}/live-report.md
 
       - name: Run the smoke test
         env:
           SITE: https://chapchapapp.vercel.app
           REPORT: ${{ runner.temp }}/live-report.md
           SHOTS: ${{ runner.temp }}/live-shots
-        run: node scripts/live-smoke.mjs || true
+        run: |
+          mkdir -p "$SHOTS"
+          cp scripts/live-smoke.mjs /tmp/pw/smoke.mjs
+          cd /tmp/pw
+          set +e
+          node smoke.mjs > smoke.log 2>&1
+          code=$?
+          echo "script exit: $code" >> "$REPORT"
+          if [ "$code" -ne 0 ]; then
+            {
+              echo
+              echo '### Script error'
+              echo '```text'
+              tail -40 smoke.log
+              echo '```'
+            } >> "$REPORT"
+          fi
+          exit 0
 
       - name: Upload screenshots
         if: always()

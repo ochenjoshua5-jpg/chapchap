@@ -5,7 +5,7 @@
 // runner (see .github/workflows/live-smoke.yml) and posts the report as a
 // comment, which *is* reachable from the sandbox.
 import {chromium} from 'playwright'
-import {writeFileSync, mkdirSync} from 'node:fs'
+import {appendFileSync, mkdirSync} from 'node:fs'
 
 const SITE = process.env.SITE || 'https://chapchapapp.vercel.app'
 const OUT = process.env.REPORT || '/tmp/live-report.md'
@@ -16,7 +16,10 @@ mkdirSync(SHOTS, {recursive: true})
 const lines = []
 const log = (...parts) => lines.push(...parts)
 const clip = (s, n = 1200) =>
-  (s || '').replace(/\n{2,}/g, '\n').trim().slice(0, n) || '(empty)'
+  (s || '')
+    .replace(/\n{2,}/g, '\n')
+    .trim()
+    .slice(0, n) || '(empty)'
 
 const consoleErrors = []
 const pageErrors = []
@@ -37,11 +40,15 @@ page.on('console', m => {
 })
 page.on('pageerror', e => pageErrors.push(String(e).slice(0, 300)))
 page.on('requestfailed', r =>
-  failedRequests.push(`${r.method()} ${r.url().slice(0, 160)} — ${r.failure()?.errorText}`),
+  failedRequests.push(
+    `${r.method()} ${r.url().slice(0, 160)} — ${r.failure()?.errorText}`,
+  ),
 )
 
 const snapshot = async label => {
-  const text = await page.evaluate(() => document.body.innerText).catch(() => '')
+  const text = await page
+    .evaluate(() => document.body.innerText)
+    .catch(() => '')
   await page
     .screenshot({path: `${SHOTS}/${label}.png`, fullPage: true})
     .catch(() => {})
@@ -49,7 +56,12 @@ const snapshot = async label => {
 }
 
 const buttons = async () =>
-  (await page.locator('button, [role="button"]').allInnerTexts().catch(() => []))
+  (
+    await page
+      .locator('button, [role="button"]')
+      .allInnerTexts()
+      .catch(() => [])
+  )
     .map(s => s.replace(/\s+/g, ' ').trim())
     .filter(Boolean)
     .slice(0, 25)
@@ -66,8 +78,13 @@ log(`site \`${SITE}\` · ${new Date().toISOString()}`)
 log('')
 
 try {
-  const resp = await page.goto(SITE, {waitUntil: 'domcontentloaded', timeout: 45000})
-  log(`**Step 1 — load**: HTTP ${resp?.status()}, title \`${await page.title()}\``)
+  const resp = await page.goto(SITE, {
+    waitUntil: 'domcontentloaded',
+    timeout: 45000,
+  })
+  log(
+    `**Step 1 — load**: HTTP ${resp?.status()}, title \`${await page.title()}\``,
+  )
   await page.waitForTimeout(6000) // let React mount and the first-run sheet settle
   log('')
   log('```text')
@@ -157,11 +174,12 @@ const supa = []
 page.on('request', () => {})
 log(
   '```text\n' +
-    ([...new Set([...failedRequests])].filter(r => r.includes('supabase')).join('\n') ||
-      'no failed supabase requests recorded') +
+    ([...new Set([...failedRequests])]
+      .filter(r => r.includes('supabase'))
+      .join('\n') || 'no failed supabase requests recorded') +
     '\n```',
 )
 
 await browser.close()
-writeFileSync(OUT, lines.join('\n') + '\n')
+appendFileSync(OUT, lines.join('\n') + '\n')
 console.log(lines.join('\n'))
