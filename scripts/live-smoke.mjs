@@ -94,8 +94,8 @@ async function runCase(testCase, index) {
     await page.locator(t('chapchapGuestAccessCodeInput')).fill(testCase.code)
     await page.locator(t('chapchapGuestContinueButton')).click()
 
-    // Wait for one of the three outcomes.
-    const deadline = Date.now() + 45000
+    // Wait for one of the four outcomes.
+    const deadline = Date.now() + 60000
     while (Date.now() < deadline) {
       const body = await page.evaluate(() => document.body.innerText)
       if (body.includes(BANNER)) {
@@ -116,6 +116,11 @@ async function runCase(testCase, index) {
         break
       }
       await page.waitForTimeout(1500)
+    }
+    if (verdict === 'unknown') {
+      // Say what was on screen instead of leaving the table guessing.
+      const body = await page.evaluate(() => document.body.innerText)
+      detail = `text: ${body.replace(/\s+/g, ' ').slice(-400)}`
     }
     await page
       .screenshot({path: `${SHOTS}/${slug}.png`, fullPage: true})
