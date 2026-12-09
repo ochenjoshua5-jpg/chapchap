@@ -36,23 +36,28 @@ jobs:
           node-version: '24'
 
       # Playwright lives outside the repository on purpose: the repo pins pnpm
-      # and a full install here would cost minutes for no benefit.
+      # and a full install here would cost minutes for no benefit. Every command
+      # is allowed to fail and writes into the report, because the only channel
+      # back to the sandbox is that comment.
       - name: Install Playwright
-        run: |
-          set -o pipefail
-          mkdir -p /tmp/pw
-          cd /tmp/pw
-          npm init -y > /dev/null
-          {
-            echo '### Playwright install'
-            echo '```text'
-            npm i playwright@1.56.1 2>&1 | tail -5
-            npx playwright install --with-deps chromium 2>&1 | tail -8
-            echo '```'
-            echo
-          } | tee -a "$REPORT"
         env:
           REPORT: ${{ runner.temp }}/live-report.md
+        run: |
+          set +e
+          mkdir -p /tmp/pw
+          cd /tmp/pw
+          printf '%s\n' '### Playwright install' '```text' > "$REPORT"
+          echo "node $(node -v), npm $(npm -v)" >> "$REPORT"
+          npm init -y > init.log 2>&1
+          echo "npm init exit: $?" >> "$REPORT"
+          npm i playwright@1.56.1 > npm.log 2>&1
+          echo "npm install exit: $?" >> "$REPORT"
+          tail -15 npm.log >> "$REPORT"
+          npx playwright install --with-deps chromium > browsers.log 2>&1
+          echo "browser install exit: $?" >> "$REPORT"
+          tail -15 browsers.log >> "$REPORT"
+          printf '%s\n' '```' '' >> "$REPORT"
+          exit 0
 
       - name: Run the smoke test
         env:
