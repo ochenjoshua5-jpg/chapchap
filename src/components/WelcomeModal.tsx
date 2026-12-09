@@ -57,6 +57,15 @@ export function WelcomeModal({control}: WelcomeModalProps) {
     fadeOutAndClose()
   }
 
+  /*
+   * Read-only entry: skips account creation entirely and asks only for the
+   * school and its access code.
+   */
+  const onPressGuest = () => {
+    control.close()
+    requestSwitchToAccount({requestedAccount: 'guest'})
+  }
+
   const onPressSignIn = () => {
     ax.metric('welcomeModal:signinClicked', {})
     control.close()
@@ -181,6 +190,22 @@ export function WelcomeModal({control}: WelcomeModalProps) {
                     )}
                   </Button>
                 </View>
+                <Button
+                  testID="welcomeModalGuestButton"
+                  onPress={onPressGuest}
+                  label={l`Browse as a guest`}
+                  size="large"
+                  color="primary"
+                  variant="ghost"
+                  style={[a.bg_transparent, {width: 200}]}
+                  hoverStyle={[a.bg_transparent]}>
+                  {({hovered}) => (
+                    <ButtonText
+                      style={[hovered && [a.underline], {color: '#006AFF'}]}>
+                      <Trans>Browse as a guest</Trans>
+                    </ButtonText>
+                  )}
+                </Button>
                 <View style={[a.align_center, {minWidth: 200}]}>
                   <Text
                     style={[

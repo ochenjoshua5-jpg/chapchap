@@ -29,6 +29,7 @@ enum ScreenState {
   S_LoginOrCreateAccount,
   S_Login,
   S_CreateAccount,
+  S_Guest,
   S_StarterPack,
   S_GroupChatJoinRequest,
 }
@@ -38,6 +39,8 @@ function getInitialScreenState(requestedAccountSwitchTo?: string): ScreenState {
   switch (requestedAccountSwitchTo) {
     case 'new':
       return ScreenState.S_CreateAccount
+    case 'guest':
+      return ScreenState.S_Guest
     case 'starterpack':
       return ScreenState.S_StarterPack
     case 'groupchat':
@@ -111,7 +114,8 @@ export function LoggedOut({onDismiss}: {onDismiss?: () => void}) {
   const onPressBack = useCallback(() => {
     if (
       initialScreenState === ScreenState.S_Login ||
-      initialScreenState === ScreenState.S_CreateAccount
+      initialScreenState === ScreenState.S_CreateAccount ||
+      initialScreenState === ScreenState.S_Guest
     ) {
       if (onDismiss) {
         onPressDismiss()
@@ -175,6 +179,17 @@ export function LoggedOut({onDismiss}: {onDismiss?: () => void}) {
             onPressCreateAccount={() => {
               setScreenState(ScreenState.S_CreateAccount)
             }}
+          />
+        ) : undefined}
+        {screenState === ScreenState.S_Guest ? (
+          // Read-only entry: the same form, opened on its guest side. The school
+          // access code is exchanged for a guest grant by migration 009.
+          <Login
+            onPressBack={onPressBack}
+            onPressCreateAccount={() =>
+              setScreenState(ScreenState.S_CreateAccount)
+            }
+            initialMode="guest"
           />
         ) : undefined}
         {screenState === ScreenState.S_CreateAccount ? (

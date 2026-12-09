@@ -18,7 +18,7 @@ import {Key_Stroke2_Corner2_Rounded as KeyIcon} from '#/components/icons/Key'
 import {Text} from '#/components/Typography'
 import {Loader} from '#/components/Loader'
 
-type Mode = 'signin' | 'signup'
+type Mode = 'signin' | 'signup' | 'guest'
 
 /** ChapChap usernames: letters, numbers and underscores; the school supplies the suffix. */
 const USERNAME_PATTERN = /^[A-Za-z0-9_]+$/
@@ -80,7 +80,7 @@ export function ChapChapLoginForm({
    * `switched-to-account`, which is what moves the app off this screen and into
    * the signed-in shell, and what makes the session survive a reload.
    */
-  const {login} = useSessionApi()
+  const {login, loginAsGuest} = useSessionApi()
 
   const attempt = useCallback(
     async (work: () => Promise<void>) => {
@@ -114,6 +114,24 @@ export function ChapChapLoginForm({
       )
     })
   }, [attempt, email, password, login])
+
+  /*
+   * Guest entry: an anonymous session scoped by a school access code. The
+   * database validates the code, so a rejection surfaces as the exact wording
+   * `signInAsGuest` throws and no session is kept.
+   */
+  const onPressGuest = useCallback(() => {
+    if (!selectedSchool || !accessCode.trim()) {
+      setError(l`Choose your school and enter its access code`)
+      return
+    }
+    void attempt(async () => {
+      await loginAsGuest(
+        {schoolId: selectedSchool.id, code: accessCode.trim()},
+        'LoginForm',
+      )
+    })
+  }, [attempt, selectedSchool, accessCode, loginAsGuest, l])
 
   const onPressSignUp = useCallback(() => {
     const usernamePart = username.trim()
@@ -283,8 +301,24 @@ export function ChapChapLoginForm({
                 <Trans>Create account</Trans>
               </Text>
             </Text>
+
+            <Button
+              testID="chapchapBrowseAsGuestButton"
+              color="secondary"
+              size="large"
+              disabled={processing}
+              onPress={() => {
+                setError('')
+                setPassword('')
+                setMode('guest')
+              }}
+              label={l`Browse as a guest`}>
+              <ButtonText>
+                <Trans>Browse as a guest</Trans>
+              </ButtonText>
+            </Button>
           </>
-        ) : (
+        ) : mode === 'signup' ? (
           <>
             <Text style={[a.text_3xl, a.font_semi_bold]}>
               <Trans>Create your ChapChap account</Trans>
@@ -414,6 +448,70 @@ export function ChapChapLoginForm({
               <Trans>Already have an account?</Trans>{' '}
               <Text
                 onPress={() => setMode('signin')}
+                style={[a.text_sm, {color: t.palette.primary_500}]}>
+                <Trans>Sign in</Trans>
+              </Text>
+            </Text>
+          </>
+        ) : (
+          <>
+            <Text style={[a.text_3xl, a.font_semi_bold]}>
+              <Trans>Browse as a guest</Trans>
+            </Text>
+            <Text style={[t.atoms.text_contrast_medium, a.text_md]}>
+              <Trans>
+                Read your school's feed without an account. You can create one
+                whenever you want to post, reply or follow.
+              </Trans>
+            </Text>
+
+            <Button
+              testID="chapchapGuestChooseSchoolButton"
+              color="secondary"
+              size="large"
+              disabled={processing}
+              onPress={openSchoolPicker}
+              label={chooseSchoolLabel}>
+              <ButtonText>{chooseSchoolLabel}</ButtonText>
+            </Button>
+
+            <TextField.LabelText>
+              <Trans>Access code</Trans>
+            </TextField.LabelText>
+            <TextField.Root>
+              <TextField.Icon icon={KeyIcon} />
+              <TextField.Input
+                testID="chapchapGuestAccessCodeInput"
+                value={accessCode}
+                onChangeText={setAccessCode}
+                label="school access code"
+                autoCapitalize="none"
+                autoCorrect={false}
+                secureTextEntry={!revealAccessCode}
+                editable={!processing}
+              />
+            </TextField.Root>
+
+            <Button
+              testID="chapchapGuestContinueButton"
+              color="primary"
+              size="large"
+              disabled={processing}
+              onPress={onPressGuest}
+              label={processing ? l`Opening…` : l`Continue as guest`}>
+              <ButtonText>
+                <Trans>Continue as guest</Trans>
+              </ButtonText>
+              {processing && <ButtonIcon icon={Loader} />}
+            </Button>
+
+            <Text style={[a.text_sm, t.atoms.text_contrast_medium, a.mt_md]}>
+              <Trans>Already have an account?</Trans>{' '}
+              <Text
+                onPress={() => {
+                  setError('')
+                  setMode('signin')
+                }}
                 style={[a.text_sm, {color: t.palette.primary_500}]}>
                 <Trans>Sign in</Trans>
               </Text>

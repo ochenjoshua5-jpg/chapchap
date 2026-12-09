@@ -1,5 +1,6 @@
 import {assertSupabaseConfig} from '#/lib/supabaseConfig'
 import {describeAuthFailure, didForUser, NETWORK_ERROR_MESSAGE} from './auth'
+import {GUEST_CODE_REJECTED_MESSAGE, GUEST_HANDLE} from './guest'
 
 export type ChapchapSchool = {id: string; name: string; handle_suffix: string}
 export type ChapchapSession = {
@@ -11,7 +12,13 @@ export type ChapchapSession = {
   emailConfirmed: boolean
 }
 
-type AuthUser = {id: string; email?: string; email_confirmed_at?: string}
+type AuthUser = {
+  id: string
+  email?: string
+  email_confirmed_at?: string
+  /** GoTrue marks anonymous (guest) users; they never have a profile row. */
+  is_anonymous?: boolean
+}
 type AuthTokens = {
   access_token?: string
   refresh_token?: string
@@ -76,12 +83,31 @@ function requireTokens(result: AuthTokens): {
   return {accessToken: result.access_token, refreshToken: result.refresh_token}
 }
 
+/**
+ * Build a session from a pair of tokens.
+ *
+ * Guests are anonymous GoTrue users with no profile row: their read access comes
+ * from a `chapchap_guest_grants` row, not an enrollment. They resolve to the
+ * fixed guest handle and their own derived DID so every guest session for the
+ * same anonymous user is stable across reloads. A profile is still required for
+ * every other account, so an unenrolled password user keeps failing here.
+ */
 async function sessionFromTokens(
   accessToken: string,
   refreshToken: string,
 ): Promise<ChapchapSession> {
   const user = await request<AuthUser>('/auth/v1/user', {}, accessToken)
   if (!user?.id) throw new Error('Unable to load session profile')
+  if (user.is_anonymous) {
+    return {
+      accessToken,
+      refreshToken,
+      email: user.email ?? '',
+      handle: GUEST_HANDLE,
+      did: didForUser(user.id),
+      emailConfirmed: false,
+    }
+  }
   const profiles = await request<{id: string; handle: string}[]>(
     profilePath(user.id),
     {},
@@ -97,6 +123,111 @@ async function sessionFromTokens(
     did: didForUser(profile.id),
     emailConfirmed: Boolean(user.email_confirmed_at),
   }
+}
+
+/**
+ * Create an anonymous GoTrue user, the same way `supabase.auth.signInAnonymously`
+ * does: a signup with an empty body. The project must have anonymous sign-ins
+ * enabled. Guests get no profile; `chapchap_guest_redeem` is what scopes them to
+ * a school network.
+ */
+async function createAnonymousUser(): Promise<{
+  accessToken: string
+  refreshToken: string
+  userId: string
+}> {
+  const {anonKey} = config()
+  let result: AuthTokens
+  try {
+    result = await request<AuthTokens>('/auth/v1/signup', {
+      method: 'POST',
+      headers: {
+        apikey: anonKey,
+        Authorization: `Bearer ${anonKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({}),
+    })
+  } catch (error) {
+    if (error instanceof Error && /anonymous/i.test(error.message)) {
+      throw new Error(
+        'Guest access is not available right now. Sign in or create an account.',
+      )
+    }
+    throw error
+  }
+  if (!result.user?.is_anonymous) {
+    // Anonymous sign-ins are disabled project-wide, or a stray account was
+    // created with an email: either way this is not a guest session.
+    throw new Error(
+      'Guest access is not available right now. Sign in or create an account.',
+    )
+  }
+  const {accessToken, refreshToken} = requireTokens(result)
+  return {accessToken, refreshToken, userId: result.user.id}
+}
+
+/** Best-effort revoke of an anonymous user we decided not to keep. */
+async function discardAnonymousSession(accessToken: string): Promise<void> {
+  try {
+    await signOut(accessToken)
+  } catch {
+    // The grant was never issued, so a failed logout only leaves an empty
+    // anonymous user behind; it can read nothing and must not mask the reason
+    // the guest was turned away.
+  }
+}
+
+/**
+ * Redeem a school access code for a guest grant.
+ *
+ * The database decides whether the code is valid (`chapchap_guest_redeem`
+ * raises `Invalid school access code`), so the exact rejection wording is
+ * applied here rather than derived from the free-form PostgREST message.
+ */
+async function redeemGuestGrant(
+  accessToken: string,
+  schoolId: string,
+  code: string,
+): Promise<void> {
+  try {
+    await request(
+      '/rest/v1/rpc/chapchap_guest_redeem',
+      {
+        method: 'POST',
+        body: JSON.stringify({p_school: schoolId, p_code: code}),
+      },
+      accessToken,
+    )
+  } catch (error) {
+    // `request` has already mapped PostgREST's message through
+    // `describeAuthFailure`, so match on what a rejected code reads like rather
+    // than on the raw upstream text.
+    if (error instanceof Error && /access code/i.test(error.message)) {
+      throw new Error(GUEST_CODE_REJECTED_MESSAGE)
+    }
+    throw error
+  }
+}
+
+/**
+ * Sign in as a read-only guest of one school.
+ *
+ * The anonymous user is discarded when the code is rejected, so a wrong code
+ * never leaves the app holding tokens that could browse the school network.
+ */
+export async function signInAsGuest(params: {
+  schoolId: string
+  code: string
+}): Promise<ChapchapSession> {
+  const {accessToken, refreshToken} = await createAnonymousUser()
+  try {
+    await redeemGuestGrant(accessToken, params.schoolId, params.code)
+  } catch (error) {
+    await discardAnonymousSession(accessToken)
+    throw error
+  }
+  return sessionFromTokens(accessToken, refreshToken)
 }
 
 /**

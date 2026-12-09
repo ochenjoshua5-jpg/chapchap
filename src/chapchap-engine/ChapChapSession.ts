@@ -12,6 +12,8 @@ import {
   writeKind,
 } from './data'
 import {createAuthRouter} from './auth'
+import {signInAsGuest} from './auth-client'
+import {GUEST_READ_ONLY_MESSAGE} from './guest'
 
 // Fake JWT so `isSignupQueued` (jwt-decode based) returns false without
 // throwing on ChapChap's non-JWT access tokens.
@@ -34,7 +36,12 @@ export class ChapChapSession {
   #accessToken: string
   #refreshToken: string
   #did: DidString
-  #handle: `${string}.${string}`
+  /*
+   * Not a `${string}.${string}` handle: guest sessions display `Guest` because
+   * anonymous users are enrolled nowhere. The cast into `SessionData` happens in
+   * the `session` getter.
+   */
+  #handle: string
   #email: string
   #emailConfirmed: boolean
   #active: boolean
@@ -66,7 +73,7 @@ export class ChapChapSession {
     return this.#did
   }
 
-  get handle(): `${string}.${string}` {
+  get handle(): string {
     return this.#handle
   }
 
@@ -82,7 +89,7 @@ export class ChapChapSession {
       email: this.#email,
       emailAuthFactor: false,
       emailConfirmed: this.#emailConfirmed,
-      handle: this.#handle,
+      handle: this.#handle as SessionData['handle'],
       refreshJwt: this.#refreshToken || FAKE_JWT,
       status: '',
       service: this.#engine.c.origin,
@@ -391,6 +398,11 @@ export class ChapChapSession {
       ) {
         return jsonResponse({error: 'InvalidInviteCode', message: msg}, 400)
       }
+      // Guests are read-only by design (migration 009), so a write attempt is a
+      // client error with student-facing wording, not an internal failure.
+      if (msg === GUEST_READ_ONLY_MESSAGE) {
+        return jsonResponse({error: 'ReadOnlyGuest', message: msg}, 403)
+      }
       return jsonResponse({error: 'InternalError', message: msg}, 500)
     }
   }
@@ -531,6 +543,37 @@ export class ChapChapSession {
     hooks: PasswordSessionOptions,
   ): Promise<ChapChapSession> {
     return new ChapChapSession(sessionData, hooks)
+  }
+
+  /**
+   * Start a read-only guest session for one school network.
+   *
+   * An anonymous Supabase user is created first, then `chapchap_guest_redeem`
+   * exchanges the school access code for a grant. A rejected code discards the
+   * anonymous user, so the caller only ever sees the exact rejection message and
+   * never holds a session that cannot browse anything.
+   */
+  static async guestLogin(
+    params: {schoolId: string; code: string},
+    hooks: PasswordSessionOptions,
+  ): Promise<ChapChapSession> {
+    const {url} = assertSupabaseConfig()
+    const session = await signInAsGuest(params)
+    return new ChapChapSession(
+      {
+        accessJwt: session.accessToken || FAKE_JWT,
+        active: true,
+        did: session.did as DidString,
+        email: session.email,
+        emailAuthFactor: false,
+        emailConfirmed: session.emailConfirmed,
+        handle: session.handle as SessionData['handle'],
+        refreshJwt: session.refreshToken || FAKE_JWT,
+        status: '',
+        service: url,
+      },
+      hooks,
+    )
   }
 }
 

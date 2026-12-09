@@ -601,7 +601,7 @@ function NavItem({
 }
 
 function ComposeBtn({minimal}: {minimal: boolean}) {
-  const {currentAccount} = useSession()
+  const {currentAccount, isGuest} = useSession()
   const {getState} = useNavigation()
   const {openComposer} = useOpenComposer()
   const {t: l} = useLingui()
@@ -644,6 +644,9 @@ function ComposeBtn({minimal}: {minimal: boolean}) {
     openComposer({mention: await getProfileHandle(), logContext: 'Fab'})
 
   const layout = getComposeButtonLayout({minimal, isNative: IS_NATIVE})
+
+  // A guest reads only; the database refuses guest writes, so do not offer one.
+  if (isGuest) return null
 
   return (
     <View style={layout.container}>

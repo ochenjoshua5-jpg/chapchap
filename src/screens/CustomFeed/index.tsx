@@ -140,7 +140,7 @@ export function CustomFeedScreenInner({
   feedParams: FeedParams | undefined
 }) {
   const {t: l} = useLingui()
-  const {hasSession} = useSession()
+  const {hasSession, isGuest} = useSession()
   const {openComposer} = useOpenComposer()
   const isScreenFocused = useIsFocused()
   const t = useTheme()
@@ -216,7 +216,7 @@ export function CustomFeedScreenInner({
           showIndicator={hasNew}
         />
       )}
-      {hasSession && (
+      {hasSession && !isGuest && (
         <FAB
           testID="composeFAB"
           onPress={() => openComposer({logContext: 'Fab'})}

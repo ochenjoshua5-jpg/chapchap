@@ -43,8 +43,11 @@ export const Login = ({
 }: {
   onPressBack: () => void
   onPressCreateAccount: () => void
-  /** Opens the ChapChap form on the signup side; "Create account" uses it. */
-  initialMode?: 'signin' | 'signup'
+  /**
+   * Opens the ChapChap form on the signup side ("Create account" uses it) or
+   * on its guest side ("Browse as a guest" uses that).
+   */
+  initialMode?: 'signin' | 'signup' | 'guest'
 }) => {
   const {t: l} = useLingui()
   const failedAttemptCountRef = useRef(0)
@@ -143,11 +146,18 @@ export const Login = ({
 
   switch (currentForm) {
     case Forms.Login:
-      title = initialMode === 'signup' ? l`Create account` : l`Sign in`
+      title =
+        initialMode === 'signup'
+          ? l`Create account`
+          : initialMode === 'guest'
+            ? l`Browse as a guest`
+            : l`Sign in`
       description =
         initialMode === 'signup'
           ? l`Pick your school, then choose a username and access code`
-          : l`Enter your username and password`
+          : initialMode === 'guest'
+            ? l`Pick your school and enter its access code`
+            : l`Enter your username and password`
       goBack = () =>
         accounts.length ? gotoForm(Forms.ChooseAccount) : handlePressBack()
       content = (

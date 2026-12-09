@@ -239,6 +239,70 @@ describe('friendly auth failures', () => {
     await expect(res.json()).resolves.toEqual({error: code, message})
   })
 
+  it('resolves guest sessions without a profile, and still refuses unenrolled accounts', async () => {
+    const guestId = '44444444-4444-4444-8444-444444444444'
+    const fetcher: typeof fetch = async (input, init) => {
+      const u = new URL(String(input))
+      const token = new Headers(init?.headers)
+        .get('authorization')
+        ?.replace('Bearer ', '')
+      if (u.pathname === '/auth/v1/user') {
+        // Two authenticated users with no profile row: one anonymous (guest),
+        // one a password account that never finished enrolling.
+        return Response.json(
+          token === 'guest-token'
+            ? {id: guestId, is_anonymous: true}
+            : {id: '55555555-5555-4555-8555-555555555555'},
+        )
+      }
+      if (u.pathname === '/rest/v1/chapchap_profiles') return Response.json([])
+      if (u.pathname === '/auth/v1/token') {
+        return Response.json({
+          access_token: 'guest-token',
+          refresh_token: 'guest-refresh',
+          user: {id: guestId, is_anonymous: true},
+        })
+      }
+      return Response.json({}, {status: 404})
+    }
+    const route = createAuthRouter({
+      url: 'https://project.supabase.co',
+      anonKey: 'anon',
+      fetch: fetcher,
+    })
+
+    const session = await route('/xrpc/com.atproto.server.getSession', {
+      method: 'POST',
+      headers: {authorization: 'Bearer guest-token'},
+    })
+    expect(session.ok).toBe(true)
+    await expect(session.json()).resolves.toMatchObject({
+      did: didForUser(guestId),
+      handle: 'Guest',
+      active: true,
+    })
+
+    const refreshed = await route('/xrpc/com.atproto.server.refreshSession', {
+      method: 'POST',
+      headers: {authorization: 'Bearer guest-refresh'},
+    })
+    expect(refreshed.ok).toBe(true)
+    await expect(refreshed.json()).resolves.toMatchObject({
+      did: didForUser(guestId),
+      handle: 'Guest',
+    })
+
+    const unenrolled = await route('/xrpc/com.atproto.server.getSession', {
+      method: 'POST',
+      headers: {authorization: 'Bearer password-token'},
+    })
+    expect(unenrolled.status).toBe(404)
+    await expect(unenrolled.json()).resolves.toEqual({
+      error: 'AccountNotFound',
+      message: 'Account is not enrolled',
+    })
+  })
+
   it('reports a missing connection instead of a raw fetch error', async () => {
     const route = createAuthRouter({
       url: 'https://project.supabase.co',

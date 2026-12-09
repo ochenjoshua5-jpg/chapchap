@@ -54,6 +54,18 @@ export const MAX_REPORT_REASON_GRAPHEME_LENGTH = 2000
 /** Moderation inbox badges display 99+ at or above this unread count. */
 export const UNREAD_NOTIFICATION_CAP = 100
 
+/*
+ * Guest (anonymous) sessions have a Supabase auth user but no
+ * `chapchap_profiles` row. The wording lives in the engine so the auth path and
+ * the UI share it; re-exported here for app code that already imports
+ * constants.
+ */
+export {
+  GUEST_CODE_REJECTED_MESSAGE,
+  GUEST_HANDLE,
+  GUEST_READ_ONLY_MESSAGE,
+} from '#/chapchap-engine/guest'
+
 export function IS_TEST_USER(handle?: string) {
   return handle && handle?.endsWith('.test')
 }

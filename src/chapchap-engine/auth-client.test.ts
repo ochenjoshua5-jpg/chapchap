@@ -1,6 +1,6 @@
 import {beforeEach, describe, expect, it, jest} from '@jest/globals'
 
-import {signIn, signOut, signUp} from './auth-client'
+import {signIn, signInAsGuest, signOut, signUp} from './auth-client'
 
 const validJwt = `eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.${Buffer.from(
   JSON.stringify({exp: Math.floor(Date.now() / 1000) + 3600}),
@@ -139,6 +139,93 @@ describe('Supabase auth client', () => {
     await expect(
       signIn({email: 'person@example.test', password: 'secret'}),
     ).rejects.toThrow('Malformed Supabase auth response')
+  })
+
+  it('signs in as a guest, then redeems the school access code', async () => {
+    const guestUser = {
+      id: '33333333-3333-4333-8333-333333333333',
+      is_anonymous: true,
+    }
+    fetchMock
+      // An anonymous user is a signup with an empty body.
+      .mockResolvedValueOnce(
+        response({
+          access_token: validJwt,
+          refresh_token: 'guest-refresh',
+          user: guestUser,
+        }),
+      )
+      // The grant is redeemed with the anonymous access token.
+      .mockResolvedValueOnce(response([]))
+      // Session resolution sees the anonymous user and never asks for a profile.
+      .mockResolvedValueOnce(response(guestUser))
+
+    await expect(
+      signInAsGuest({schoolId: 'school-1', code: 'code123'}),
+    ).resolves.toMatchObject({
+      accessToken: validJwt,
+      refreshToken: 'guest-refresh',
+      handle: 'Guest',
+    })
+
+    const urls = fetchMock.mock.calls.map(([url]) => String(url))
+    expect(urls).toEqual([
+      'https://test.supabase.co/auth/v1/signup',
+      'https://test.supabase.co/rest/v1/rpc/chapchap_guest_redeem',
+      'https://test.supabase.co/auth/v1/user',
+    ])
+    expect(urls.some(u => u.includes('chapchap_profiles'))).toBe(false)
+    const redeem = fetchMock.mock.calls[1]
+    expect(JSON.parse(String(redeem?.[1]?.body))).toEqual({
+      p_school: 'school-1',
+      p_code: 'code123',
+    })
+    expect(new Headers(redeem?.[1]?.headers).get('authorization')).toBe(
+      `Bearer ${validJwt}`,
+    )
+  })
+
+  it('discards the anonymous user when the school code is rejected', async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        response({
+          access_token: validJwt,
+          refresh_token: 'guest-refresh',
+          user: {
+            id: '33333333-3333-4333-8333-333333333333',
+            is_anonymous: true,
+          },
+        }),
+      )
+      .mockResolvedValueOnce(
+        response({code: 'P0001', message: 'Invalid school access code'}, 400),
+      )
+      .mockResolvedValueOnce(new Response(null, {status: 204}))
+
+    await expect(
+      signInAsGuest({schoolId: 'school-1', code: 'wrong'}),
+    ).rejects.toThrow('That school access code was not accepted.')
+
+    // No guest session survives: the tokens are revoked, never returned.
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([
+      'https://test.supabase.co/auth/v1/signup',
+      'https://test.supabase.co/rest/v1/rpc/chapchap_guest_redeem',
+      'https://test.supabase.co/auth/v1/logout',
+    ])
+  })
+
+  it('refuses when anonymous sign-ins are disabled', async () => {
+    fetchMock.mockResolvedValueOnce(
+      response({
+        access_token: validJwt,
+        refresh_token: 'refresh-token',
+        user: {id: '33333333-3333-4333-8333-333333333333'},
+      }),
+    )
+
+    await expect(
+      signInAsGuest({schoolId: 'school-1', code: 'code123'}),
+    ).rejects.toThrow('Guest access is not available right now.')
   })
 
   it('logs out remotely', async () => {

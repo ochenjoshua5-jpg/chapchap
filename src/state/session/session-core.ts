@@ -385,6 +385,47 @@ export async function createSessionBundleAndLogin(
 }
 
 /**
+ * Start a read-only guest session and build a {@link SessionBundle}.
+ *
+ * Guests are anonymous Supabase users with no profile, so the age-assurance
+ * prefetch that every prepared session runs is skipped: it is keyed by profile
+ * and would only fail. The gates refresh is kept because the guest still reads
+ * the same server-driven gates as everyone else.
+ */
+export async function createSessionBundleAndGuestLogin(
+  {schoolId, code}: {schoolId: string; code: string},
+  onSessionChange: OnSessionChange,
+): Promise<{account: SessionAccount; bundle: SessionBundle}> {
+  let bundle!: SessionBundle
+  let accountDid = ''
+  const hooks = makeSessionHooks({
+    onSessionChange,
+    getBundle: () => bundle,
+    getDid: () => accountDid,
+  })
+
+  const session = await ChapChapSession.guestLogin({schoolId, code}, hooks)
+
+  bundle = buildBundle(session)
+  registerBundleKillSwitch(bundle, () => {
+    hooks.kill()
+    session.dispose?.()
+  })
+  // Seed the hook's did before it is armed.
+  const earlyAccount = sessionDataToSessionAccountOrThrow(session)
+  accountDid = earlyAccount.did
+
+  configureModerationForAccount(bundle, earlyAccount)
+  const gates = features.refresh({strategy: 'prefer-fresh-gates'})
+
+  const account = await finishPreparation(bundle, gates, () =>
+    sessionDataToSessionAccountOrThrow(session),
+  )
+  hooks.arm()
+  return {account, bundle}
+}
+
+/**
  * Rebuild a bundle synchronously from stored tokens. The optional guard runs
  * after construction but before hooks are armed; rejected bundles are disposed.
  */

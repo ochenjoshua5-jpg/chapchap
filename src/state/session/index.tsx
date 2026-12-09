@@ -17,6 +17,7 @@ import {useCloseAllActiveElements} from '#/state/util'
 import {useGlobalDialogsControlContext} from '#/components/dialogs/Context'
 import {AnalyticsContext, useAnalyticsBase, utils} from '#/analytics'
 import {IS_WEB} from '#/env'
+import {GUEST_HANDLE} from '#/chapchap-engine/guest'
 import {com} from '#/lexicons'
 import {emitSessionDropped} from '../events'
 import {getPublicAppviewClient} from './clients'
@@ -25,6 +26,7 @@ import {pickExpiryRescueCandidate} from './expiry-rescue'
 import {type Action, getInitialState, reducer, type State} from './reducer'
 import {
   type AtpSessionEvent,
+  createSessionBundleAndGuestLogin,
   createSessionBundleAndLogin,
   createSessionBundleAndResume,
   createSessionBundleFromStoredAccount,
@@ -59,6 +61,7 @@ const StateContext = createContext<SessionStateContext>({
   accounts: [],
   currentAccount: undefined,
   hasSession: false,
+  isGuest: false,
 })
 StateContext.displayName = 'SessionStateContext'
 
@@ -71,6 +74,7 @@ BundleContext.displayName = 'SessionBundleContext'
 const ApiContext = createContext<SessionApiContext>({
   createAccount: async () => {},
   login: async () => {},
+  loginAsGuest: async () => {},
   logoutCurrentAccount: () => {},
   logoutEveryAccount: () => {},
   resumeSession: async () => {},
@@ -325,6 +329,44 @@ export function Provider({children}: React.PropsWithChildren<{}>) {
       ax.metric(
         'account:loggedIn',
         {logContext, withPassword: true},
+        {session: utils.accountToSessionMetadata(account)},
+      )
+      addSessionDebugLog({
+        type: 'method:end',
+        method: 'login',
+        account: redactAccount(account),
+      })
+    },
+    [ax, store, onSessionChange, cancelPendingTask],
+  )
+
+  /*
+   * Guests take the same path as a password login: the factory returns an armed
+   * bundle, and `switched-to-account` is what makes the session survive a
+   * reload. The only difference is that the account snapshot has the guest
+   * handle and no profile behind it.
+   */
+  const loginAsGuest = useCallback<SessionApiContext['loginAsGuest']>(
+    async (params, logContext) => {
+      addSessionDebugLog({type: 'method:start', method: 'login'})
+      const signal = cancelPendingTask()
+      const {bundle, account} = await createSessionBundleAndGuestLogin(
+        params,
+        onSessionChange,
+      )
+
+      if (signal.aborted) {
+        disposeBundle(bundle)
+        return
+      }
+      store.dispatch({
+        type: 'switched-to-account',
+        newBundle: bundle,
+        newAccount: account,
+      })
+      ax.metric(
+        'account:loggedIn',
+        {logContext, withPassword: false},
         {session: utils.accountToSessionMetadata(account)},
       )
       addSessionDebugLog({
@@ -654,6 +696,14 @@ export function Provider({children}: React.PropsWithChildren<{}>) {
         a => a.did === state.currentBundleState.did,
       ),
       hasSession: !!state.currentBundleState.did,
+      /*
+       * A guest is recognised by the display handle, because that is the only
+       * trace an anonymous user leaves in a persisted account: it has no
+       * profile row to look up. See `GUEST_HANDLE`.
+       */
+      isGuest:
+        state.accounts.find(a => a.did === state.currentBundleState.did)
+          ?.handle === GUEST_HANDLE,
     }),
     [state],
   )
@@ -662,6 +712,7 @@ export function Provider({children}: React.PropsWithChildren<{}>) {
     () => ({
       createAccount,
       login,
+      loginAsGuest,
       logoutCurrentAccount,
       logoutEveryAccount,
       resumeSession,
@@ -672,6 +723,7 @@ export function Provider({children}: React.PropsWithChildren<{}>) {
     [
       createAccount,
       login,
+      loginAsGuest,
       logoutCurrentAccount,
       logoutEveryAccount,
       resumeSession,

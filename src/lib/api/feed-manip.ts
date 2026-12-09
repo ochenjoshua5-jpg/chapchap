@@ -1,7 +1,6 @@
 import {app} from '#/lexicons'
 import * as bsky from '#/types/bsky'
 import {isPostInLanguage} from '../../locale/helpers'
-import {FALLBACK_MARKER_POST} from './feed/home'
 import {type ReasonFeedSource} from './feed/types'
 
 export type FeedPostNumbering = Pick<
@@ -105,10 +104,12 @@ export class FeedViewPostsSlice {
         ? feedPost.reason.indexedAt
         : post.indexedAt
     }`
-    if (feedPost.post.uri === FALLBACK_MARKER_POST.post.uri) {
-      this.isFallbackMarker = true
-      return
-    }
+    /*
+     * `isFallbackMarker` stays false: this app has no fallback-marker publisher,
+     * so nothing ever produces one. The check that used to live here imported
+     * `FALLBACK_MARKER_POST` from a module that no longer exports it, which read
+     * `.post` of `undefined` and threw for every feed item.
+     */
     if (
       !bsky.isType(app.bsky.feed.post, post.record) ||
       !bsky.matches(app.bsky.feed.post, post.record)

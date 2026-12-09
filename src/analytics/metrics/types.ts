@@ -74,6 +74,7 @@ export type Events = {
       | 'Takendown'
       | 'AgeAssuranceDataUnavailableScreen'
       | 'AgeAssuranceNoAccessScreen'
+      | 'GuestProfile'
     scope: 'current' | 'every'
   }
   'notifications:openApp': {

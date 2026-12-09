@@ -20,7 +20,7 @@ export function LoginForm({
   onPressBack,
   onAttemptSuccess,
   initialMode,
-}: LoginFormProps & {initialMode?: 'signin' | 'signup'}) {
+}: LoginFormProps & {initialMode?: 'signin' | 'signup' | 'guest'}) {
   return (
     <ChapChapLoginForm
       onPressBack={onPressBack}

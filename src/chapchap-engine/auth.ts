@@ -3,11 +3,18 @@ import {sha256} from 'js-sha256'
 import {logger} from '#/logger'
 import {assertSupabaseConfig} from '#/lib/supabaseConfig'
 import {NETWORK_DID} from './feeds'
+import {GUEST_HANDLE} from './guest'
 
 type Fetcher = typeof fetch
 type School = {id: string; handle_suffix: string}
 type Profile = {id: string; handle: string}
-type AuthUser = {id: string; email?: string; email_confirmed_at?: string}
+type AuthUser = {
+  id: string
+  email?: string
+  email_confirmed_at?: string
+  /** GoTrue marks anonymous (guest) users; they never have a profile row. */
+  is_anonymous?: boolean
+}
 type AuthResult = {
   access_token?: string
   refresh_token?: string
@@ -227,6 +234,32 @@ export function createAuthRouter(config: AuthConfig) {
     return result[0]
   }
 
+  /**
+   * Resolve the profile behind an auth user, tolerating guests.
+   *
+   * Guests are anonymous GoTrue users with no `chapchap_profiles` row; their
+   * read access comes from a `chapchap_guest_grants` row instead (migration
+   * 009). A missing profile is therefore only fatal for enrolled accounts, so
+   * a guest falls back to the fixed display handle and its own derived DID.
+   */
+  async function profileOrGuest(
+    user: AuthUser,
+    accessToken: string,
+  ): Promise<Profile> {
+    try {
+      return await profileBy('id', user.id, accessToken)
+    } catch (error) {
+      if (
+        user.is_anonymous &&
+        error instanceof AuthError &&
+        error.code === 'AccountNotFound'
+      ) {
+        return {id: user.id, handle: GUEST_HANDLE}
+      }
+      throw error
+    }
+  }
+
   async function sessionResult(result: AuthResult) {
     if (!result.access_token || !result.refresh_token || !result.user?.id) {
       throw new AuthError(
@@ -234,7 +267,7 @@ export function createAuthRouter(config: AuthConfig) {
         'Account created; confirm your email before signing in',
       )
     }
-    const profile = await profileBy('id', result.user.id, result.access_token)
+    const profile = await profileOrGuest(result.user, result.access_token)
     return {
       did: didForUser(profile.id),
       handle: profile.handle,
@@ -380,7 +413,7 @@ export function createAuthRouter(config: AuthConfig) {
               401,
             )
           const user = await request<AuthUser>('/auth/v1/user', {}, token)
-          const profile = await profileBy('id', user.id, token)
+          const profile = await profileOrGuest(user, token)
           output = {
             did: didForUser(profile.id),
             handle: profile.handle,

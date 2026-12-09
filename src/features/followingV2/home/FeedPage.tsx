@@ -78,7 +78,7 @@ export function FeedPage({
   }
   const feedInfo = feedInfoProp ?? createFollowingFeedSourceInfo()
   const ax = useAnalytics()
-  const {hasSession} = useSession()
+  const {hasSession, isGuest} = useSession()
   const {_} = useLingui()
   const navigation = useNavigation<NavigationProp<CommonNavigatorParams>>()
   const isScreenFocused = useIsFocused()
@@ -196,7 +196,8 @@ export function FeedPage({
           />
         )}
 
-      {hasSession && (
+      {/* A guest can read the feed but cannot write: migration 009 refuses it. */}
+      {hasSession && !isGuest && (
         <FAB
           testID="composeFAB"
           onPress={onPressCompose}
