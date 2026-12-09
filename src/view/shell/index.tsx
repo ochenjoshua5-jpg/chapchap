@@ -34,6 +34,7 @@ import {InAppBrowserConsentDialog} from '#/components/dialogs/InAppBrowserConsen
 import {LinkWarningDialog} from '#/components/dialogs/LinkWarning'
 import {MutedWordsDialog} from '#/components/dialogs/MutedWords'
 import {NuxDialogs} from '#/components/dialogs/nuxs'
+import {GuestSignupDialog} from '#/components/dialogs/GuestSignup'
 import {SigninDialog} from '#/components/dialogs/Signin'
 import {Lightbox} from '#/components/Lightbox'
 import {GlobalReportDialog} from '#/components/moderation/ReportDialog'
@@ -112,6 +113,7 @@ function ShellInner() {
       <Composer />
       <MutedWordsDialog />
       <SigninDialog />
+      <GuestSignupDialog />
       <EmailDialog />
       <AgeAssuranceRedirectDialog />
       <InAppBrowserConsentDialog />

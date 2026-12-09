@@ -1,13 +1,25 @@
 import {sha256} from 'js-sha256'
 
 import {logger} from '#/logger'
+import {
+  ACCESS_CODE_LOCKED_MESSAGE,
+  ACCESS_CODE_REJECTED_MESSAGE,
+  normalizeAccessCode,
+} from '#/lib/accessCode'
 import {assertSupabaseConfig} from '#/lib/supabaseConfig'
 import {NETWORK_DID} from './feeds'
+import {GUEST_HANDLE} from './guest'
 
 type Fetcher = typeof fetch
 type School = {id: string; handle_suffix: string}
 type Profile = {id: string; handle: string}
-type AuthUser = {id: string; email?: string; email_confirmed_at?: string}
+type AuthUser = {
+  id: string
+  email?: string
+  email_confirmed_at?: string
+  /** GoTrue marks anonymous (guest) users; they never have a profile row. */
+  is_anonymous?: boolean
+}
 type AuthResult = {
   access_token?: string
   refresh_token?: string
@@ -120,16 +132,17 @@ export function describeAuthFailure(
   if (has(/invalid login credentials|invalid[_ ]grant|invalid credentials/)) {
     return {code: 'InvalidCredentials', message: 'Wrong email or password.'}
   }
+  // Guessing limit (migration 010). Checked before the invalid-code case so a
+  // lockout is never mistaken for "that code was wrong".
+  if (has(/too many attempts|too many tries/)) {
+    return {code: 'TooManyAttempts', message: ACCESS_CODE_LOCKED_MESSAGE}
+  }
   if (
     has(
       /(invalid|incorrect|missing|wrong).{0,20}(access|invite|school)( |-)?code|invalid school/,
     )
   ) {
-    return {
-      code: 'InvalidAccessCode',
-      message:
-        'That school access code was not accepted. Check it and try again.',
-    }
+    return {code: 'InvalidAccessCode', message: ACCESS_CODE_REJECTED_MESSAGE}
   }
   if (has(/password should be at least|password is too short|weak password/)) {
     // Supabase already says "Password should be at least N characters."
@@ -227,6 +240,32 @@ export function createAuthRouter(config: AuthConfig) {
     return result[0]
   }
 
+  /**
+   * Resolve the profile behind an auth user, tolerating guests.
+   *
+   * Guests are anonymous GoTrue users with no `chapchap_profiles` row; their
+   * read access comes from a `chapchap_guest_grants` row instead (migration
+   * 009). A missing profile is therefore only fatal for enrolled accounts, so
+   * a guest falls back to the fixed display handle and its own derived DID.
+   */
+  async function profileOrGuest(
+    user: AuthUser,
+    accessToken: string,
+  ): Promise<Profile> {
+    try {
+      return await profileBy('id', user.id, accessToken)
+    } catch (error) {
+      if (
+        user.is_anonymous &&
+        error instanceof AuthError &&
+        error.code === 'AccountNotFound'
+      ) {
+        return {id: user.id, handle: GUEST_HANDLE}
+      }
+      throw error
+    }
+  }
+
   async function sessionResult(result: AuthResult) {
     if (!result.access_token || !result.refresh_token || !result.user?.id) {
       throw new AuthError(
@@ -234,7 +273,7 @@ export function createAuthRouter(config: AuthConfig) {
         'Account created; confirm your email before signing in',
       )
     }
-    const profile = await profileBy('id', result.user.id, result.access_token)
+    const profile = await profileOrGuest(result.user, result.access_token)
     return {
       did: didForUser(profile.id),
       handle: profile.handle,
@@ -299,7 +338,11 @@ export function createAuthRouter(config: AuthConfig) {
                   0,
                   -school.handle_suffix.length,
                 ),
-                chapchap_invite_code: body.inviteCode,
+                // Normalised once, at the wire boundary: the trigger compares
+                // against sha256(lowercase code).
+                chapchap_invite_code: normalizeAccessCode(
+                  typeof body.inviteCode === 'string' ? body.inviteCode : '',
+                ),
               },
             }),
           })
@@ -380,7 +423,7 @@ export function createAuthRouter(config: AuthConfig) {
               401,
             )
           const user = await request<AuthUser>('/auth/v1/user', {}, token)
-          const profile = await profileBy('id', user.id, token)
+          const profile = await profileOrGuest(user, token)
           output = {
             did: didForUser(profile.id),
             handle: profile.handle,

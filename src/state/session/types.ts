@@ -10,6 +10,11 @@ export type SessionStateContext = {
   accounts: SessionAccount[]
   currentAccount: SessionAccount | undefined
   hasSession: boolean
+  /**
+   * True for a read-only guest session: an anonymous Supabase user with no
+   * school profile. Screens use it to hide write surfaces.
+   */
+  isGuest: boolean
 }
 
 export type SessionApiContext = {
@@ -33,6 +38,18 @@ export type SessionApiContext = {
       password: string
       authFactorToken?: string | undefined
     },
+    logContext: Metrics['account:loggedIn']['logContext'],
+  ) => Promise<void>
+  /**
+   * Enter ChapChap read-only, as a guest of one school.
+   *
+   * Creates (or reuses) the anonymous Supabase user, redeems the school access
+   * code for a grant, and switches to the resulting session. A rejected code
+   * throws with the exact wording the login form shows, and leaves the app
+   * logged out.
+   */
+  loginAsGuest: (
+    props: {schoolId: string; code: string},
     logContext: Metrics['account:loggedIn']['logContext'],
   ) => Promise<void>
   logoutCurrentAccount: (

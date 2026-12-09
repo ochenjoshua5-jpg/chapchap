@@ -34,7 +34,7 @@ import {emitSoftReset} from '#/state/events'
 import {useModerationInboxUnreadCountQuery} from '#/state/queries/moderation-inbox'
 import {useUnreadNotifications} from '#/state/queries/notifications/unread'
 import {useProfileQuery} from '#/state/queries/profile'
-import {type SessionAccount, useSession} from '#/state/session'
+import {type SessionAccount, useRequireAuth, useSession} from '#/state/session'
 import {useSetDrawerOpen} from '#/state/shell'
 import {formatCount} from '#/view/com/util/numeric/format'
 import {UserAvatar} from '#/view/com/util/UserAvatar'
@@ -68,9 +68,7 @@ import {
   MagnifyingGlass_Filled_Stroke2_Corner0_Rounded as MagnifyingGlassFilledIcon,
   MagnifyingGlass_Stroke2_Corner0_Rounded as MagnifyingGlassIcon,
 } from '#/components/icons/MagnifyingGlass'
-import {
-  Message_Stroke2_Corner0_Rounded as MessageIcon,
-} from '#/components/icons/Message'
+import {Message_Stroke2_Corner0_Rounded as MessageIcon} from '#/components/icons/Message'
 import {SettingsGear2_Stroke2_Corner0_Rounded as SettingsIcon} from '#/components/icons/Settings'
 import {
   UserCircle_Filled_Corner0_Rounded as UserCircleFilledIcon,
@@ -222,6 +220,7 @@ let DrawerContent = ({}: React.PropsWithoutRef<{}>): React.ReactNode => {
     isAtMyProfile,
   } = useNavigationTabState()
   const {hasSession, currentAccount} = useSession()
+  const requireAuth = useRequireAuth()
   const inviteFriendsControl = useDialogControl()
   const isAtmosphereEnabled = ax.features.enabled(
     ax.features.AtmosphereScreenEnable,
@@ -270,9 +269,10 @@ let DrawerContent = ({}: React.PropsWithoutRef<{}>): React.ReactNode => {
 
   const onPressSearch = useCallback(() => onPressTab('Search'), [onPressTab])
 
+  // A guest has no notifications to read; ask them to make an account first.
   const onPressNotifications = useCallback(
-    () => onPressTab('Notifications'),
-    [onPressTab],
+    () => requireAuth(() => onPressTab('Notifications')),
+    [onPressTab, requireAuth],
   )
 
   const onPressProfile = useCallback(() => {

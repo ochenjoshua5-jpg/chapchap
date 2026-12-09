@@ -40,6 +40,7 @@ import {FAB} from '#/view/com/util/fab/FAB'
 import {type ListRef} from '#/view/com/util/List'
 import {ProfileHeader, ProfileHeaderLoading} from '#/screens/Profile/Header'
 import {getProfileBannerSafeAreaCoverHeight} from '#/screens/Profile/Header/layout'
+import {GuestProfile} from '#/screens/Profile/GuestProfile'
 import {ProfileFeedSection} from '#/screens/Profile/Sections/Feed'
 import {ProfileLabelsSection} from '#/screens/Profile/Sections/Labels'
 import {atoms as a, useBreakpoints, useTheme} from '#/alf'
@@ -64,14 +65,25 @@ export function ProfileScreen(props: Props) {
   const t = useTheme()
   const {gtMobile} = useBreakpoints()
   const {top: topInset} = useSafeAreaInsets()
+  const {currentAccount, isGuest} = useSession()
   const safeAreaCoverHeight = getProfileBannerSafeAreaCoverHeight({
     gtMobile,
     topInset,
   })
+  /*
+   * A guest has no profile row, so its own route would 404 on the actor the nav
+   * always links to. Detect it here, before any profile query runs.
+   */
+  const name =
+    props.route.params.name === 'me'
+      ? currentAccount?.did
+      : props.route.params.name
+  const isGuestSelf =
+    isGuest && (name === currentAccount?.handle || name === currentAccount?.did)
 
   return (
     <Layout.Screen testID="profileScreen" style={[a.pt_0]}>
-      <ProfileScreenInner {...props} />
+      {isGuestSelf ? <GuestProfile /> : <ProfileScreenInner {...props} />}
       {safeAreaCoverHeight > 0 && (
         <Layout.Center
           pointerEvents="none"

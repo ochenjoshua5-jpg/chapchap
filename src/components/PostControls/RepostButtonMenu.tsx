@@ -34,11 +34,13 @@ export function RepostButtonMenu({
 }: RepostButtonProps): React.ReactNode {
   const t = useTheme()
   const {t: l} = useLingui()
-  const {hasSession} = useSession()
+  const {hasSession, isGuest} = useSession()
   const requireAuth = useRequireAuth()
   const formatPostStatCount = useFormatPostStatCount()
 
-  return hasSession ? (
+  // A guest has a session but no write access: show the plain button so the tap
+  // lands on the "create an account" sheet instead of a menu of dead actions.
+  return hasSession && !isGuest ? (
     <EventStopper onKeyDown={false}>
       <Menu.Root>
         <Menu.Trigger label={l`Repost or quote post`}>
@@ -80,7 +82,7 @@ export function RepostButtonMenu({
                   : l({message: `Repost`, context: 'action'})
               }
               testID="repostDropdownRepostBtn"
-              onPress={onRepost}>
+              onPress={() => requireAuth(onRepost)}>
               <Menu.ItemText>
                 {isReposted
                   ? l`Undo repost`
@@ -94,7 +96,7 @@ export function RepostButtonMenu({
                 embeddingDisabled ? l`Quote posts disabled` : l`Quote post`
               }
               testID="repostDropdownQuoteBtn"
-              onPress={onQuote}>
+              onPress={() => requireAuth(onQuote)}>
               <Menu.ItemText>
                 {embeddingDisabled ? l`Quote posts disabled` : l`Quote post`}
               </Menu.ItemText>
@@ -106,6 +108,7 @@ export function RepostButtonMenu({
     </EventStopper>
   ) : (
     <PostControlButton
+      testID="repostBtn"
       onPress={() => requireAuth(() => {})}
       active={isReposted}
       activeColor={t.palette.positive_500}

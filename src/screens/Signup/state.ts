@@ -3,6 +3,7 @@ import {LayoutAnimation} from 'react-native'
 import {useLingui} from '@lingui/react/macro'
 import * as EmailValidator from 'email-validator'
 
+import {ACCESS_CODE_REJECTED_MESSAGE} from '#/lib/accessCode'
 import {CHAPCHAP_SERVICE} from '#/lib/constants'
 import {cleanError, isNetworkError} from '#/lib/strings/errors'
 import {createFullHandle} from '#/lib/strings/handles'
@@ -337,7 +338,7 @@ export function useSubmitSignup() {
             handle: createFullHandle(state.handle, state.userDomain),
             password: state.password,
             birthDate: dateOfBirth,
-            inviteCode: state.inviteCode.trim(),
+            inviteCode: state.inviteCode,
             verificationCode,
           },
           {
@@ -363,7 +364,7 @@ export function useSubmitSignup() {
         ) {
           dispatch({
             type: 'setError',
-            value: l`Invite code not accepted. Check that you input it correctly and try again.`,
+            value: ACCESS_CODE_REJECTED_MESSAGE,
             field: 'invite-code',
           })
           dispatch({type: 'setStep', value: SignupStep.INFO})

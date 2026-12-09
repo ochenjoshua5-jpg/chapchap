@@ -18,6 +18,7 @@ import {
   NETWORK_DID,
 } from './feeds'
 import {didForUser} from './auth'
+import {GUEST_HANDLE, GUEST_READ_ONLY_MESSAGE} from './guest'
 
 type ProfileRow = {
   id: string
@@ -157,30 +158,114 @@ async function request<T>(
 }
 
 async function currentUserId(c: ReturnType<typeof cfg>, accessToken: string) {
-  const user = await request<{id: string; email?: string}>(
+  return (await currentUser(c, accessToken)).id
+}
+
+/** The Supabase auth user behind an access token. */
+async function currentUser(
+  c: ReturnType<typeof cfg>,
+  accessToken: string,
+): Promise<{id: string; isGuest: boolean}> {
+  const user = await request<{
+    id: string
+    email?: string
+    is_anonymous?: boolean
+  }>(c, '/auth/v1/user', {}, accessToken)
+  if (!user?.id) throw new Error('Unable to resolve current user')
+  return {id: user.id, isGuest: Boolean(user.is_anonymous)}
+}
+
+/**
+ * The identity a request runs as.
+ *
+ * Enrolled accounts have a profile row, which is what scopes them to a school.
+ * Guests are anonymous auth users with no profile at all; their reads are
+ * scoped by the row-level security policies from migration 009 instead, so
+ * `profile` stays null and nothing here may dereference it without checking.
+ */
+type Viewer = {
+  userId: string
+  isGuest: boolean
+  profile: ProfileRow | null
+}
+
+async function viewerFor(
+  c: ReturnType<typeof cfg>,
+  accessToken: string,
+): Promise<Viewer> {
+  const user = await currentUser(c, accessToken)
+  const profiles = await request<ProfileRow[]>(
     c,
-    '/auth/v1/user',
+    `/rest/v1/chapchap_profiles?select=*&id=eq.${encodeURIComponent(user.id)}&limit=1`,
     {},
     accessToken,
   )
-  if (!user?.id) throw new Error('Unable to resolve current user')
-  return user.id
+  const profile = profiles?.[0] ?? null
+  // A password account without a profile is still an unenrolled account, not a
+  // guest: only an anonymous auth user is allowed to be profile-less.
+  if (!profile && !user.isGuest)
+    throw new Error('Current user is not enrolled in a school')
+  return {userId: user.id, isGuest: user.isGuest || !profile, profile}
 }
 
+/**
+ * Resolve the enrolled profile of the requesting account.
+ *
+ * Every write goes through this, which is what keeps guests read-only on the
+ * client as well: the database refuses guest writes, and failing here with the
+ * guest wording keeps the surface legible instead of returning a bare 500.
+ */
 async function profileForUser(
   c: ReturnType<typeof cfg>,
   accessToken: string,
 ): Promise<ProfileRow> {
-  const userId = await currentUserId(c, accessToken)
-  const profiles = await request<ProfileRow[]>(
-    c,
-    `/rest/v1/chapchap_profiles?select=*&id=eq.${encodeURIComponent(userId)}&limit=1`,
-    {},
-    accessToken,
-  )
-  if (!profiles?.[0])
-    throw new Error('Current user is not enrolled in a school')
-  return profiles[0]
+  const viewer = await viewerFor(c, accessToken)
+  if (!viewer.profile) throw new Error(GUEST_READ_ONLY_MESSAGE)
+  return viewer.profile
+}
+
+/**
+ * The viewer's own like/repost URIs, keyed by post id.
+ *
+ * Guests have no rows in either table, so they short-circuit to empty maps
+ * rather than querying with a null actor id.
+ */
+async function viewerReactions(
+  c: ReturnType<typeof cfg>,
+  viewer: Viewer,
+  accessToken: string,
+  viewerDid: string,
+): Promise<PostViewContext> {
+  const likesByPost = new Map<string, string>()
+  const repostsByPost = new Map<string, string>()
+  if (!viewer.profile) return {viewerDid, likesByPost, repostsByPost}
+  const [likes, reposts] = await Promise.all([
+    request<LikeRow[]>(
+      c,
+      `/rest/v1/chapchap_post_likes?select=post_id&actor_id=eq.${encodeURIComponent(viewer.profile.id)}`,
+      {},
+      accessToken,
+    ),
+    request<RepostRow[]>(
+      c,
+      `/rest/v1/chapchap_post_reposts?select=post_id&actor_id=eq.${encodeURIComponent(viewer.profile.id)}`,
+      {},
+      accessToken,
+    ),
+  ])
+  for (const like of likes || []) {
+    likesByPost.set(
+      like.post_id,
+      `at://${viewerDid}/app.bsky.feed.like/${like.post_id}`,
+    )
+  }
+  for (const repost of reposts || []) {
+    repostsByPost.set(
+      repost.post_id,
+      `at://${viewerDid}/app.bsky.feed.repost/${repost.post_id}`,
+    )
+  }
+  return {viewerDid, likesByPost, repostsByPost}
 }
 
 /** Record a notification triggered by the current actor. */
@@ -320,40 +405,74 @@ function profileViewFor(
   }
 }
 
-/** Fetch every profile (and school names) in the current user's network. */
+/**
+ * Fetch every profile (and school names) the viewer can read.
+ *
+ * Enrolled accounts are scoped by their own school's network. Guests have no
+ * school to look up, so they read the whole catalog and let the migration-009
+ * policies narrow the profiles to their grant's network - the client never
+ * decides which network a guest may see.
+ */
 async function networkProfiles(
   c: ReturnType<typeof cfg>,
   accessToken: string,
-): Promise<{rows: ProfileRow[]; schools: Record<string, string>}> {
-  const profile = await profileForUser(c, accessToken)
-  const school = await request<{network_id: string}[]>(
+): Promise<{
+  rows: ProfileRow[]
+  schools: Record<string, string>
+  viewer: Viewer
+}> {
+  const viewer = await viewerFor(c, accessToken)
+  if (viewer.profile) {
+    const school = await request<{network_id: string}[]>(
+      c,
+      `/rest/v1/chapchap_schools?select=network_id&id=eq.${encodeURIComponent(viewer.profile.school_id)}&limit=1`,
+      {},
+      accessToken,
+    )
+    const networkId = school?.[0]?.network_id
+    if (!networkId) return {rows: [], schools: {}, viewer}
+    const networkSchools = await request<{id: string; name: string}[]>(
+      c,
+      `/rest/v1/chapchap_schools?select=id%2Cname&network_id=eq.${encodeURIComponent(networkId)}`,
+      {},
+      accessToken,
+    )
+    const schools = Object.fromEntries(
+      (networkSchools || []).map(s => [s.id, s.name]),
+    )
+    const schoolIds = Object.keys(schools)
+    if (!schoolIds.length) return {rows: [], schools, viewer}
+    const rows = await request<ProfileRow[]>(
+      c,
+      `/rest/v1/chapchap_profiles?select=*&school_id=in.(${schoolIds.map(encodeURIComponent).join(',')})`,
+      {},
+      accessToken,
+    )
+    return {
+      rows: (rows || []).sort((a, b) => a.handle.localeCompare(b.handle)),
+      schools,
+      viewer,
+    }
+  }
+  const allSchools = await request<{id: string; name: string}[]>(
     c,
-    `/rest/v1/chapchap_schools?select=network_id&id=eq.${encodeURIComponent(profile.school_id)}&limit=1`,
-    {},
-    accessToken,
-  )
-  const networkId = school?.[0]?.network_id
-  if (!networkId) return {rows: [], schools: {}}
-  const networkSchools = await request<{id: string; name: string}[]>(
-    c,
-    `/rest/v1/chapchap_schools?select=id%2Cname&network_id=eq.${encodeURIComponent(networkId)}`,
+    '/rest/v1/chapchap_schools?select=id%2Cname',
     {},
     accessToken,
   )
   const schools = Object.fromEntries(
-    (networkSchools || []).map(s => [s.id, s.name]),
+    (allSchools || []).map(s => [s.id, s.name]),
   )
-  const schoolIds = Object.keys(schools)
-  if (!schoolIds.length) return {rows: [], schools}
   const rows = await request<ProfileRow[]>(
     c,
-    `/rest/v1/chapchap_profiles?select=*&school_id=in.(${schoolIds.map(encodeURIComponent).join(',')})`,
+    '/rest/v1/chapchap_profiles?select=*',
     {},
     accessToken,
   )
   return {
     rows: (rows || []).sort((a, b) => a.handle.localeCompare(b.handle)),
     schools,
+    viewer,
   }
 }
 
@@ -420,17 +539,37 @@ async function postView(
   ctx: PostViewContext,
 ): Promise<app.bsky.feed.defs.PostView> {
   const authorDid = didForUser(author.id)
-  const record = row.record ?? {text: row.body, createdAt: row.created_at}
+  const stored = (row.record ?? {
+    text: row.body,
+    createdAt: row.created_at,
+  }) as app.bsky.feed.post.Main
+  /*
+   * The `$type` is what makes the client recognise this as a post record: the
+   * feed tuner checks `isType(app.bsky.feed.post, record)` and silently drops
+   * the item when it is missing, which looks exactly like an empty feed.
+   */
+  const record: app.bsky.feed.post.Main = {
+    ...stored,
+    $type: 'app.bsky.feed.post',
+  }
   const uri = `at://${authorDid}/app.bsky.feed.post/${row.id}`
-  // The lexicon types these as optional AT-URIs, but the app (and the engine's
-  // own tests) expect an explicit null when the viewer has not reacted.
-  const viewer = {
-    $type: 'app.bsky.actor.defs#viewerState' as const,
-    like: ctx.likesByPost.get(row.id) ?? null,
-    repost: ctx.repostsByPost.get(row.id) ?? null,
+  /*
+   * The `$type` is `app.bsky.feed.defs#viewerState`, not the actor one: a post
+   * view's `viewer` is the feed-viewer union member, and the client rejects the
+   * whole response when it is wrong.
+   *
+   * Unreaction is `undefined`, never `null`. The lexicon types these as optional
+   * AT-URI strings, so a null fails response validation and takes the entire
+   * feed down with it; the app reads them with `Boolean(post.viewer?.like)`,
+   * which treats both the same.
+   */
+  const viewer: app.bsky.feed.defs.ViewerState = {
+    $type: 'app.bsky.feed.defs#viewerState' as const,
+    like: ctx.likesByPost.get(row.id) as AtUriString | undefined,
+    repost: ctx.repostsByPost.get(row.id) as AtUriString | undefined,
     pinned: false,
     bookmarked: false,
-  } as unknown as app.bsky.feed.defs.ViewerState
+  }
   return {
     $type: 'app.bsky.feed.defs#postView' as const,
     uri: uri as AtUriString,
@@ -509,10 +648,21 @@ export function createChapchapData(
 
     /** Get private preferences attached to the current account. */
     async getPreferences(accessToken: string) {
-      const profile = await profileForUser(c, accessToken)
+      const viewer = await viewerFor(c, accessToken)
+      /*
+       * Preferences hang off a profile row, which guests do not have. They get
+       * the new-account defaults instead of an error on every launch.
+       *
+       * The saved-feeds entry is load-bearing, not cosmetic: the client treats
+       * "no savedFeedsPrefV2 and no v1 pref" as a first-run migration and writes
+       * the defaults back with putPreferences. A guest write is refused by
+       * migration 009, so an empty list here would leave the Home screen stuck
+       * on a preferences error.
+       */
+      if (!viewer.profile) return {preferences: [defaultSavedFeeds()]}
       const rows = await request<{key: string; value: unknown}[]>(
         c,
-        `/rest/v1/chapchap_preferences?select=key%2Cvalue&profile_id=eq.${encodeURIComponent(profile.id)}`,
+        `/rest/v1/chapchap_preferences?select=key%2Cvalue&profile_id=eq.${encodeURIComponent(viewer.profile.id)}`,
         {},
         accessToken,
       )
@@ -550,14 +700,19 @@ export function createChapchapData(
 
     /** Get a detailed profile view of an actor (handle or did). */
     async getProfile({actor}: {actor: string}, accessToken: string) {
-      const profile = await profileForUser(c, accessToken)
-      const {rows, schools} = await networkProfiles(c, accessToken)
+      const {rows, schools, viewer} = await networkProfiles(c, accessToken)
+      const viewerDid = didForUser(viewer.userId)
       const row = resolveActor(actor, rows)
       if (!row) throw new Error('NotFound')
       const did = didForUser(row.id)
-      const viewerDid = didForUser(profile.id)
-      const following = await isFollowing(c, profile.id, row.id, accessToken)
-      const followedBy = await isFollowing(c, row.id, profile.id, accessToken)
+      // Guests follow nobody, so the relationship lookups are skipped rather
+      // than run against a profile id they do not have.
+      const following = viewer.profile
+        ? await isFollowing(c, viewer.profile.id, row.id, accessToken)
+        : false
+      const followedBy = viewer.profile
+        ? await isFollowing(c, row.id, viewer.profile.id, accessToken)
+        : false
       return profileViewFor(
         row,
         did,
@@ -570,9 +725,8 @@ export function createChapchapData(
 
     /** Get profile views for a list of actors. */
     async getProfiles({actors}: {actors: string[]}, accessToken: string) {
-      const profile = await profileForUser(c, accessToken)
-      const {rows, schools} = await networkProfiles(c, accessToken)
-      const viewerDid = didForUser(profile.id)
+      const {rows, schools, viewer} = await networkProfiles(c, accessToken)
+      const viewerDid = didForUser(viewer.userId)
       const views: app.bsky.actor.defs.ProfileView[] = []
       for (const actor of actors) {
         const row = resolveActor(actor, rows)
@@ -626,8 +780,10 @@ export function createChapchapData(
       }: {limit?: number; cursor?: string; seenAt?: string},
       accessToken: string,
     ) {
-      const profile = await profileForUser(c, accessToken)
-      const {schools} = await networkProfiles(c, accessToken)
+      const {schools, viewer} = await networkProfiles(c, accessToken)
+      // Notifications are addressed to a profile; a guest has none to address.
+      if (!viewer.profile) return {cursor: undefined, notifications: []}
+      const profile = viewer.profile
       let query = `/rest/v1/chapchap_notifications?select=*&recipient_id=eq.${encodeURIComponent(profile.id)}&order=created_at.desc&limit=${limit}`
       if (cursor) query += `&created_at=lt.${encodeURIComponent(cursor)}`
       if (seenAt) query += `&created_at=lte.${encodeURIComponent(seenAt)}`
@@ -689,7 +845,9 @@ export function createChapchapData(
 
     /** Count unread notifications for the requesting account. */
     async getUnreadCount({seenAt}: {seenAt?: string}, accessToken: string) {
-      const profile = await profileForUser(c, accessToken)
+      const viewer = await viewerFor(c, accessToken)
+      if (!viewer.profile) return {count: 0}
+      const profile = viewer.profile
       let query = `/rest/v1/chapchap_notifications?select=count&recipient_id=eq.${encodeURIComponent(profile.id)}&read_at=is.null`
       if (seenAt) query += `&created_at=gt.${encodeURIComponent(seenAt)}`
       const rows = await request<{count: string}[]>(c, query, {}, accessToken)
@@ -698,7 +856,11 @@ export function createChapchapData(
 
     /** Mark the requesting account's notifications as seen. */
     async updateSeen({seenAt}: {seenAt: string}, accessToken: string) {
-      const profile = await profileForUser(c, accessToken)
+      const viewer = await viewerFor(c, accessToken)
+      // Never a write for a guest: they have no notifications, and the database
+      // would reject the update anyway.
+      if (!viewer.profile) return {}
+      const profile = viewer.profile
       await request(
         c,
         '/rest/v1/chapchap_notifications?read_at=is.null&recipient_id=eq.' +
@@ -712,8 +874,8 @@ export function createChapchapData(
     /** Hydrate a list of posts by AT-URI. */
     async getPosts({uris}: {uris: string[]}, accessToken: string) {
       if (!uris.length) return {posts: [] as app.bsky.feed.defs.PostView[]}
-      const profile = await profileForUser(c, accessToken)
-      const viewerDid = didForUser(profile.id)
+      const viewer = await viewerFor(c, accessToken)
+      const viewerDid = didForUser(viewer.userId)
       const rkeys = uris.map(u => u.split('/').pop()!).filter(Boolean)
       const filter = rkeys
         .map(id => `id=eq.${encodeURIComponent(id)}`)
@@ -733,31 +895,7 @@ export function createChapchapData(
         accessToken,
       )
       const byAuthor = new Map((authors || []).map(a => [a.id, a]))
-      const likes = await request<{post_id: string}[]>(
-        c,
-        `/rest/v1/chapchap_post_likes?select=post_id&actor_id=eq.${encodeURIComponent(profile.id)}`,
-        {},
-        accessToken,
-      )
-      const reposts = await request<{post_id: string}[]>(
-        c,
-        `/rest/v1/chapchap_post_reposts?select=post_id&actor_id=eq.${encodeURIComponent(profile.id)}`,
-        {},
-        accessToken,
-      )
-      const likesByPost = new Map(
-        (likes || []).map(l => [
-          l.post_id,
-          `at://${viewerDid}/app.bsky.feed.like/${l.post_id}`,
-        ]),
-      )
-      const repostsByPost = new Map(
-        (reposts || []).map(r => [
-          r.post_id,
-          `at://${viewerDid}/app.bsky.feed.repost/${r.post_id}`,
-        ]),
-      )
-      const ctx: PostViewContext = {viewerDid, likesByPost, repostsByPost}
+      const ctx = await viewerReactions(c, viewer, accessToken, viewerDid)
       const posts: app.bsky.feed.defs.PostView[] = []
       for (const uri of uris) {
         const rkey = uri.split('/').pop()!
@@ -785,35 +923,58 @@ export function createChapchapData(
       }: {limit?: number; cursor?: string; since?: string} = {},
       accessToken: string,
     ) {
-      const profile = await profileForUser(c, accessToken)
-      const viewerDid = didForUser(profile.id)
-      const school = await request<{network_id: string}[]>(
-        c,
-        `/rest/v1/chapchap_schools?select=network_id&id=eq.${encodeURIComponent(profile.school_id)}&limit=1`,
-        {},
-        accessToken,
-      )
-      const networkId = school?.[0]?.network_id
-      if (!networkId)
+      const viewer = await viewerFor(c, accessToken)
+      const viewerDid = didForUser(viewer.userId)
+      /*
+       * Both audiences end up with the ids of the profiles they can read: an
+       * enrolled account from its school's network, a guest from whatever the
+       * migration-009 policies return. The in-list is only a convenience there;
+       * the database is what decides the network.
+       */
+      let authorIds: string[]
+      if (viewer.profile) {
+        const school = await request<{network_id: string}[]>(
+          c,
+          `/rest/v1/chapchap_schools?select=network_id&id=eq.${encodeURIComponent(viewer.profile.school_id)}&limit=1`,
+          {},
+          accessToken,
+        )
+        const networkId = school?.[0]?.network_id
+        if (!networkId)
+          return {
+            feed: [] as app.bsky.feed.defs.FeedViewPost[],
+            cursor: undefined,
+          }
+        const networkSchools = await request<{id: string}[]>(
+          c,
+          `/rest/v1/chapchap_schools?select=id&network_id=eq.${encodeURIComponent(networkId)}`,
+          {},
+          accessToken,
+        )
+        const schoolIds = (networkSchools || []).map(s => s.id)
+        const members = await request<{id: string}[]>(
+          c,
+          `/rest/v1/chapchap_profiles?select=id&school_id=in.(${schoolIds.map(encodeURIComponent).join(',')})`,
+          {},
+          accessToken,
+        )
+        authorIds = (members || []).map(p => p.id)
+      } else {
+        const visible = await request<{id: string}[]>(
+          c,
+          '/rest/v1/chapchap_profiles?select=id',
+          {},
+          accessToken,
+        )
+        authorIds = (visible || []).map(p => p.id)
+      }
+      // An expired or missing guest grant leaves nothing visible; skip the
+      // empty `in.()` filter, which PostgREST would reject.
+      if (!authorIds.length)
         return {
           feed: [] as app.bsky.feed.defs.FeedViewPost[],
           cursor: undefined,
         }
-
-      const networkSchools = await request<{id: string}[]>(
-        c,
-        `/rest/v1/chapchap_schools?select=id&network_id=eq.${encodeURIComponent(networkId)}`,
-        {},
-        accessToken,
-      )
-      const schoolIds = (networkSchools || []).map(s => s.id)
-      const networkProfiles = await request<{id: string}[]>(
-        c,
-        `/rest/v1/chapchap_profiles?select=id&school_id=in.(${schoolIds.map(encodeURIComponent).join(',')})`,
-        {},
-        accessToken,
-      )
-      const authorIds = (networkProfiles || []).map(p => p.id)
       let query = `/rest/v1/chapchap_posts?select=*&author_id=in.(${authorIds.map(encodeURIComponent).join(',')})&order=created_at.desc&limit=${limit}`
       if (since) query += `&created_at=gt.${encodeURIComponent(since)}`
       else if (cursor) query += `&created_at=lt.${encodeURIComponent(cursor)}`
@@ -831,31 +992,7 @@ export function createChapchapData(
         accessToken,
       )
       const byAuthor = new Map((authors || []).map(a => [a.id, a]))
-      const likes = await request<LikeRow[]>(
-        c,
-        `/rest/v1/chapchap_post_likes?select=post_id&actor_id=eq.${encodeURIComponent(profile.id)}`,
-        {},
-        accessToken,
-      )
-      const reposts = await request<RepostRow[]>(
-        c,
-        `/rest/v1/chapchap_post_reposts?select=post_id&actor_id=eq.${encodeURIComponent(profile.id)}`,
-        {},
-        accessToken,
-      )
-      const likesByPost = new Map(
-        (likes || []).map(l => [
-          l.post_id,
-          `at://${viewerDid}/app.bsky.feed.like/${l.post_id}`,
-        ]),
-      )
-      const repostsByPost = new Map(
-        (reposts || []).map(r => [
-          r.post_id,
-          `at://${viewerDid}/app.bsky.feed.repost/${r.post_id}`,
-        ]),
-      )
-      const ctx: PostViewContext = {viewerDid, likesByPost, repostsByPost}
+      const ctx = await viewerReactions(c, viewer, accessToken, viewerDid)
       const feed: app.bsky.feed.defs.FeedViewPost[] = []
       for (const row of rows || []) {
         const author = byAuthor.get(row.author_id)
@@ -874,8 +1011,8 @@ export function createChapchapData(
       }: {feed: string; limit?: number; cursor?: string},
       accessToken: string,
     ) {
-      const profile = await profileForUser(c, accessToken)
-      const viewerDid = didForUser(profile.id)
+      const viewer = await viewerFor(c, accessToken)
+      const viewerDid = didForUser(viewer.userId)
       const isNetwork = feed === feedUri('all-naalya')
       const isCampus = feed === feedUri('my-campus')
       const topic =
@@ -885,7 +1022,8 @@ export function createChapchapData(
             ? 'study-tips'
             : undefined
       let query = `/rest/v1/chapchap_posts?select=*&order=created_at.desc&limit=${limit}`
-      if (isCampus) query += `&author_id=eq.${encodeURIComponent(profile.id)}`
+      if (isCampus)
+        query += `&author_id=eq.${encodeURIComponent(viewer.userId)}`
       else if (!isNetwork && topic)
         query += `&feed_topic=eq.${encodeURIComponent(topic)}`
       if (cursor) query += `&created_at=lt.${encodeURIComponent(cursor)}`
@@ -903,31 +1041,7 @@ export function createChapchapData(
         accessToken,
       )
       const byAuthor = new Map((authors || []).map(a => [a.id, a]))
-      const likes = await request<LikeRow[]>(
-        c,
-        `/rest/v1/chapchap_post_likes?select=post_id&actor_id=eq.${encodeURIComponent(profile.id)}`,
-        {},
-        accessToken,
-      )
-      const reposts = await request<RepostRow[]>(
-        c,
-        `/rest/v1/chapchap_post_reposts?select=post_id&actor_id=eq.${encodeURIComponent(profile.id)}`,
-        {},
-        accessToken,
-      )
-      const likesByPost = new Map(
-        (likes || []).map(l => [
-          l.post_id,
-          `at://${viewerDid}/app.bsky.feed.like/${l.post_id}`,
-        ]),
-      )
-      const repostsByPost = new Map(
-        (reposts || []).map(r => [
-          r.post_id,
-          `at://${viewerDid}/app.bsky.feed.repost/${r.post_id}`,
-        ]),
-      )
-      const ctx: PostViewContext = {viewerDid, likesByPost, repostsByPost}
+      const ctx = await viewerReactions(c, viewer, accessToken, viewerDid)
       const feedPosts: app.bsky.feed.defs.FeedViewPost[] = []
       for (const row of rows || []) {
         const author = byAuthor.get(row.author_id)
@@ -954,8 +1068,12 @@ export function createChapchapData(
       },
       accessToken: string,
     ) {
-      const profile = await profileForUser(c, accessToken)
-      const viewerDid = didForUser(profile.id)
+      const viewer = await viewerFor(c, accessToken)
+      const viewerDid = didForUser(viewer.userId)
+      // A guest has no posts of its own, so its author feed is simply empty
+      // rather than an "actor not found" error.
+      if (viewer.isGuest && (actor === GUEST_HANDLE || actor === viewerDid))
+        return {feed: [], cursor: undefined}
       const rows = await request<ProfileRow[]>(
         c,
         `/rest/v1/chapchap_profiles?select=*&handle=eq.${encodeURIComponent(actor)}&limit=1`,
@@ -972,31 +1090,7 @@ export function createChapchapData(
         query += `&reply_to_id=not.is.null`
       if (cursor) query += `&created_at=lt.${encodeURIComponent(cursor)}`
       const posts = await request<PostRow[]>(c, query, {}, accessToken)
-      const likes = await request<LikeRow[]>(
-        c,
-        `/rest/v1/chapchap_post_likes?select=post_id&actor_id=eq.${encodeURIComponent(profile.id)}`,
-        {},
-        accessToken,
-      )
-      const reposts = await request<RepostRow[]>(
-        c,
-        `/rest/v1/chapchap_post_reposts?select=post_id&actor_id=eq.${encodeURIComponent(profile.id)}`,
-        {},
-        accessToken,
-      )
-      const likesByPost = new Map(
-        (likes || []).map(l => [
-          l.post_id,
-          `at://${viewerDid}/app.bsky.feed.like/${l.post_id}`,
-        ]),
-      )
-      const repostsByPost = new Map(
-        (reposts || []).map(r => [
-          r.post_id,
-          `at://${viewerDid}/app.bsky.feed.repost/${r.post_id}`,
-        ]),
-      )
-      const ctx: PostViewContext = {viewerDid, likesByPost, repostsByPost}
+      const ctx = await viewerReactions(c, viewer, accessToken, viewerDid)
       const feed: app.bsky.feed.defs.FeedViewPost[] = []
       for (const row of posts || []) {
         feed.push({post: await postView(c, row, target, ctx)})
@@ -1019,8 +1113,8 @@ export function createChapchapData(
       }: {uri: string; depth?: number; parentHeight?: number},
       accessToken: string,
     ) {
-      const profile = await profileForUser(c, accessToken)
-      const viewerDid = didForUser(profile.id)
+      const viewer = await viewerFor(c, accessToken)
+      const viewerDid = didForUser(viewer.userId)
       const rkey = uri.split('/').pop()!
       const rows = await request<PostRow[]>(
         c,
