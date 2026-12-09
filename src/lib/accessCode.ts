@@ -26,3 +26,12 @@ export const ACCESS_CODE_REJECTED_MESSAGE =
 
 /** Shown when the field was submitted without a code. */
 export const ACCESS_CODE_REQUIRED_MESSAGE = 'Enter your school access code.'
+
+/**
+ * Shown when the database has locked this session out for guessing. The server
+ * raises `Too many attempts. Wait 15 minutes.` from `chapchap_guest_redeem` and
+ * `chapchap_enroll` (migration 010); this is the student-facing restatement of
+ * it, so the raw Postgres text never reaches the screen.
+ */
+export const ACCESS_CODE_LOCKED_MESSAGE =
+  'Too many attempts. Wait 15 minutes, then try again.'

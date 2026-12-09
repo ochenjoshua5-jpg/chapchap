@@ -1,6 +1,10 @@
 import {isValidDid, isValidHandle} from '@atproto/syntax'
 
-import {createAuthRouter, didForUser} from './auth'
+import {
+  ACCESS_CODE_LOCKED_MESSAGE,
+  ACCESS_CODE_REJECTED_MESSAGE,
+} from '#/lib/accessCode'
+import {createAuthRouter, describeAuthFailure, didForUser} from './auth'
 
 type User = {id: string; email: string; handle: string; password: string}
 
@@ -326,5 +330,41 @@ describe('friendly auth failures', () => {
       error: 'NetworkError',
       message: 'No connection. Check your internet and retry.',
     })
+  })
+})
+
+describe('describeAuthFailure', () => {
+  it('maps the code-guessing lockout to its own line', () => {
+    expect(
+      describeAuthFailure(400, {
+        code: 'P0001',
+        message: 'Too many attempts. Wait 15 minutes.',
+      }),
+    ).toEqual({code: 'TooManyAttempts', message: ACCESS_CODE_LOCKED_MESSAGE})
+  })
+
+  it('keeps a lockout distinct from a wrong code', () => {
+    // Same status and same SQLSTATE as the rejection below; only the wording
+    // separates them, and the lockout has to win.
+    expect(
+      describeAuthFailure(400, {
+        code: 'P0001',
+        message: 'Invalid school access code',
+      }),
+    ).toEqual({
+      code: 'InvalidAccessCode',
+      message: ACCESS_CODE_REJECTED_MESSAGE,
+    })
+  })
+
+  it('does not leak an unclassified database message', () => {
+    const {code, message} = describeAuthFailure(400, {
+      code: 'P0001',
+      message: 'duplicate key value violates unique constraint',
+    })
+    expect(code).toBe('AuthFailed')
+    expect(message).not.toContain('duplicate key')
+    expect(message).not.toBe(ACCESS_CODE_REJECTED_MESSAGE)
+    expect(message).not.toBe(ACCESS_CODE_LOCKED_MESSAGE)
   })
 })

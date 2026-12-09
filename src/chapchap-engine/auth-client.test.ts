@@ -1,5 +1,9 @@
 import {beforeEach, describe, expect, it, jest} from '@jest/globals'
 
+import {
+  ACCESS_CODE_LOCKED_MESSAGE,
+  ACCESS_CODE_REJECTED_MESSAGE,
+} from '#/lib/accessCode'
 import {signIn, signInAsGuest, signOut, signUp} from './auth-client'
 
 const validJwt = `eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.${Buffer.from(
@@ -179,8 +183,9 @@ describe('Supabase auth client', () => {
           user: guestUser,
         }),
       )
-      // The grant is redeemed with the anonymous access token.
-      .mockResolvedValueOnce(response([]))
+      // The grant is redeemed with the anonymous access token; one row back
+      // means the code was accepted.
+      .mockResolvedValueOnce(response([{user_id: guestUser.id}]))
       // Session resolution sees the anonymous user and never asks for a profile.
       .mockResolvedValueOnce(response(guestUser))
 
@@ -239,6 +244,62 @@ describe('Supabase auth client', () => {
       'https://test.supabase.co/rest/v1/rpc/chapchap_guest_redeem',
       'https://test.supabase.co/auth/v1/logout',
     ])
+  })
+
+  it('reads an empty redeem result as a rejected code', async () => {
+    const guestUser = {
+      id: '33333333-3333-4333-8333-333333333333',
+      is_anonymous: true,
+    }
+    fetchMock
+      .mockResolvedValueOnce(
+        response({
+          access_token: validJwt,
+          refresh_token: 'guest-refresh',
+          user: guestUser,
+        }),
+      )
+      // Migration 010 answers a rejected code with no rows, not an error, so the
+      // recorded failure survives.
+      .mockResolvedValueOnce(response([]))
+      .mockResolvedValueOnce(new Response(null, {status: 204}))
+
+    await expect(
+      signInAsGuest({schoolId: 'school-1', code: 'wrong-code'}),
+    ).rejects.toThrow(ACCESS_CODE_REJECTED_MESSAGE)
+
+    // No guest session survives: the anonymous user is revoked.
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([
+      'https://test.supabase.co/auth/v1/signup',
+      'https://test.supabase.co/rest/v1/rpc/chapchap_guest_redeem',
+      'https://test.supabase.co/auth/v1/logout',
+    ])
+  })
+
+  it('surfaces the guessing lockout in plain words', async () => {
+    const guestUser = {
+      id: '33333333-3333-4333-8333-333333333333',
+      is_anonymous: true,
+    }
+    fetchMock
+      .mockResolvedValueOnce(
+        response({
+          access_token: validJwt,
+          refresh_token: 'guest-refresh',
+          user: guestUser,
+        }),
+      )
+      .mockResolvedValueOnce(
+        response(
+          {code: 'P0001', message: 'Too many attempts. Wait 15 minutes.'},
+          400,
+        ),
+      )
+      .mockResolvedValueOnce(new Response(null, {status: 204}))
+
+    await expect(
+      signInAsGuest({schoolId: 'school-1', code: 'right-code'}),
+    ).rejects.toThrow(ACCESS_CODE_LOCKED_MESSAGE)
   })
 
   it('refuses when anonymous sign-ins are disabled', async () => {

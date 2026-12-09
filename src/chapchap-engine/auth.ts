@@ -2,6 +2,7 @@ import {sha256} from 'js-sha256'
 
 import {logger} from '#/logger'
 import {
+  ACCESS_CODE_LOCKED_MESSAGE,
   ACCESS_CODE_REJECTED_MESSAGE,
   normalizeAccessCode,
 } from '#/lib/accessCode'
@@ -130,6 +131,11 @@ export function describeAuthFailure(
   }
   if (has(/invalid login credentials|invalid[_ ]grant|invalid credentials/)) {
     return {code: 'InvalidCredentials', message: 'Wrong email or password.'}
+  }
+  // Guessing limit (migration 010). Checked before the invalid-code case so a
+  // lockout is never mistaken for "that code was wrong".
+  if (has(/too many attempts|too many tries/)) {
+    return {code: 'TooManyAttempts', message: ACCESS_CODE_LOCKED_MESSAGE}
   }
   if (
     has(

@@ -185,9 +185,12 @@ async function discardAnonymousSession(accessToken: string): Promise<void> {
 /**
  * Redeem a school access code for a guest grant.
  *
- * The database decides whether the code is valid (`chapchap_guest_redeem`
- * raises `Invalid school access code`), so the exact rejection wording is
- * applied here rather than derived from the free-form PostgREST message.
+ * The database decides whether the code is valid. Since migration 010 a
+ * rejected code is not an error but an empty result: the RPC has to keep the
+ * failure row it just recorded, and an exception would roll it back. A lockout
+ * still arrives as an error, already mapped to student-facing wording by
+ * `describeAuthFailure` (the failure path below re-applies the older wording
+ * for an invalid code, which is what a database without 010 raises).
  */
 async function redeemGuestGrant(
   accessToken: string,
@@ -195,7 +198,7 @@ async function redeemGuestGrant(
   code: string,
 ): Promise<void> {
   try {
-    await request(
+    const granted = await request<unknown>(
       '/rest/v1/rpc/chapchap_guest_redeem',
       {
         method: 'POST',
@@ -208,10 +211,12 @@ async function redeemGuestGrant(
       },
       accessToken,
     )
+    // The RPC returns one grant when the code is accepted, nothing when it is
+    // not. An empty result is the rejection.
+    if (!Array.isArray(granted) || granted.length === 0) {
+      throw new Error(ACCESS_CODE_REJECTED_MESSAGE)
+    }
   } catch (error) {
-    // `request` has already mapped PostgREST's message through
-    // `describeAuthFailure`, so match on what a rejected code reads like rather
-    // than on the raw upstream text.
     if (error instanceof Error && /access code/i.test(error.message)) {
       throw new Error(ACCESS_CODE_REJECTED_MESSAGE)
     }

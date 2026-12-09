@@ -1,4 +1,5 @@
 import {
+  ACCESS_CODE_LOCKED_MESSAGE,
   ACCESS_CODE_REJECTED_MESSAGE,
   ACCESS_CODE_REQUIRED_MESSAGE,
   normalizeAccessCode,
@@ -41,5 +42,12 @@ describe('access code copy', () => {
       'That school access code was not accepted. Check it and try again.',
     )
     expect(ACCESS_CODE_REQUIRED_MESSAGE).toBe('Enter your school access code.')
+    expect(ACCESS_CODE_LOCKED_MESSAGE).toBe(
+      'Too many attempts. Wait 15 minutes, then try again.',
+    )
+  })
+
+  it('never reuses the lockout line for a plain rejection', () => {
+    expect(ACCESS_CODE_LOCKED_MESSAGE).not.toBe(ACCESS_CODE_REJECTED_MESSAGE)
   })
 })

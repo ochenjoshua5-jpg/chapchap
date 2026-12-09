@@ -98,10 +98,11 @@ try {
     '007_chapchap_report_authorization.sql',
     '008_chapchap_blob_owner_rls.sql',
     '009_chapchap_guest_access.sql',
+    '010_chapchap_code_attempts.sql',
   ]) {
     await db.exec(await readFile(`supabase/migrations/${file}`, 'utf8'))
   }
-  console.log('PASS: migrations 001-009 apply cleanly')
+  console.log('PASS: migrations 001-010 apply cleanly')
 
   // -------------------------------------------------------------------------
   // seed: two networks, one school and two members in each, one post each
@@ -208,16 +209,12 @@ try {
   console.log('PASS: guest without a grant sees no posts, profiles or follows')
 
   // -------------------------------------------------------------------------
-  // wrong code fails and leaves no grant behind
+  // wrong code fails and leaves no grant behind. Since migration 010 a rejection
+  // is "no rows" rather than an error, so that the recorded failure survives;
+  // the guessing limit itself is proven in 007_code_attempts.test.mjs.
   // -------------------------------------------------------------------------
-  await assert.rejects(
-    redeem(ids.guestB, ids.schoolA, 'not-the-code'),
-    /Invalid school access code/,
-  )
-  await assert.rejects(
-    redeem(ids.guestB, ids.schoolA, null),
-    /Invalid school access code/,
-  )
+  assert.deepEqual(await redeem(ids.guestB, ids.schoolA, 'not-the-code'), [])
+  assert.deepEqual(await redeem(ids.guestB, ids.schoolA, null), [])
   assert.equal(
     (
       await owner(() =>
@@ -227,7 +224,7 @@ try {
     0,
   )
   console.log(
-    'PASS: wrong code fails with "Invalid school access code" and writes no grant',
+    'PASS: wrong code returns no grant and writes no grant',
   )
 
   // -------------------------------------------------------------------------

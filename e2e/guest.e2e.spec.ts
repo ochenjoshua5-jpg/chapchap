@@ -14,7 +14,9 @@
  *      form;
  *   2. a wrong code is rejected with the exact wording and leaves the app on
  *      the form;
- *   3. a valid code — typed with stray spaces and the wrong case, because codes
+ *   3. a locked-out session (migration 010) is told to wait, with the guessed
+ *      code refused before it is even looked at;
+ *   4. a valid code — typed with stray spaces and the wrong case, because codes
  *      are normalised before they are sent — enters the shell, the feed renders
  *      read-only, and a reload resumes the stored guest session instead of
  *      creating a new anonymous user.
@@ -87,6 +89,26 @@ test.describe('guest browsing', () => {
     // Still on the guest form, not in the app shell.
     await expect(page.locator(t('chapchapGuestContinueButton'))).toBeVisible()
     await page.screenshot({path: `${SHOTS}/guest-wrong-code.png`})
+  })
+
+  test('a locked-out guest is told to wait, not that the code is wrong', async ({
+    page,
+  }) => {
+    await openGuestForm(page)
+    await chooseSchool(page)
+    // The stub backend answers this code with migration 010's lockout error.
+    await page
+      .locator(t('chapchapGuestAccessCodeInput'))
+      .fill('locked-out-code')
+    await page.locator(t('chapchapGuestContinueButton')).click()
+
+    await expect(
+      page.getByText('Too many attempts. Wait 15 minutes, then try again.', {
+        exact: true,
+      }),
+    ).toBeVisible()
+    await expect(page.locator(t('chapchapGuestContinueButton'))).toBeVisible()
+    await page.screenshot({path: `${SHOTS}/guest-locked-out.png`})
   })
 
   test('a valid code enters the read-only shell and survives a reload', async ({
