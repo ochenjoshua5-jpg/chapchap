@@ -67,6 +67,55 @@ Apply, in order:
 
 Guest browsing also needs **Authentication → Providers/Settings → Allow anonymous sign-ins** enabled in the Supabase project. The client creates the anonymous user with an empty `POST /auth/v1/signup` (what `supabase.auth.signInAnonymously` does) and then redeems a school access code through `chapchap_guest_redeem`; if anonymous sign-ins are off, the app tells the visitor guest access is unavailable instead of failing silently. Guests never get a `chapchap_profiles` row: their reads are scoped by the migration 009 policies, their handle is displayed as `Guest`, and every write is refused by the RESTRICTIVE policies (the engine also returns `403 ReadOnlyGuest` before any write leaves the device).
 
+### The universal access code (migration 012)
+
+`123abc` is a **universal** code: it is accepted for every school — including
+schools added later — and for the read-only guest ("browse" / free-trial) entry.
+It lives in exactly one place, the single row of `public.chapchap_access_config`:
+
+```sql
+-- what is set now (never prints the code, only that one exists)
+select universal_code_enabled,
+       universal_code_hash is not null as has_code,
+       updated_at
+from public.chapchap_access_config;
+```
+
+Change it with one statement; every school picks it up immediately, and nothing
+else has to be redeployed:
+
+```sql
+update public.chapchap_access_config
+   set universal_code_hash = sha256(convert_to('new-code-here', 'UTF8')),
+       updated_at = now()
+ where id;
+
+-- turn the universal code off entirely (per-school codes keep working)
+update public.chapchap_access_config set universal_code_enabled = false where id;
+```
+
+Rules the migration enforces, in one function, `chapchap_code_accepted(school,
+code)`, used by guest redemption, enrollment and the signup trigger:
+
+* the code is trimmed and lowercased before comparison, on the server and again
+  in the app (`normalizeAccessCode`), so `123abc`, `123ABC` and `" 123abc "` are
+  the same code, tabs and newlines included;
+* the universal code needs a real school, but never a per-school code;
+* a school's own `invite_code_hash` still works and is still optional;
+* every refusal is recorded in `chapchap_code_attempts` with a `reason`
+  (`no_school`, `empty_code`, `wrong_code`), so a support question can be
+  answered without logging the code that was typed;
+* the 010/011 guess limit is unchanged — five wrong codes in 15 minutes still
+  lock the session out, universal code included.
+
+One deployment detail: an app built before migration 012 was applied still
+recognises the universal code. If the database answers "not accepted" for it, the
+guest path keeps the anonymous session and opens the app read-only (a "trial"
+session) instead of shutting the visitor out; a signup attempt with it then says
+*"The trial code works for browsing. To create an account, use your school's own
+access code."* Once 012 is applied the hero path succeeds and that fallback is
+never taken.
+
 ### School access codes
 
 Access codes are short PINs such as `123abc`. A school row stores only `sha256(lowercase(code))` — see the signup triggers in `001_chapchap.sql`/`003_chapchap_signup.sql` and `chapchap_guest_redeem` in `009_chapchap_guest_access.sql` — and the server never trims or case-folds what the app sends. The app therefore normalises the code exactly once, in `normalizeAccessCode` (`trim().toLowerCase()`) in `src/lib/accessCode.ts`, on every path that sends one: signup (`signUp`/`createAccount`) and the guest redeem RPC. Provision codes in lowercase, and do not add trimming or lowercasing anywhere else — a code that reaches the server with stray spaces or capitals will not match the stored hash. The student-facing messages (`That school access code was not accepted. Check it and try again.`, `Enter your school access code.` and `Too many attempts. Wait 15 minutes, then try again.`) live in the same module.

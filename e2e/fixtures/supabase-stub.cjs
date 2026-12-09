@@ -53,7 +53,23 @@ const SCHOOLS = [
       handle: 'student.bweyogerere.naalyass.ug',
     },
   },
+  {
+    id: 'school-3',
+    name: 'Naalya SS Lugazi',
+    handle_suffix: '.lugazi.naalyass.ug',
+    code: 'lugazi123',
+    post: {id: 'post-3', body: 'Welcome to Naalya SS Lugazi'},
+    author: {
+      id: '33333333-3333-4333-8333-111111111111',
+      handle: 'student.lugazi.naalyass.ug',
+    },
+  },
 ]
+
+/* Migration 012: one universal code, accepted for every school. */
+const UNIVERSAL_CODE = '123abc'
+const normaliseCode = code =>
+  typeof code === 'string' ? code.replace(/^\s+|\s+$/g, '').toLowerCase() : ''
 
 const attempts = new Map() // user id -> [timestamps]
 const grants = new Map() // user id -> school
@@ -263,7 +279,10 @@ const server = http.createServer((req, res) => {
         )
       }
       const school = SCHOOLS.find(s => s.id === body.p_school)
-      if (!school || school.code !== body.p_code) {
+      const typed = normaliseCode(body.p_code)
+      const accepted =
+        Boolean(school) && (school.code === typed || typed === UNIVERSAL_CODE)
+      if (!accepted) {
         // Migration 011 answers the fifth failure with the lockout itself.
         const locked = recordFailure(user.id)
         return json(
@@ -287,8 +306,8 @@ const server = http.createServer((req, res) => {
 
     if (url.pathname === '/auth/v1/signup') {
       const school = SCHOOLS.find(s => s.id === body?.data?.chapchap_school_id)
-      const code = body?.data?.chapchap_invite_code
-      if (!school || school.code !== code) {
+      const typed = normaliseCode(body?.data?.chapchap_invite_code)
+      if (!school || (school.code !== typed && typed !== UNIVERSAL_CODE)) {
         // What the Supabase signup trigger raises for a bad code.
         return json(
           res,

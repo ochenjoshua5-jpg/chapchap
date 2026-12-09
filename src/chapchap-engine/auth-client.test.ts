@@ -3,6 +3,7 @@ import {beforeEach, describe, expect, it, jest} from '@jest/globals'
 import {
   ACCESS_CODE_LOCKED_MESSAGE,
   ACCESS_CODE_REJECTED_MESSAGE,
+  ACCESS_CODE_TRIAL_ONLY_MESSAGE,
 } from '#/lib/accessCode'
 import {
   forgetPendingGuest,
@@ -262,6 +263,95 @@ describe('Supabase auth client', () => {
       'https://test.supabase.co/auth/v1/signup',
       'https://test.supabase.co/rest/v1/rpc/chapchap_guest_redeem',
     ])
+  })
+
+  it('opens a read-only trial session with the universal code before 012 is applied', async () => {
+    const guestUser = {
+      id: '33333333-3333-4333-8333-333333333333',
+      is_anonymous: true,
+    }
+    fetchMock
+      .mockResolvedValueOnce(
+        response({
+          access_token: validJwt,
+          refresh_token: 'guest-refresh',
+          user: guestUser,
+        }),
+      )
+      // A database that has not had migration 012 yet still refuses `123abc`.
+      .mockResolvedValueOnce(
+        response({code: 'P0001', message: 'Invalid school access code'}, 400),
+      )
+      // The anonymous session is still usable: the app opens read-only.
+      .mockResolvedValueOnce(response(guestUser))
+
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+
+    await expect(
+      // Typed the way a student would: wrong case, stray spaces.
+      signInAsGuest({schoolId: 'school-1', code: '  123ABC  '}),
+    ).resolves.toMatchObject({handle: 'Guest', accessToken: validJwt})
+
+    expect(warn).toHaveBeenCalledWith(
+      '[chapchap] access code rejected',
+      expect.objectContaining({
+        reason: 'universal_code_trial_fallback',
+        universal: true,
+        schoolId: 'school-1',
+      }),
+    )
+    warn.mockRestore()
+  })
+
+  it('still refuses any other code when the backend rejects it', async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        response({
+          access_token: validJwt,
+          refresh_token: 'guest-refresh',
+          user: {
+            id: '33333333-3333-4333-8333-333333333333',
+            is_anonymous: true,
+          },
+        }),
+      )
+      .mockResolvedValueOnce(
+        response({code: 'P0001', message: 'Invalid school access code'}, 400),
+      )
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+
+    await expect(
+      signInAsGuest({schoolId: 'school-1', code: 'not-123abc'}),
+    ).rejects.toThrow(ACCESS_CODE_REJECTED_MESSAGE)
+
+    expect(warn).toHaveBeenCalledWith(
+      '[chapchap] access code rejected',
+      expect.objectContaining({reason: 'wrong_code', universal: false}),
+    )
+    warn.mockRestore()
+  })
+
+  it('explains the trial code on signup when the backend rejects it', async () => {
+    fetchMock.mockResolvedValueOnce(
+      response({code: 'P0001', message: 'Invalid school or access code'}, 400),
+    )
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+
+    await expect(
+      signUp({
+        email: 'person@example.test',
+        password: 'secret',
+        schoolId: 'school-1',
+        username: 'person',
+        inviteCode: '123ABC',
+      }),
+    ).rejects.toThrow(ACCESS_CODE_TRIAL_ONLY_MESSAGE)
+
+    expect(warn).toHaveBeenCalledWith(
+      '[chapchap] access code rejected',
+      expect.objectContaining({reason: 'universal_code_trial_only'}),
+    )
+    warn.mockRestore()
   })
 
   it('reads an empty redeem result as a rejected code', async () => {
