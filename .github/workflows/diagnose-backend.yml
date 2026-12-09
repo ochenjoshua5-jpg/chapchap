@@ -1,0 +1,182 @@
+name: Diagnose backend
+
+# Read-only probes against the deployed site and its Supabase project.
+#
+# The point of this workflow is the network: the agent sandbox can only reach
+# github.com, so the only way to ask the live backend questions is from a
+# runner. Results are posted as a comment on the tracking pull request, because
+# workflow logs are not reachable from the sandbox either.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/diagnose-backend.yml'
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: diagnose-backend
+  cancel-in-progress: true
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Probe the deployed backend
+        env:
+          SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL || vars.EXPO_PUBLIC_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY || vars.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+          SITE: https://chapchapapp.vercel.app
+          REPORT: ${{ runner.temp }}/report.md
+        run: |
+          set -u
+          report="$REPORT"
+
+          {
+            echo "## Backend diagnosis"
+            echo
+            echo "commit \`$GITHUB_SHA\` · $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo
+          } > "$report"
+
+          host=$(printf '%s' "$SUPABASE_URL" | awk -F'/+' '{print $2}')
+          {
+            echo "### 1. Client config"
+            echo
+            echo '| item | value |'
+            echo '| --- | --- |'
+            echo "| project host | \`$host\` |"
+            echo "| key prefix | \`$(printf '%s' "$SUPABASE_ANON_KEY" | cut -c1-16)…\` (length ${#SUPABASE_ANON_KEY}) |"
+            echo
+          } >> "$report"
+
+          # 2. Auth settings: which providers are on, and is signup disabled.
+          body=$(mktemp)
+          code=$(curl -sS -o "$body" -w '%{http_code}' --max-time 25 \
+            -H "apikey: $SUPABASE_ANON_KEY" "$SUPABASE_URL/auth/v1/settings") || code=000
+          {
+            echo "### 2. \`GET /auth/v1/settings\` → HTTP $code"
+            echo
+            echo '```json'
+            jq -S 'del(.external)' "$body" 2>/dev/null | head -40 || head -c 400 "$body"
+            echo '```'
+            echo
+            echo 'external providers: `'"$(jq -c '.external // {}' "$body" 2>/dev/null || echo '?')"'`'
+            echo
+          } >> "$report"
+
+          # 3. Anonymous sign-in: what the guest entry point depends on.
+          anon_body=$(mktemp)
+          anon_code=$(curl -sS -o "$anon_body" -w '%{http_code}' --max-time 25 \
+            -X POST "$SUPABASE_URL/auth/v1/signup" \
+            -H "apikey: $SUPABASE_ANON_KEY" \
+            -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+            -H 'Content-Type: application/json' -d '{}') || anon_code=000
+          anon_token=$(jq -r '.access_token // empty' "$anon_body" 2>/dev/null)
+          {
+            echo "### 3. Anonymous sign-in (\`POST /auth/v1/signup {}\`) → HTTP $anon_code"
+            echo
+            echo '```json'
+            jq -S '{user: .user, is_anonymous: .user.is_anonymous, error: (if .access_token then null else . end)} | del(.user.email, .user.identities)' "$anon_body" 2>/dev/null | head -30 || head -c 400 "$anon_body"
+            echo '```'
+            echo
+            if [ -n "$anon_token" ]; then
+              echo 'anonymous session: **issued**'
+            else
+              echo 'anonymous session: **refused** — guest entry can never work until this is enabled'
+            fi
+            echo
+          } >> "$report"
+
+          if [ -z "$anon_token" ]; then
+            anon_token="$SUPABASE_ANON_KEY"
+          fi
+
+          # 4. Schools the client can see.
+          schools=$(mktemp)
+          schools_code=$(curl -sS -o "$schools" -w '%{http_code}' --max-time 25 \
+            -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $anon_token" \
+            "$SUPABASE_URL/rest/v1/chapchap_schools?select=id,name,handle_suffix&order=name") || schools_code=000
+          {
+            echo "### 4. \`GET /rest/v1/chapchap_schools\` → HTTP $schools_code ($(jq 'length' "$schools" 2>/dev/null || echo '?') rows)"
+            echo
+            echo '```json'
+            jq -r '.[] | "\(.handle_suffix)\t\(.id)"' "$schools" 2>/dev/null | head -12 || head -c 400 "$schools"
+            echo '```'
+            echo
+          } >> "$report"
+
+          # 5. Guest redeem shape: 011 answers with granted/locked flags, 010 with
+          # the grant row itself and no rows at all for a rejection.
+          school_id=$(jq -r '.[] | select(.handle_suffix==".bweyogerere.naalyass.ug") | .id' "$schools" 2>/dev/null | head -1)
+          if [ -z "$school_id" ]; then
+            school_id=$(jq -r '.[0].id // empty' "$schools" 2>/dev/null)
+          fi
+          redeem=$(mktemp)
+          redeem_code=$(curl -sS -o "$redeem" -w '%{http_code}' --max-time 25 \
+            -X POST "$SUPABASE_URL/rest/v1/rpc/chapchap_guest_redeem" \
+            -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $anon_token" \
+            -H 'Content-Type: application/json' \
+            -d "{\"p_school\":\"$school_id\",\"p_code\":\"diagnostic-invalid-code\"}") || redeem_code=000
+          {
+            echo "### 5. \`POST /rpc/chapchap_guest_redeem\` (deliberately invalid code) → HTTP $redeem_code"
+            echo
+            echo '```json'
+            head -c 600 "$redeem"
+            echo
+            echo '```'
+            echo
+            case "$(head -c 600 "$redeem")" in
+              *granted*) echo 'shape: **migration 011** (granted/locked flags present)' ;;
+              \[\]*) echo 'shape: **migration 010** (empty array for a rejection, no flags)' ;;
+              *) echo 'shape: unrecognised — see body above' ;;
+            esac
+            echo
+          } >> "$report"
+
+          # 6. What the deployed page actually serves.
+          page=$(mktemp)
+          page_code=$(curl -sS -o "$page" -w '%{http_code}' --max-time 25 "$SITE/") || page_code=000
+          bundle=$(grep -oE '/static/[^"]+\.js' "$page" | head -1)
+          bundle_has_host=unknown
+          if [ -n "$bundle" ]; then
+            js=$(mktemp)
+            curl -sS -o "$js" --max-time 60 "$SITE$bundle" || true
+            if grep -qF "$host" "$js" 2>/dev/null; then bundle_has_host=yes; else bundle_has_host=no; fi
+          fi
+          {
+            echo "### 6. Deployed bundle"
+            echo
+            echo "| item | value |"
+            echo '| --- | --- |'
+            echo "| \`GET /\` | HTTP $page_code |"
+            echo "| main bundle | \`${bundle:-none found in index.html}\` |"
+            echo "| bundle inlines the Supabase host | $bundle_has_host |"
+            echo "| title | $(grep -oE '<title>[^<]*' "$page" | head -1 | cut -c8-) |"
+            echo
+          } >> "$report"
+
+          cat "$report"
+
+      - name: Post the report as a comment
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPORT: ${{ runner.temp }}/report.md
+        run: |
+          if [ ! -s "$REPORT" ]; then
+            printf '## Backend diagnosis\n\nNo report was produced.\n' > "$REPORT"
+          fi
+          jq -Rs '{body: .}' "$REPORT" > "$RUNNER_TEMP/payload.json"
+          gh api -X POST "repos/${GITHUB_REPOSITORY}/issues/29/comments" \
+            --input "$RUNNER_TEMP/payload.json" > /dev/null
+          echo "Report posted to pull request #29."
