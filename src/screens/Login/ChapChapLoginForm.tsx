@@ -1,22 +1,15 @@
-import {useCallback, useEffect, useRef, useState} from 'react'
+import {useCallback, useRef, useState} from 'react'
 import {Keyboard, ScrollView, TextInput, View} from 'react-native'
 import {Trans, useLingui} from '@lingui/react/macro'
 
-import {
-  clearSession,
-  fetchSamplePosts,
-  loadSession,
-  signIn,
-  signOut,
-  signUp,
-  storeSession,
-  type ChapchapSession,
-} from '#/chapchap-engine/auth-client'
+import {signUp} from '#/chapchap-engine/auth-client'
 import {SchoolPickerDialog} from './components/SchoolPickerDialog'
 import {atoms as a, useTheme} from '#/alf'
+import {CHAPCHAP_SERVICE} from '#/lib/constants'
+import {useSessionApi} from '#/state/session'
 import {useDialogControl} from '#/components/Dialog'
 import * as Dialog from '#/components/Dialog'
-import {Button} from '#/components/Button'
+import {Button, ButtonIcon, ButtonText} from '#/components/Button'
 import * as TextField from '#/components/forms/TextField'
 import {PasswordField} from '#/components/forms/PasswordField'
 import {Text} from '#/components/Typography'
@@ -51,28 +44,9 @@ export function ChapChapLoginForm({
     handle_suffix: string
   } | null>(null)
   const [accessCode, setAccessCode] = useState('')
-  const [session, setSession] = useState<ChapchapSession | null>(null)
-  const [posts, setPosts] = useState<
-    {id: string; body: string; created_at: string}[]
-  >([])
-  const [postsLoading, setPostsLoading] = useState(false)
   const schoolInputControl = useDialogControl()
   const emailRef = useRef<React.ComponentRef<typeof TextInput>>(null)
   const passwordRef = useRef<React.ComponentRef<typeof TextInput>>(null)
-
-  useEffect(() => {
-    let mounted = true
-    void (async () => {
-      const stored = await loadSession()
-      if (mounted && stored) {
-        setSession(stored)
-        void fetchPosts(stored.accessToken)
-      }
-    })()
-    return () => {
-      mounted = false
-    }
-  }, [])
 
   const onSelectSchool = useCallback(
     (
@@ -93,25 +67,46 @@ export function ChapChapLoginForm({
     schoolInputControl.open()
   }, [schoolInputControl])
 
-  const attempt = async (fn: () => Promise<ChapchapSession>) => {
-    Keyboard.dismiss()
-    setProcessing(true)
-    setError('')
-    try {
-      const result = await fn()
-      await storeSession(result)
-      setSession(result)
-      void fetchPosts(result.accessToken)
-      onAuthSuccess()
-    } catch (err) {
-      setProcessing(false)
-      setError(String(err))
-    }
-  }
+  /*
+   * Signing in has to go through the app's session layer, not a local
+   * AsyncStorage copy: `login` builds the real bundle and dispatches
+   * `switched-to-account`, which is what moves the app off this screen and into
+   * the signed-in shell, and what makes the session survive a reload.
+   */
+  const {login} = useSessionApi()
+
+  const attempt = useCallback(
+    async (work: () => Promise<void>) => {
+      Keyboard.dismiss()
+      setProcessing(true)
+      setError('')
+      try {
+        await work()
+        onAuthSuccess()
+        // The session provider re-renders into the signed-in shell; this form
+        // unmounts, so `processing` is intentionally left on.
+      } catch (err) {
+        setProcessing(false)
+        // Auth failures carry a student-facing message; show it as-is.
+        setError(
+          err instanceof Error && err.message
+            ? err.message
+            : l`Sign in failed. Try again.`,
+        )
+      }
+    },
+    [l, onAuthSuccess],
+  )
 
   const onPressSignIn = useCallback(() => {
-    void attempt(() => signIn({email, password}))
-  }, [email, password])
+    const identifier = email.trim()
+    void attempt(async () => {
+      await login(
+        {service: CHAPCHAP_SERVICE, identifier, password},
+        'LoginForm',
+      )
+    })
+  }, [attempt, email, password, login])
 
   const onPressSignUp = useCallback(() => {
     if (
@@ -126,45 +121,31 @@ export function ChapChapLoginForm({
       )
       return
     }
-    void attempt(() =>
-      signUp({
-        email,
+    const identifier = email.trim()
+    void attempt(async () => {
+      // Create the account first, then enter it through the same session path
+      // as sign-in. This form collects no birthdate, so it deliberately avoids
+      // the signup flow that seeds birthdate/age-assurance state.
+      await signUp({
+        email: identifier,
         password,
         schoolId: selectedSchool.id,
         username,
         inviteCode: accessCode.trim(),
-      }),
-    )
-  }, [selectedSchool, accessCode, username, email, password])
-
-  const fetchPosts = useCallback(async (accessToken: string) => {
-    setPostsLoading(true)
-    try {
-      const next = await fetchSamplePosts(accessToken, 50)
-      setPosts(next)
-    } catch {
-      // Posts are optional on the login screen; keep the session.
-    } finally {
-      setPostsLoading(false)
-    }
-  }, [])
-
-  const onPressLogout = useCallback(async () => {
-    if (session) {
-      try {
-        await signOut(session.accessToken)
-      } catch {
-        // Ignore logout errors locally.
-      }
-    }
-    await clearSession()
-    setSession(null)
-    setPosts([])
-  }, [session])
+      })
+      await login(
+        {service: CHAPCHAP_SERVICE, identifier, password},
+        'LoginForm',
+      )
+    })
+  }, [attempt, selectedSchool, accessCode, username, email, password, login, l])
 
   const handle = selectedSchool
     ? `${username}${selectedSchool.handle_suffix}`
     : ''
+  const chooseSchoolLabel = selectedSchool
+    ? l`School: ${selectedSchool.name}`
+    : l`Choose school`
 
   return (
     <ScrollView
@@ -229,7 +210,10 @@ export function ChapChapLoginForm({
               disabled={processing}
               onPress={onPressSignIn}
               label={processing ? l`Signing in…` : l`Sign in`}>
-              {processing ? <Loader children={<></>} /> : <></>}
+              <ButtonText>
+                <Trans>Sign in</Trans>
+              </ButtonText>
+              {processing && <ButtonIcon icon={Loader} />}
             </Button>
 
             <Text style={[a.text_sm, t.atoms.text_contrast_medium, a.mt_md]}>
@@ -300,13 +284,9 @@ export function ChapChapLoginForm({
               size="large"
               disabled={processing}
               onPress={openSchoolPicker}
-              label={
-                selectedSchool
-                  ? `School: ${selectedSchool.name}`
-                  : 'Choose school'
-              }
-              children={<></>}
-            />
+              label={chooseSchoolLabel}>
+              <ButtonText>{chooseSchoolLabel}</ButtonText>
+            </Button>
 
             <TextField.LabelText>
               <Trans>Access code</Trans>
@@ -331,7 +311,10 @@ export function ChapChapLoginForm({
               disabled={processing}
               onPress={onPressSignUp}
               label={processing ? l`Creating account…` : l`Create account`}>
-              {processing ? <Loader children={<></>} /> : <></>}
+              <ButtonText>
+                <Trans>Create account</Trans>
+              </ButtonText>
+              {processing && <ButtonIcon icon={Loader} />}
             </Button>
 
             <Text style={[a.text_sm, t.atoms.text_contrast_medium, a.mt_md]}>
@@ -358,63 +341,16 @@ export function ChapChapLoginForm({
           </View>
         )}
 
-        {session && (
-          <View style={[a.mt_lg, a.gap_sm]}>
-            <Text style={[a.font_semi_bold]}>
-              <Trans>Signed in as {session.handle}</Trans>
-            </Text>
-            <Text style={[t.atoms.text_contrast_medium, a.text_sm]}>
-              <Trans>Sample posts:</Trans>
-            </Text>
-            {postsLoading ? (
-              <View style={a.py_sm}>
-                <Loader />
-              </View>
-            ) : posts.length === 0 ? (
-              <Text style={[t.atoms.text_contrast_medium, a.text_sm]}>
-                <Trans>No sample posts yet.</Trans>
-              </Text>
-            ) : (
-              <ScrollView
-                style={a.w_full}
-                contentContainerStyle={a.gap_sm}
-                horizontal>
-                {posts.map(post => (
-                  <View
-                    key={post.id}
-                    style={[
-                      a.px_sm,
-                      a.py_xs,
-                      a.rounded_sm,
-                      t.atoms.bg_contrast_100,
-                    ]}>
-                    <Text style={[a.text_sm, a.font_medium]}>{post.body}</Text>
-                    <Text style={[a.text_xs, t.atoms.text_contrast_medium]}>
-                      {new Date(post.created_at).toLocaleString()}
-                    </Text>
-                  </View>
-                ))}
-              </ScrollView>
-            )}
-            <Button
-              testID="chapchapLogoutButton"
-              color="negative"
-              size="small"
-              onPress={onPressLogout}
-              label={l`Log out`}
-              children={<></>}
-            />
-          </View>
-        )}
-
         <Button
           testID="chapchapBackButton"
           color="secondary"
           size="small"
           onPress={onPressBack}
-          label={l`Back`}
-          children={<></>}
-        />
+          label={l`Back`}>
+          <ButtonText>
+            <Trans>Back</Trans>
+          </ButtonText>
+        </Button>
       </View>
     </ScrollView>
   )

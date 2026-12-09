@@ -1,10 +1,5 @@
-import AsyncStorage from '@react-native-async-storage/async-storage'
-import {jwtDecode} from 'jwt-decode'
-
 import {assertSupabaseConfig} from '#/lib/supabaseConfig'
-import {didForUser} from './auth'
-
-const SESSION_KEY = '@chapchap/auth:session'
+import {describeAuthFailure, didForUser, NETWORK_ERROR_MESSAGE} from './auth'
 
 export type ChapchapSchool = {id: string; name: string; handle_suffix: string}
 export type ChapchapSession = {
@@ -41,16 +36,17 @@ async function request<T>(
   else headers.set('Authorization', `Bearer ${anonKey}`)
   if (init.body && !headers.has('Content-Type'))
     headers.set('Content-Type', 'application/json')
-  const res = await fetch(`${origin}${path}`, {...init, headers})
+  let res: Response
+  try {
+    res = await fetch(`${origin}${path}`, {...init, headers})
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') throw error
+    throw new Error(NETWORK_ERROR_MESSAGE)
+  }
   if (!res.ok) {
-    let message = `Supabase request failed (${res.status})`
-    try {
-      const body = await res.json()
-      message = body?.msg || body?.error?.message || body?.message || message
-    } catch {
-      // ignore non-JSON error bodies
-    }
-    throw new Error(message)
+    // Same wording as the auth router so both paths read the same to students.
+    const body = await res.json().catch(() => ({}))
+    throw new Error(describeAuthFailure(res.status, body).message)
   }
   if (res.status === 204) return undefined as T
   return (await res.json()) as T
@@ -78,15 +74,6 @@ function requireTokens(result: AuthTokens): {
     throw new Error('Malformed Supabase auth response')
   }
   return {accessToken: result.access_token, refreshToken: result.refresh_token}
-}
-
-function isTokenExpired(token: string): boolean {
-  try {
-    const payload = jwtDecode<{exp?: number}>(token)
-    return !payload.exp || Date.now() >= payload.exp * 1000
-  } catch {
-    return true
-  }
 }
 
 async function sessionFromTokens(
@@ -164,21 +151,6 @@ export async function signIn(params: {
   return sessionFromTokens(tokens.accessToken, tokens.refreshToken)
 }
 
-export async function refreshSession(
-  refreshToken: string,
-): Promise<ChapchapSession> {
-  const result = await request<AuthTokens>(
-    '/auth/v1/token?grant_type=refresh_token',
-    {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({refresh_token: refreshToken}),
-    },
-  )
-  const tokens = requireTokens(result)
-  return sessionFromTokens(tokens.accessToken, tokens.refreshToken)
-}
-
 export async function getSession(
   accessToken: string,
 ): Promise<ChapchapSession> {
@@ -214,34 +186,4 @@ export async function fetchSamplePosts(accessToken: string, limit = 50) {
     {},
     accessToken,
   )
-}
-
-export async function storeSession(session: ChapchapSession): Promise<void> {
-  await AsyncStorage.setItem(SESSION_KEY, JSON.stringify(session))
-}
-
-export async function loadSession(): Promise<ChapchapSession | null> {
-  const raw = await AsyncStorage.getItem(SESSION_KEY)
-  if (!raw) return null
-  let parsed: ChapchapSession
-  try {
-    parsed = JSON.parse(raw)
-  } catch {
-    return null
-  }
-  if (!parsed.accessToken || !parsed.refreshToken) return null
-  try {
-    const session = isTokenExpired(parsed.accessToken)
-      ? await refreshSession(parsed.refreshToken)
-      : await sessionFromTokens(parsed.accessToken, parsed.refreshToken)
-    await storeSession(session)
-    return session
-  } catch {
-    await clearSession()
-    return null
-  }
-}
-
-export async function clearSession(): Promise<void> {
-  await AsyncStorage.removeItem(SESSION_KEY)
 }

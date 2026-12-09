@@ -11,7 +11,7 @@ import {Trans, useLingui} from '@lingui/react/macro'
 import {listSchools} from '#/chapchap-engine/auth-client'
 import {atoms as a, useTheme, web} from '#/alf'
 import {Admonition} from '#/components/Admonition'
-import {Button} from '#/components/Button'
+import {Button, ButtonText} from '#/components/Button'
 import * as Dialog from '#/components/Dialog'
 import {useDialogControl} from '#/components/Dialog'
 import * as TextField from '#/components/forms/TextField'
@@ -133,9 +133,11 @@ function DialogInner({
             color="primary"
             size="large"
             onPress={() => control.close()}
-            label={l`Done`}
-            children={<></>}
-          />
+            label={l`Done`}>
+            <ButtonText>
+              <Trans>Done</Trans>
+            </ButtonText>
+          </Button>
         </View>
       </Dialog.ScrollableInner>
     )
@@ -173,9 +175,9 @@ function DialogInner({
               color={selectedSchool?.id === school.id ? 'primary' : 'secondary'}
               size="small"
               onPress={() => setSelectedSchool(school)}
-              label={school.name}
-              children={<></>}
-            />
+              label={school.name}>
+              <ButtonText>{school.name}</ButtonText>
+            </Button>
           ))}
         </View>
 
@@ -203,9 +205,11 @@ function DialogInner({
             size="large"
             disabled={!selectedSchool || !code.trim()}
             onPress={() => control.close()}
-            label={l`Done`}
-            children={<></>}
-          />
+            label={l`Done`}>
+            <ButtonText>
+              <Trans>Done</Trans>
+            </ButtonText>
+          </Button>
         </View>
       </View>
     </Dialog.ScrollableInner>
