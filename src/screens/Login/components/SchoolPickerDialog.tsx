@@ -1,10 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useImperativeHandle,
-  useRef,
-  useState,
-} from 'react'
+import {useEffect, useState} from 'react'
 import {View} from 'react-native'
 import {Trans, useLingui} from '@lingui/react/macro'
 
@@ -13,84 +7,48 @@ import {atoms as a, useTheme, web} from '#/alf'
 import {Admonition} from '#/components/Admonition'
 import {Button, ButtonText} from '#/components/Button'
 import * as Dialog from '#/components/Dialog'
-import {useDialogControl} from '#/components/Dialog'
 import * as TextField from '#/components/forms/TextField'
 import {Text} from '#/components/Typography'
 
+type School = {id: string; name: string; handle_suffix: string}
+
 /**
  * ChapChap fork of the hosting-provider dialog. Instead of choosing a PDS URL,
- * the user chooses a school and enters the school access code issued by a
- * trusted administrator. Data and text only; layout follows the existing
- * HostingProviderDialog pattern.
+ * the user chooses their school. The access code is entered once, in the form
+ * itself - the dialog only decides the handle suffix.
  */
 export function SchoolPickerDialog({
   control,
   currentSchool,
-  currentCode,
   onSelect,
 }: {
   control: Dialog.DialogOuterProps['control']
-  currentSchool: {id: string; name: string; handle_suffix: string} | null
-  currentCode: string
-  onSelect: (
-    selection: {
-      school: {id: string; name: string; handle_suffix: string}
-      code: string
-    } | null,
-  ) => void
+  currentSchool: School | null
+  onSelect: (school: School) => void
 }) {
-  const {t: l} = useLingui()
-  const formRef = useRef<DialogInnerRef>(null)
-
-  const onClose = useCallback(() => {
-    const result = formRef.current?.getFormState()
-    onSelect(result ?? null)
-  }, [onSelect])
-
   return (
-    <Dialog.Outer
-      control={control}
-      onClose={onClose}
-      nativeOptions={{preventExpansion: true}}>
+    <Dialog.Outer control={control} nativeOptions={{preventExpansion: true}}>
       <Dialog.Handle />
-      <DialogInner
-        formRef={formRef}
-        currentSchool={currentSchool}
-        currentCode={currentCode}
-      />
+      <DialogInner currentSchool={currentSchool} onSelect={onSelect} />
       <Dialog.Close />
     </Dialog.Outer>
   )
 }
 
-type DialogInnerRef = {
-  getFormState: () => {
-    school: {id: string; name: string; handle_suffix: string}
-    code: string
-  } | null
-}
-
 function DialogInner({
-  formRef,
   currentSchool,
-  currentCode,
+  onSelect,
 }: {
-  formRef: React.Ref<DialogInnerRef>
-  currentSchool: {id: string; name: string; handle_suffix: string} | null
-  currentCode: string
+  currentSchool: School | null
+  onSelect: (school: School) => void
 }) {
   const control = Dialog.useDialogContext()
   const {t: l} = useLingui()
   const t = useTheme()
-  const [schools, setSchools] = useState<
-    {id: string; name: string; handle_suffix: string}[]
-  >([])
-  const [selectedSchool, setSelectedSchool] = useState<{
-    id: string
-    name: string
-    handle_suffix: string
-  } | null>(currentSchool ?? null)
-  const [code, setCode] = useState(currentCode)
+  const [schools, setSchools] = useState<School[]>([])
+  const [selectedSchool, setSelectedSchool] = useState<School | null>(
+    currentSchool ?? null,
+  )
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -99,27 +57,16 @@ function DialogInner({
       .then(next => {
         if (!mounted) return
         setSchools(next)
-        if (!selectedSchool && next[0]) setSelectedSchool(next[0])
+        if (!currentSchool && next[0]) setSelectedSchool(next[0])
       })
       .catch(err => {
         if (!mounted) return
-        setError(String(err))
+        setError(err instanceof Error ? err.message : String(err))
       })
     return () => {
       mounted = false
     }
-  }, [selectedSchool])
-
-  useImperativeHandle(
-    formRef,
-    () => ({
-      getFormState: () => {
-        if (!selectedSchool || !code.trim()) return null
-        return {school: selectedSchool, code: code.trim()}
-      },
-    }),
-    [selectedSchool, code],
-  )
+  }, [currentSchool])
 
   if (error) {
     return (
@@ -158,8 +105,8 @@ function DialogInner({
           nativeID="dialog-description"
           style={[t.atoms.text_contrast_medium, a.text_sm, a.leading_snug]}>
           <Trans>
-            Select your school and enter the access code issued by your school
-            administrator.
+            Pick your school. Your username will use its handle suffix, and you
+            enter the access code on the next screen.
           </Trans>
         </Text>
 
@@ -181,30 +128,16 @@ function DialogInner({
           ))}
         </View>
 
-        <TextField.LabelText nativeID="access-code-label">
-          <Trans>Access code</Trans>
-        </TextField.LabelText>
-        <TextField.Root>
-          <Dialog.Input
-            testID="accessCodeInput"
-            value={code}
-            onChangeText={setCode}
-            label="school access code"
-            accessibilityLabelledBy="access-code-label"
-            autoCapitalize="none"
-            autoCorrect={false}
-            secureTextEntry
-            placeholder="••••••"
-          />
-        </TextField.Root>
-
         <View style={a.py_xs}>
           <Button
             testID="doneBtn"
             color="primary"
             size="large"
-            disabled={!selectedSchool || !code.trim()}
-            onPress={() => control.close()}
+            disabled={!selectedSchool}
+            onPress={() => {
+              if (selectedSchool) onSelect(selectedSchool)
+              control.close()
+            }}
             label={l`Done`}>
             <ButtonText>
               <Trans>Done</Trans>

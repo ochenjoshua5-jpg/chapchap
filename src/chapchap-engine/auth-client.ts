@@ -99,13 +99,21 @@ async function sessionFromTokens(
   }
 }
 
+/**
+ * GoTrue answers a signup with no session when the project requires email
+ * confirmation. That is not a failure, so it gets its own result instead of an
+ * error the form would have to parse out of a message.
+ */
+export type SignUpResult =
+  {status: 'active'; session: ChapchapSession} | {status: 'confirm-email'}
+
 export async function signUp(params: {
   email: string
   password: string
   schoolId: string
   username: string
   inviteCode: string
-}): Promise<ChapchapSession> {
+}): Promise<SignUpResult> {
   const {anonKey} = config()
   // The school access code is validated server-side by the signup trigger;
   // the client never decides whether a code is valid.
@@ -128,11 +136,12 @@ export async function signUp(params: {
     }),
   })
   if (!result.access_token || !result.refresh_token || !result.user?.id) {
-    throw new Error(
-      'Account creation failed; check your email for confirmation instructions',
-    )
+    return {status: 'confirm-email'}
   }
-  return sessionFromTokens(result.access_token, result.refresh_token)
+  return {
+    status: 'active',
+    session: await sessionFromTokens(result.access_token, result.refresh_token),
+  }
 }
 
 export async function signIn(params: {

@@ -17,7 +17,6 @@ import {useEnableMinimalShellMode} from '#/state/shell/minimal-mode'
 import {ErrorBoundary} from '#/view/com/util/ErrorBoundary'
 import {Login} from '#/screens/Login'
 import {JoinRequest} from '#/screens/Messages/JoinRequest'
-import {Signup} from '#/screens/Signup'
 import {LandingScreen} from '#/screens/StarterPack/StarterPackLandingScreen'
 import {atoms as a, native, tokens, useTheme} from '#/alf'
 import {Button, ButtonIcon} from '#/components/Button'
@@ -78,6 +77,17 @@ export function LoggedOut({onDismiss}: {onDismiss?: () => void}) {
       },
     })
   }, [accounts, client, queryClient])
+
+  /*
+   * The welcome sheet renders above this view rather than remounting it, so its
+   * "Create account" / "Sign in" buttons arrive as a change to
+   * `requestedAccountSwitchTo`. Without this the press closed the sheet and
+   * left the visitor on the same screen.
+   */
+  useEffect(() => {
+    if (!requestedAccountSwitchTo) return
+    setScreenState(getInitialScreenState(requestedAccountSwitchTo))
+  }, [requestedAccountSwitchTo])
 
   const onPressDismiss = useCallback(() => {
     if (onDismiss) {
@@ -168,7 +178,16 @@ export function LoggedOut({onDismiss}: {onDismiss?: () => void}) {
           />
         ) : undefined}
         {screenState === ScreenState.S_CreateAccount ? (
-          <Signup onPressBack={onPressBack} />
+          // One signup UI: the Supabase-aware ChapChap form, opened on its
+          // signup side. The Signup/ steps need a PDS host, a captcha and a
+          // birthdate, and none of those exist in this backend.
+          <Login
+            onPressBack={onPressBack}
+            onPressCreateAccount={() =>
+              setScreenState(ScreenState.S_CreateAccount)
+            }
+            initialMode="signup"
+          />
         ) : undefined}
       </ErrorBoundary>
     </View>

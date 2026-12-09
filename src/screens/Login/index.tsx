@@ -39,9 +39,12 @@ const OrderedForms = [
 export const Login = ({
   onPressBack,
   onPressCreateAccount,
+  initialMode = 'signin',
 }: {
   onPressBack: () => void
   onPressCreateAccount: () => void
+  /** Opens the ChapChap form on the signup side; "Create account" uses it. */
+  initialMode?: 'signin' | 'signup'
 }) => {
   const {t: l} = useLingui()
   const failedAttemptCountRef = useRef(0)
@@ -140,12 +143,16 @@ export const Login = ({
 
   switch (currentForm) {
     case Forms.Login:
-      title = l`Sign in`
-      description = l`Enter your username and password`
+      title = initialMode === 'signup' ? l`Create account` : l`Sign in`
+      description =
+        initialMode === 'signup'
+          ? l`Pick your school, then choose a username and access code`
+          : l`Enter your username and password`
       goBack = () =>
         accounts.length ? gotoForm(Forms.ChooseAccount) : handlePressBack()
       content = (
         <LoginForm
+          initialMode={initialMode}
           error={error}
           serviceUrl={serviceUrl}
           serviceDescription={serviceDescription}

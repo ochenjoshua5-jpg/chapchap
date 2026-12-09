@@ -4,7 +4,7 @@ import {Trans, useLingui} from '@lingui/react/macro'
 
 import {signUp} from '#/chapchap-engine/auth-client'
 import {SchoolPickerDialog} from './components/SchoolPickerDialog'
-import {atoms as a, useTheme} from '#/alf'
+import {atoms as a, tokens, useTheme} from '#/alf'
 import {CHAPCHAP_SERVICE} from '#/lib/constants'
 import {useSessionApi} from '#/state/session'
 import {useDialogControl} from '#/components/Dialog'
@@ -12,10 +12,16 @@ import * as Dialog from '#/components/Dialog'
 import {Button, ButtonIcon, ButtonText} from '#/components/Button'
 import * as TextField from '#/components/forms/TextField'
 import {PasswordField} from '#/components/forms/PasswordField'
+import {Eye_Stroke2_Corner0_Rounded as EyeIcon} from '#/components/icons/Eye'
+import {EyeSlash_Stroke2_Corner0_Rounded as EyeSlashIcon} from '#/components/icons/EyeSlash'
+import {Key_Stroke2_Corner2_Rounded as KeyIcon} from '#/components/icons/Key'
 import {Text} from '#/components/Typography'
 import {Loader} from '#/components/Loader'
 
 type Mode = 'signin' | 'signup'
+
+/** ChapChap usernames: letters, numbers and underscores; the school supplies the suffix. */
+const USERNAME_PATTERN = /^[A-Za-z0-9_]+$/
 
 /**
  * ChapChap login form. Replaces the hosting-provider flow with a school picker
@@ -26,13 +32,16 @@ type Mode = 'signin' | 'signup'
 export function ChapChapLoginForm({
   onPressBack,
   onAuthSuccess,
+  initialMode = 'signin',
 }: {
   onPressBack: () => void
   onAuthSuccess: () => void
+  /** The logged-out "Create account" entry point opens straight into signup. */
+  initialMode?: Mode
 }) {
   const t = useTheme()
   const {t: l} = useLingui()
-  const [mode, setMode] = useState<Mode>('signin')
+  const [mode, setMode] = useState<Mode>(initialMode)
   const [processing, setProcessing] = useState(false)
   const [error, setError] = useState('')
   const [email, setEmail] = useState('')
@@ -44,21 +53,19 @@ export function ChapChapLoginForm({
     handle_suffix: string
   } | null>(null)
   const [accessCode, setAccessCode] = useState('')
+  // The access code is typed in the open; the toggle hides it.
+  const [revealAccessCode, setRevealAccessCode] = useState(true)
+  // Set when Supabase created the account but wants the email confirmed first.
+  const [confirmEmailSentTo, setConfirmEmailSentTo] = useState<string | null>(
+    null,
+  )
   const schoolInputControl = useDialogControl()
   const emailRef = useRef<React.ComponentRef<typeof TextInput>>(null)
   const passwordRef = useRef<React.ComponentRef<typeof TextInput>>(null)
 
   const onSelectSchool = useCallback(
-    (
-      selection: {
-        school: {id: string; name: string; handle_suffix: string}
-        code: string
-      } | null,
-    ) => {
-      if (selection) {
-        setSelectedSchool(selection.school)
-        setAccessCode(selection.code)
-      }
+    (school: {id: string; name: string; handle_suffix: string}) => {
+      setSelectedSchool(school)
     },
     [],
   )
@@ -109,10 +116,11 @@ export function ChapChapLoginForm({
   }, [attempt, email, password, login])
 
   const onPressSignUp = useCallback(() => {
+    const usernamePart = username.trim()
     if (
       !selectedSchool ||
       !accessCode.trim() ||
-      !username ||
+      !usernamePart ||
       !email ||
       !password
     ) {
@@ -121,18 +129,29 @@ export function ChapChapLoginForm({
       )
       return
     }
+    if (!USERNAME_PATTERN.test(usernamePart)) {
+      setError(l`Usernames can use letters, numbers and underscores only.`)
+      return
+    }
     const identifier = email.trim()
     void attempt(async () => {
       // Create the account first, then enter it through the same session path
       // as sign-in. This form collects no birthdate, so it deliberately avoids
       // the signup flow that seeds birthdate/age-assurance state.
-      await signUp({
+      const result = await signUp({
         email: identifier,
         password,
         schoolId: selectedSchool.id,
-        username,
+        username: usernamePart,
         inviteCode: accessCode.trim(),
       })
+      if (result.status === 'confirm-email') {
+        // Not an error: the account exists and Supabase wants the address
+        // confirmed before it will issue a session.
+        setProcessing(false)
+        setConfirmEmailSentTo(identifier)
+        return
+      }
       await login(
         {service: CHAPCHAP_SERVICE, identifier, password},
         'LoginForm',
@@ -140,12 +159,53 @@ export function ChapChapLoginForm({
     })
   }, [attempt, selectedSchool, accessCode, username, email, password, login, l])
 
+  const usernamePart = username.trim()
+  const usernameIsValid =
+    usernamePart.length > 0 && USERNAME_PATTERN.test(usernamePart)
   const handle = selectedSchool
-    ? `${username}${selectedSchool.handle_suffix}`
+    ? `${usernamePart || l`username`}${selectedSchool.handle_suffix}`
     : ''
   const chooseSchoolLabel = selectedSchool
     ? l`School: ${selectedSchool.name}`
     : l`Choose school`
+
+  /*
+   * Supabase created the account but will not issue a session until the email
+   * is confirmed. That is a normal signup outcome, so it gets its own screen
+   * rather than an error banner over a form the student cannot use yet.
+   */
+  if (confirmEmailSentTo) {
+    return (
+      <ScrollView
+        testID="chapchapCheckEmailScreen"
+        style={a.flex_1}
+        contentContainerStyle={[a.gap_md, a.py_lg]}>
+        <Text style={[a.text_3xl, a.font_semi_bold]}>
+          <Trans>Check your email</Trans>
+        </Text>
+        <Text style={[t.atoms.text_contrast_medium, a.text_md]}>
+          <Trans>
+            We sent a confirmation link to {confirmEmailSentTo}. Confirm your
+            email, then sign in.
+          </Trans>
+        </Text>
+        <Button
+          testID="chapchapCheckEmailSignInButton"
+          color="primary"
+          size="large"
+          onPress={() => {
+            setConfirmEmailSentTo(null)
+            setPassword('')
+            setMode('signin')
+          }}
+          label={l`Back to sign in`}>
+          <ButtonText>
+            <Trans>Back to sign in</Trans>
+          </ButtonText>
+        </Button>
+      </ScrollView>
+    )
+  }
 
   return (
     <ScrollView
@@ -155,7 +215,6 @@ export function ChapChapLoginForm({
       <SchoolPickerDialog
         control={schoolInputControl}
         currentSchool={selectedSchool}
-        currentCode={accessCode}
         onSelect={onSelectSchool}
       />
       <View style={[a.gap_md, a.w_full]}>
@@ -230,15 +289,17 @@ export function ChapChapLoginForm({
             <Text style={[a.text_3xl, a.font_semi_bold]}>
               <Trans>Create your ChapChap account</Trans>
             </Text>
-            <Text style={[t.atoms.text_contrast_medium, a.text_md]}>
-              <Trans>Your handle will be</Trans> <Text>{handle}</Text>
-              <Trans>.</Trans>
-            </Text>
+            {selectedSchool && (
+              <Text style={[t.atoms.text_contrast_medium, a.text_md]}>
+                <Trans>Your handle will be</Trans> <Text>@{handle}</Text>
+              </Text>
+            )}
 
             <TextField.LabelText>
               <Trans>Username</Trans>
             </TextField.LabelText>
-            <TextField.Root>
+            <TextField.Root
+              isInvalid={usernamePart.length > 0 && !usernameIsValid}>
               <TextField.Input
                 testID="chapchapUsernameInput"
                 autoCapitalize="none"
@@ -248,7 +309,15 @@ export function ChapChapLoginForm({
                 onChangeText={setUsername}
                 editable={!processing}
               />
+              {selectedSchool && (
+                <TextField.SuffixText label={selectedSchool.handle_suffix}>
+                  {selectedSchool.handle_suffix}
+                </TextField.SuffixText>
+              )}
             </TextField.Root>
+            <Text style={[t.atoms.text_contrast_medium, a.text_xs]}>
+              <Trans>Letters, numbers and underscores only.</Trans>
+            </Text>
 
             <TextField.LabelText>
               <Trans>Email</Trans>
@@ -292,6 +361,7 @@ export function ChapChapLoginForm({
               <Trans>Access code</Trans>
             </TextField.LabelText>
             <TextField.Root>
+              <TextField.Icon icon={KeyIcon} />
               <TextField.Input
                 testID="chapchapAccessCodeInput"
                 value={accessCode}
@@ -299,9 +369,32 @@ export function ChapChapLoginForm({
                 label="school access code"
                 autoCapitalize="none"
                 autoCorrect={false}
-                secureTextEntry
+                secureTextEntry={!revealAccessCode}
                 editable={!processing}
               />
+              <View
+                style={[a.z_10, a.pl_sm, {marginRight: tokens.space.xs * -1}]}>
+                <Button
+                  testID="chapchapRevealAccessCodeButton"
+                  onPress={() => setRevealAccessCode(v => !v)}
+                  label={
+                    revealAccessCode ? l`Hide access code` : l`Show access code`
+                  }
+                  color="secondary"
+                  size="small"
+                  shape="round"
+                  style={[a.bg_transparent]}
+                  hitSlop={tokens.space.sm}>
+                  {revealAccessCode ? (
+                    <EyeSlashIcon
+                      size="md"
+                      style={[t.atoms.text_contrast_medium]}
+                    />
+                  ) : (
+                    <EyeIcon size="md" style={[t.atoms.text_contrast_medium]} />
+                  )}
+                </Button>
+              </View>
             </TextField.Root>
 
             <Button

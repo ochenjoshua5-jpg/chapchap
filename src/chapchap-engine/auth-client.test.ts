@@ -88,6 +88,45 @@ describe('Supabase auth client', () => {
     )
   })
 
+  it('reports a signup that still needs the email confirmed', async () => {
+    // GoTrue answers 200, with the user and no session, when confirmation is on.
+    fetchMock.mockResolvedValueOnce(
+      response({
+        id: '22222222-2222-4222-8222-000000000001',
+        email: 'person@example.test',
+        email_confirmed_at: null,
+      }),
+    )
+    await expect(
+      signUp({
+        email: 'person@example.test',
+        password: 'secret',
+        schoolId: 'school',
+        username: 'person',
+        inviteCode: 'code',
+      }),
+    ).resolves.toEqual({status: 'confirm-email'})
+  })
+
+  it('returns the session when the signup is confirmed immediately', async () => {
+    fetchMock
+      .mockResolvedValueOnce(response(sessionTokens))
+      .mockResolvedValueOnce(response(sessionTokens.user))
+      .mockResolvedValueOnce(response(profile))
+    await expect(
+      signUp({
+        email: 'person@example.test',
+        password: 'secret',
+        schoolId: 'school',
+        username: 'person',
+        inviteCode: 'code',
+      }),
+    ).resolves.toMatchObject({
+      status: 'active',
+      session: {handle: 'person.school.test'},
+    })
+  })
+
   it('surfaces network failures', async () => {
     fetchMock.mockRejectedValueOnce(new TypeError('offline'))
     await expect(
