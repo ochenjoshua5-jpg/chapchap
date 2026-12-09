@@ -194,7 +194,9 @@ async function redeemGuestGrant(
   code: string,
 ): Promise<void> {
   try {
-    const granted = await request<{granted: boolean; locked: boolean}[]>(
+    const granted = await request<
+      {granted?: boolean; locked?: boolean; school_id?: string}[]
+    >(
       '/rest/v1/rpc/chapchap_guest_redeem',
       {
         method: 'POST',
@@ -217,7 +219,13 @@ async function redeemGuestGrant(
     if (answer.locked) {
       throw new Error(ACCESS_CODE_LOCKED_MESSAGE)
     }
-    if (!answer.granted) {
+    // Migration 011 answers with an explicit `granted` flag; the revision before
+    // it answered with the granted row itself, so a non-null `school_id` is just
+    // as good a yes and keeps the deployed site working on either schema.
+    const accepted =
+      answer.granted === true ||
+      (answer.granted === undefined && Boolean(answer.school_id))
+    if (!accepted) {
       throw new Error(ACCESS_CODE_REJECTED_MESSAGE)
     }
   } catch (error) {
