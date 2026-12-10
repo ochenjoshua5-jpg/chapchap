@@ -80,6 +80,12 @@ import {AutocompleteResults} from './components/AutocompleteResults'
 import {DetectedLanguagesAdmonition} from './components/DetectedLanguagesAdmonition'
 import {SearchAutocompleteInput} from './components/SearchAutocompleteInput'
 import {SearchHistory} from './components/SearchHistory'
+import {isChapchapSurfaceEnabled} from '#/lib/chapchap-surfaces'
+import {
+  ChapChapExplore,
+  ChapChapPeopleSearch,
+  GuestSearchNotice,
+} from './ChapChapExplore'
 import {Explore} from './Explore'
 import {SearchResults} from './SearchResults'
 
@@ -235,7 +241,15 @@ export function SearchScreenShell({
     setAccountHistory([])
   }, [ax, termHistory, accountHistory, setTermHistory, setAccountHistory])
 
-  const showFilters = Boolean((query || hasFilters) && !showAutocomplete)
+  /*
+   * Advanced (post) search filters and the language admonition only make sense
+   * when post search exists. With the core-loop build the tab searches people,
+   * so an advanced-search dialog would offer filters that cannot apply to the
+   * results on screen.
+   */
+  const coreLoopSearch = !isChapchapSurfaceEnabled('feeds')
+  const showFilters =
+    !coreLoopSearch && Boolean((query || hasFilters) && !showAutocomplete)
 
   const onChangeLang = useCallback(
     (lang: string) => {
@@ -599,7 +613,7 @@ export function SearchScreenShell({
           )}
           <View style={[a.px_lg, a.pt_sm, a.pb_sm, a.overflow_hidden]}>
             <View style={[a.gap_sm]}>
-              {!!query && !showAutocomplete && (
+              {!!query && !showAutocomplete && !coreLoopSearch && (
                 <DetectedLanguagesAdmonition
                   query={query}
                   filters={filters}
@@ -748,6 +762,22 @@ let SearchScreenInner = ({
 
   const onPageSelected = (index: number) => {
     setActiveTab(index)
+  }
+
+  /*
+   * With the core-loop build the tab is a people search inside my school: post
+   * search has no backend, and a results screen that fails to load is worse than
+   * a search box that only offers what exists. Deferred features back on keeps
+   * the upstream behaviour.
+   */
+  if (!isChapchapSurfaceEnabled('feeds')) {
+    return query ? (
+      <ChapChapPeopleSearch query={query} headerHeight={headerHeight} />
+    ) : hasSession ? (
+      <ChapChapExplore headerHeight={headerHeight} />
+    ) : (
+      <GuestSearchNotice />
+    )
   }
 
   return query || hasFilters ? (

@@ -58,6 +58,7 @@ import {Text} from '#/components/Typography'
 import {useAgeAssurance} from '#/ageAssurance'
 import {useAnalytics} from '#/analytics'
 import {isFollowingV2HomeDotEnabled} from '#/features/followingV2/eligibility'
+import {isChapchapSurfaceEnabled} from '#/lib/chapchap-surfaces'
 import {useActorStatus} from '#/features/liveNow'
 import {useDemoMode} from '#/storage/hooks/demo-mode'
 import {styles} from './BottomBarStyles'
@@ -222,7 +223,7 @@ export function BottomBar({navigation}: BottomTabBarProps) {
               accessibilityLabel={l`Search`}
               accessibilityHint=""
             />
-            {!aa.flags.chatDisabled && (
+            {!aa.flags.chatDisabled && isChapchapSurfaceEnabled('messages') && (
               <Btn
                 testID="bottomBarMessagesBtn"
                 icon={

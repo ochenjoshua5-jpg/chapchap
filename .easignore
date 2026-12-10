@@ -99,3 +99,15 @@ web-build/
 
 # Firebase (Android) Google services
 # INCLUDED: google-services.json
+
+# Logs, caches and developer-local tooling
+*.log
+.pnpm-debug.log*
+.oxlintcache
+.claude/
+.agent-logs/
+.perf/
+docs/superpowers/
+e2e-results/
+playwright-report/
+test-results/

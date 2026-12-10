@@ -59,6 +59,7 @@ import {
   PostFeedVideoGridRowPlaceholder,
 } from '#/components/feeds/PostFeedVideoGridRow'
 import {RepliesFeedLimited} from '#/components/feeds/RepliesFeedLimited'
+import {isChapchapSurfaceEnabled} from '#/lib/chapchap-surfaces'
 import {FeedTrendingTopicsInterstitial} from '#/components/interstitials/FeedTrendingTopics'
 import {TrendingVideos as TrendingVideosInterstitial} from '#/components/interstitials/TrendingVideos'
 import {isStandardSiteEmbed} from '#/components/Post/Embed/StandardSiteEmbed/utils'
@@ -316,14 +317,19 @@ let PostFeed = ({
   // The ChapChap engine has no video feed, so never mount its remote-feed row.
   const areVideoFeedsEnabled = false
 
-  const trendingIndices = ax.features.getValue(
-    ax.features.TrendingDiscoverValues,
-    {
-      topics: 5,
-      accounts: 15,
-      videos: 30,
-    },
-  )
+  /*
+   * The trending topics, suggested-account and video interstitials are Bluesky
+   * content spliced into the home feed. With deferred features off there is no
+   * trending backend, so the feed is the school's posts and nothing else.
+   */
+  const trendingIndices = isChapchapSurfaceEnabled('trending')
+    ? ax.features.getValue(ax.features.TrendingDiscoverValues, {
+        topics: 5,
+        accounts: 15,
+        videos: 30,
+      })
+    : // -1 can never equal a slice index, so no interstitial is spliced in.
+      {topics: -1, accounts: -1, videos: -1}
 
   const [hasPressedShowLessUris, setHasPressedShowLessUris] = useState(
     () => new Set<string>(),

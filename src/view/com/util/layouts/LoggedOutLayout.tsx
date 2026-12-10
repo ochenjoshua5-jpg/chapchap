@@ -45,7 +45,6 @@ export const LoggedOutLayout = ({
         <View
           style={[
             scrollable && a.flex_1,
-            a.pt_lg,
             IS_NATIVE && [
               a.w_full,
               a.self_center,

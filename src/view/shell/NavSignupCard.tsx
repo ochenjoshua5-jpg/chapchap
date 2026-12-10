@@ -6,15 +6,16 @@ import {Trans} from '@lingui/react/macro'
 
 import {useLoggedOutViewControls} from '#/state/shell/logged-out'
 import {useCloseAllActiveElements} from '#/state/util'
-import {Logo} from '#/view/icons/Logo'
-import {atoms as a} from '#/alf'
+import {atoms as a, useTheme} from '#/alf'
 import {AppLanguageDropdown} from '#/components/AppLanguageDropdown'
+import {AuthLogo} from '#/components/auth/AuthLogo'
 import {Button, ButtonText} from '#/components/Button'
 import {Link} from '#/components/Link'
 import {Text} from '#/components/Typography'
 
 let NavSignupCard = ({}: {}): React.ReactNode => {
   const {_} = useLingui()
+  const t = useTheme()
   const {requestSwitchToAccount} = useLoggedOutViewControls()
   const closeAllActiveElements = useCloseAllActiveElements()
 
@@ -31,14 +32,14 @@ let NavSignupCard = ({}: {}): React.ReactNode => {
 
   return (
     <View style={[{maxWidth: 245}]}>
-      <Link to="/" label="Bluesky - Home">
-        <Logo allowVariants={false} width={32} />
+      <Link to="/" label="ChapChap - Home">
+        <AuthLogo size={36} />
       </Link>
 
       <View style={[a.pt_lg]}>
         <Text
-          style={[a.text_3xl, a.font_bold, {lineHeight: a.text_3xl.fontSize}]}>
-          <Trans>Join the conversation</Trans>
+          style={[a.text_3xl, a.font_bold, {lineHeight: a.text_3xl.fontSize}, t.atoms.text]}>
+          <Trans>Your school, connected.</Trans>
         </Text>
       </View>
 

@@ -5,18 +5,14 @@ import {Trans, useLingui} from '@lingui/react/macro'
 import {logger} from '#/logger'
 import {type SessionAccount, useSession, useSessionApi} from '#/state/session'
 import {useLoggedOutViewControls} from '#/state/shell/logged-out'
-import {atoms as a, web} from '#/alf'
+import {AuthScreen} from '#/components/auth'
 import {AccountList} from '#/components/AccountList'
-import {Button, ButtonText} from '#/components/Button'
-import * as TextField from '#/components/forms/TextField'
 import * as Toast from '#/components/Toast'
 import {useAnalytics} from '#/analytics'
-import {IS_WEB} from '#/env'
-import {FormContainer} from './FormContainer'
 
 export const ChooseAccountForm = ({
   onSelectAccount,
-  onPressBack,
+  onPressBack: _onPressBack,
 }: {
   onSelectAccount: (account?: SessionAccount) => void
   onPressBack: () => void
@@ -73,34 +69,17 @@ export const ChooseAccountForm = ({
   )
 
   return (
-    <FormContainer
+    <AuthScreen
       testID="chooseAccountForm"
-      titleText={<Trans>Select account</Trans>}
-      style={web([a.py_2xl])}>
+      title={<Trans>Sign in</Trans>}
+      subtitle={<Trans>Select an existing account, or add a new one.</Trans>}>
       <View>
-        {IS_WEB && (
-          <TextField.LabelText>
-            <Trans>Sign in as…</Trans>
-          </TextField.LabelText>
-        )}
         <AccountList
           onSelectAccount={account => void onSelect(account)}
           onSelectOther={() => onSelectAccount()}
           pendingDid={pendingDid}
         />
       </View>
-      {IS_WEB && (
-        <View style={[a.flex_row]}>
-          <Button
-            label={l`Back`}
-            color="secondary"
-            size="large"
-            onPress={onPressBack}>
-            <ButtonText>{l`Back`}</ButtonText>
-          </Button>
-          <View style={[a.flex_1]} />
-        </View>
-      )}
-    </FormContainer>
+    </AuthScreen>
   )
 }

@@ -73,7 +73,7 @@ describe('createComposerState', () => {
 
     expect(state.thread.posts[0].embed.quote).toEqual({
       type: 'link',
-      uri: 'https://bsky.app/profile/did:plc:alice/post/3kquote',
+      uri: 'https://chapchap.app/profile/did:plc:alice/post/3kquote',
     })
   })
 
@@ -87,7 +87,7 @@ describe('createComposerState', () => {
     })
 
     expect(state.thread.posts[0].embed.quote?.uri).toBe(
-      'https://bsky.app/profile/did:plc:alice/post/3kquote',
+      'https://chapchap.app/profile/did:plc:alice/post/3kquote',
     )
   })
 })

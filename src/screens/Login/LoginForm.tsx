@@ -20,12 +20,20 @@ export function LoginForm({
   onPressBack,
   onAttemptSuccess,
   initialMode,
-}: LoginFormProps & {initialMode?: 'signin' | 'signup' | 'guest'}) {
+  mode,
+  onAuthModeChange,
+}: LoginFormProps & {
+  initialMode?: 'signin' | 'signup' | 'guest'
+  mode?: 'signin' | 'signup' | 'guest' | 'reset'
+  onAuthModeChange?: (mode: 'signin' | 'signup' | 'guest' | 'reset') => void
+}) {
   return (
     <ChapChapLoginForm
       onPressBack={onPressBack}
       onAuthSuccess={onAttemptSuccess}
       initialMode={initialMode}
+      mode={mode}
+      onModeChange={onAuthModeChange}
     />
   )
 }

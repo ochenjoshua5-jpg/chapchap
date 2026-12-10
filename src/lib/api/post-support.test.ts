@@ -46,15 +46,25 @@ describe('assertPostSupported', () => {
     ).not.toThrow()
   })
 
-  it('rejects images and GIFs', () => {
-    for (const type of ['images', 'gallery', 'gif']) {
-      expect(() => assertPostSupported(thread({media: {type}}))).toThrow(
-        UnsupportedFeatureError,
-      )
-      expect(() => assertPostSupported(thread({media: {type}}))).toThrow(
-        /Images and GIFs/,
-      )
-    }
+  it('allows image posts, which the engine stores and renders', () => {
+    expect(() =>
+      assertPostSupported(thread({media: {type: 'images'}})),
+    ).not.toThrow()
+  })
+
+  it('rejects galleries, a different lexicon the engine cannot render', () => {
+    expect(() =>
+      assertPostSupported(thread({media: {type: 'gallery'}})),
+    ).toThrow(/Galleries aren't supported yet/)
+  })
+
+  it('rejects GIFs, which arrive as animated video', () => {
+    expect(() => assertPostSupported(thread({media: {type: 'gif'}}))).toThrow(
+      UnsupportedFeatureError,
+    )
+    expect(() => assertPostSupported(thread({media: {type: 'gif'}}))).toThrow(
+      /GIFs/,
+    )
   })
 
   it('rejects video', () => {
@@ -98,11 +108,11 @@ describe('assertPostSupported', () => {
 
   it('throws the typed error the composer shows', () => {
     try {
-      assertPostSupported(thread({media: {type: 'images'}}))
+      assertPostSupported(thread({media: {type: 'video'}}))
       throw new Error('expected a throw')
     } catch (err) {
       expect(err).toBeInstanceOf(UnsupportedFeatureError)
-      expect((err as UnsupportedFeatureError).feature).toBe('images')
+      expect((err as UnsupportedFeatureError).feature).toBe('video')
     }
   })
 })

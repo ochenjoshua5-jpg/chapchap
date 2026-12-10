@@ -1,4 +1,4 @@
-import {Platform, View} from 'react-native'
+import {Linking, Platform, Pressable, View} from 'react-native'
 import {setStringAsync} from 'expo-clipboard'
 import {Paths} from 'expo-file-system'
 import {Image} from 'expo-image'
@@ -38,6 +38,8 @@ import {IS_ANDROID, IS_IOS, IS_NATIVE} from '#/env'
 import {useDemoMode} from '#/storage/hooks/demo-mode'
 import {useDevMode} from '#/storage/hooks/dev-mode'
 import {OTAInfo} from './components/OTAInfo'
+
+const OCHEN_GROUP_WEBSITE_URL = 'https://ochengroupofcompanies.com'
 
 type Props = NativeStackScreenProps<CommonNavigatorParams, 'AboutSettings'>
 export function AboutSettingsScreen({}: Props) {
@@ -84,6 +86,14 @@ export function AboutSettingsScreen({}: Props) {
         }
       },
     })
+
+  const onPressCompanyWebsite = () => {
+    void Linking.openURL(OCHEN_GROUP_WEBSITE_URL).catch(() => {
+      Toast.show(_(msg`Could not open the Ochen Group of Companies website.`), {
+        type: 'error',
+      })
+    })
+  }
 
   return (
     <Layout.Screen>
@@ -236,6 +246,67 @@ export function AboutSettingsScreen({}: Props) {
             <Text style={[a.text_xs, t.atoms.text_contrast_low]}>
               Crafted with care and vision.
             </Text>
+          </View>
+          <SettingsList.Divider style={[a.mt_lg, a.mb_sm]} />
+          <View
+            testID="aboutCompanyAttribution"
+            style={[a.w_full, a.px_lg, a.py_sm, a.gap_xs, a.align_center]}>
+            <Text
+              style={[
+                a.w_full,
+                a.text_xs,
+                a.text_center,
+                t.atoms.text_contrast_medium,
+              ]}>
+              <Trans>A product of</Trans>
+            </Text>
+            <Text
+              style={[
+                a.w_full,
+                a.text_md,
+                a.font_bold,
+                a.text_center,
+                t.atoms.text,
+                {letterSpacing: 0.3},
+              ]}>
+              <Trans>OCHEN GROUP OF COMPANIES</Trans>
+            </Text>
+            <Text
+              style={[
+                a.w_full,
+                a.text_sm,
+                a.text_center,
+                t.atoms.text_contrast_medium,
+              ]}>
+              <Trans>Beyond technology. Into possibility.</Trans>
+            </Text>
+            <Pressable
+              testID="aboutCompanyWebsite"
+              accessibilityRole="link"
+              accessibilityLabel={_(
+                msg`Visit the Ochen Group of Companies website`,
+              )}
+              accessibilityHint={_(
+                msg`Opens the company website in your browser`,
+              )}
+              onPress={onPressCompanyWebsite}
+              style={({pressed}) => [
+                a.self_center,
+                a.px_sm,
+                a.py_2xs,
+                {minHeight: 44, justifyContent: 'center'},
+                pressed && {opacity: 0.65},
+              ]}>
+              <Text
+                style={[
+                  a.text_sm,
+                  a.font_medium,
+                  a.underline,
+                  t.atoms.text_link,
+                ]}>
+                <Trans>ochengroupofcompanies.com</Trans>
+              </Text>
+            </Pressable>
           </View>
         </SettingsList.Container>
       </Layout.Content>

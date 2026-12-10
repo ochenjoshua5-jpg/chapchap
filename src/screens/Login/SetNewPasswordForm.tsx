@@ -6,24 +6,20 @@ import {createServiceClient} from '#/lib/lexClient'
 import {cleanError, isNetworkError} from '#/lib/strings/errors'
 import {checkAndFormatResetCode} from '#/lib/strings/password'
 import {logger} from '#/logger'
-import {atoms as a, web} from '#/alf'
-import {Admonition} from '#/components/Admonition'
-import {Button, ButtonIcon, ButtonText} from '#/components/Button'
+import {useTheme} from '#/alf'
+import {AuthScreen, PrimaryButton} from '#/components/auth'
 import {TokenField} from '#/components/dialogs/EmailDialog/components/TokenField'
 import {PasswordField} from '#/components/forms/PasswordField'
 import * as TextField from '#/components/forms/TextField'
-import {Loader} from '#/components/Loader'
 import {Text} from '#/components/Typography'
 import {useAnalytics} from '#/analytics'
-import {IS_WEB} from '#/env'
 import {com} from '#/lexicons'
-import {FormContainer} from './FormContainer'
 
 export const SetNewPasswordForm = ({
   error,
   serviceUrl,
   setError,
-  onPressBack,
+  onPressBack: _onPressBack,
   onPasswordSet,
 }: {
   error: string
@@ -33,6 +29,7 @@ export const SetNewPasswordForm = ({
   onPasswordSet: () => void
 }) => {
   const {t: l} = useLingui()
+  const t = useTheme()
   const ax = useAnalytics()
 
   const [isProcessing, setIsProcessing] = useState<boolean>(false)
@@ -88,76 +85,65 @@ export const SetNewPasswordForm = ({
   }
 
   return (
-    <FormContainer
+    <AuthScreen
       testID="setNewPasswordForm"
-      titleText={<Trans>Set new password</Trans>}>
-      <Text style={[a.leading_snug, a.mb_sm]}>
+      title={<Trans>Set new password</Trans>}
+      subtitle={
         <Trans>
           You will receive an email with a "reset code." Enter that code here,
           then enter your new password.
         </Trans>
-      </Text>
+      }>
       <View>
         <TextField.LabelText>
           <Trans>Reset code</Trans>
         </TextField.LabelText>
-        <TokenField
-          testID="resetCodeInput"
-          autoFocus={true}
-          editable={!isProcessing}
-          value={resetCode}
-          onChangeText={setResetCode}
-          onFocus={() => setError('')}
-        />
+        <View style={{marginTop: 8}}>
+          <TokenField
+            testID="resetCodeInput"
+            autoFocus={true}
+            editable={!isProcessing}
+            value={resetCode}
+            onChangeText={setResetCode}
+            onFocus={() => setError('')}
+          />
+        </View>
       </View>
       <View>
         <TextField.LabelText>
           <Trans>New password</Trans>
         </TextField.LabelText>
-        <PasswordField
-          testID="newPasswordInput"
-          label={l`Enter a password`}
-          returnKeyType="done"
-          autoComplete="new-password"
-          passwordRules="minlength: 8;"
-          clearButtonMode="while-editing"
-          value={password}
-          onChangeText={setPassword}
-          onSubmitEditing={() => void onPressNext()}
-          editable={!isProcessing}
-          accessibilityHint={l`Input new password`}
-        />
+        <View style={{marginTop: 8}}>
+          <PasswordField
+            testID="newPasswordInput"
+            label={l`Enter a password`}
+            returnKeyType="done"
+            autoComplete="new-password"
+            passwordRules="minlength: 8;"
+            clearButtonMode="while-editing"
+            value={password}
+            onChangeText={setPassword}
+            onSubmitEditing={() => void onPressNext()}
+            editable={!isProcessing}
+            accessibilityHint={l`Input new password`}
+          />
+        </View>
       </View>
-      {error && <Admonition type="error">{error}</Admonition>}
-      <View style={[web([a.flex_row, a.align_center]), a.pt_lg]}>
-        {IS_WEB && (
-          <>
-            <Button
-              label={l`Back`}
-              variant="solid"
-              color="secondary"
-              size="large"
-              onPress={onPressBack}>
-              <ButtonText>
-                <Trans>Back</Trans>
-              </ButtonText>
-            </Button>
-            <View style={a.flex_1} />
-          </>
-        )}
-
-        <Button
-          label={l`Next`}
-          color="primary"
-          size="large"
-          onPress={() => void onPressNext()}
-          disabled={isProcessing}>
-          <ButtonText>
-            <Trans>Next</Trans>
-          </ButtonText>
-          {isProcessing && <ButtonIcon icon={Loader} />}
-        </Button>
-      </View>
-    </FormContainer>
+      {error ? (
+        <Text
+          accessibilityRole="alert"
+          style={[{fontSize: 13, lineHeight: 18, color: t.palette.negative_500}]}>
+          {error}
+        </Text>
+      ) : null}
+      <PrimaryButton
+        testID="setNewPasswordNextButton"
+        label={l`Next`}
+        loading={isProcessing}
+        disabled={isProcessing}
+        onPress={() => void onPressNext()}>
+        <Trans>Next</Trans>
+      </PrimaryButton>
+    </AuthScreen>
   )
 }

@@ -6,7 +6,7 @@ import {type ViewShotRef} from 'react-native-view-shot'
 import {Trans} from '@lingui/react/macro'
 
 import {Logo} from '#/view/icons/Logo'
-import {Logotype} from '#/view/icons/Logotype'
+import {AuthLogo} from '#/components/auth/AuthLogo'
 import {atoms as a, useTheme} from '#/alf'
 import {LinearGradientBackground} from '#/components/LinearGradientBackground'
 import {Text} from '#/components/Typography'
@@ -61,30 +61,22 @@ export function QrCode({
               a.text_center,
               {color: 'white', fontSize: 18},
             ]}>
-            <Trans>Join the conversation</Trans>
+            <Trans>Join your school on ChapChap</Trans>
           </Text>
           <View style={[a.rounded_sm, a.overflow_hidden]}>
             <QrCodeInner link={link} />
           </View>
 
-          <Text
-            style={[
-              a.flex,
-              a.flex_row,
-              a.align_center,
-              a.font_semi_bold,
-              {color: 'white', fontSize: 18, gap: 6},
-            ]}>
-            <Trans>
-              on
-              <View style={[a.flex_row, a.align_center, {gap: 6}]}>
-                <Logo allowVariants={false} width={25} fill="white" />
-                <View style={[{marginTop: 3.5}]}>
-                  <Logotype width={72} fill="white" />
-                </View>
-              </View>
-            </Trans>
-          </Text>
+          <View style={[a.flex_row, a.align_center, {gap: 8}]}>
+            <AuthLogo size={28} />
+            <Text
+              style={[
+                a.font_bold,
+                {color: 'white', fontSize: 18, letterSpacing: -0.3},
+              ]}>
+              ChapChap
+            </Text>
+          </View>
         </View>
       </LinearGradientBackground>
     </LazyViewShot>

@@ -1,10 +1,10 @@
 import {useQuery} from '@tanstack/react-query'
 
+import {isChapchapSurfaceEnabled} from '#/lib/chapchap-surfaces'
 import {useChatClient, useSession} from '#/state/session'
 import {useAgeAssurance} from '#/ageAssurance'
 import {chat} from '#/lexicons'
 import {STALE} from '..'
-import {MESSAGES_ENABLED} from './feature-gate'
 
 const RQKEY_ROOT = 'convo-unread-counts'
 export const RQKEY = (includeGroupChats: boolean) =>
@@ -32,6 +32,12 @@ export function useUnreadCountsQuery() {
       })
     },
     staleTime: STALE.SECONDS.FIFTEEN,
-    enabled: hasSession && MESSAGES_ENABLED,
+    /*
+     * The badge and the Messages tab are both hidden when deferred features are
+     * off, but every bottom bar still calls this hook at the top of the tree.
+     * Without this gate the app asked the engine for `chat.bsky.convo.
+     * getUnreadCounts` on every launch and got a 501 back.
+     */
+    enabled: hasSession && isChapchapSurfaceEnabled('messages'),
   })
 }

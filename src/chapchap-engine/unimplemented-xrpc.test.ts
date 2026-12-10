@@ -73,8 +73,8 @@ describe('ChapChapSession stub XRPC handling', () => {
   it('identifies the missing method in the response body', async () => {
     const session = createSession()
 
-    // `com.atproto.repo.applyWrites` is implemented now (see
-    // apply-writes.test.ts), so the unimplemented list no longer includes it.
+    // `repo.getRecord` and `repo.applyWrites` are implemented, so they are
+    // intentionally absent from the unimplemented-method list below.
     for (const nsid of [
       'app.bsky.feed.getFeedGenerator',
       'app.bsky.graph.getList',
@@ -106,7 +106,6 @@ describe('ChapChapSession stub XRPC handling', () => {
       'chat.bsky.convo.getLog',
       'chat.bsky.convo.getUnreadCounts',
       'chat.bsky.group.getJoinLinkPreviews',
-      'com.atproto.repo.getRecord',
       'com.atproto.repo.listRecords',
       'com.atproto.server.getServiceAuth',
       'tools.ozone.inbox.getUnreadCount',

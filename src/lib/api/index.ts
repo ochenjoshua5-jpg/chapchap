@@ -11,10 +11,8 @@ import {type QueryClient} from '@tanstack/react-query'
 import {type LinkResolvers} from '#/lib/api/resolve'
 import {withCreator} from '#/lib/at-card'
 import {IMAGE_SIZE_CONFIG_POSTS} from '#/lib/constants'
-import {UnsupportedFeatureError} from '#/lib/errors'
 import {isNetworkError} from '#/lib/strings/errors'
 import {shortenLinks, stripInvalidMentions} from '#/lib/strings/rich-text-manip'
-import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 import {logger} from '#/logger'
 import {compressImage} from '#/state/gallery'
 import {
@@ -64,16 +62,13 @@ interface PostOpts {
 }
 
 export async function post(queryClient: QueryClient, opts: PostOpts) {
-  // Every post (and its threadgate/postgate records) is written through
-  // `com.atproto.repo.applyWrites`, which the ChapChap engine does not serve
-  // yet. Until it does, writing would silently discard the post, so refuse
-  // with a typed error the composer can surface.
-  if (CHAPCHAP_DEFERRED_FEATURES_OFF) {
-    throw new UnsupportedFeatureError('posting', {
-      nsid: 'com.atproto.repo.applyWrites',
-    })
-  }
-
+  /*
+   * Writing goes through `com.atproto.repo.applyWrites`, which the ChapChap
+   * engine serves (see src/chapchap-engine/apply-writes.test.ts). The composer
+   * still refuses the parts the engine cannot store - video, quote posts,
+   * record links, custom reply settings - via `assertPostSupported` below,
+   * before any blob is uploaded or any record written.
+   */
   const thread = opts.thread
 
   // Refuse embeds/thread settings the engine cannot store, before any blob is
