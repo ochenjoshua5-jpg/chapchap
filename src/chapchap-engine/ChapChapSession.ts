@@ -219,6 +219,56 @@ export class ChapChapSession {
           })
           return jsonResponse({})
         }
+        case 'app.bsky.graph.getFollows': {
+          const {nsid: _nsid, params} = parseXrpcParams(path, init)
+          const result = await this.#engine.getFollows(
+            {
+              actor: params.actor as string,
+              limit: params.limit ? Number(params.limit) : 50,
+              cursor: params.cursor as string | undefined,
+            },
+            accessToken,
+          )
+          return jsonResponse(result)
+        }
+        case 'app.bsky.graph.getFollowers': {
+          const {nsid: _nsid, params} = parseXrpcParams(path, init)
+          const result = await this.#engine.getFollowers(
+            {
+              actor: params.actor as string,
+              limit: params.limit ? Number(params.limit) : 50,
+              cursor: params.cursor as string | undefined,
+            },
+            accessToken,
+          )
+          return jsonResponse(result)
+        }
+        case 'app.bsky.feed.getLikes': {
+          const {params} = parseXrpcParams(path, init)
+          return jsonResponse(
+            await this.#engine.getLikes(
+              {
+                uri: params.uri as string,
+                limit: params.limit ? Number(params.limit) : 50,
+                cursor: params.cursor as string | undefined,
+              },
+              accessToken,
+            ),
+          )
+        }
+        case 'app.bsky.feed.getRepostedBy': {
+          const {params} = parseXrpcParams(path, init)
+          return jsonResponse(
+            await this.#engine.getRepostedBy(
+              {
+                uri: params.uri as string,
+                limit: params.limit ? Number(params.limit) : 50,
+                cursor: params.cursor as string | undefined,
+              },
+              accessToken,
+            ),
+          )
+        }
         case 'app.bsky.actor.getProfile': {
           const {nsid: _nsid, params} = parseXrpcParams(path, init)
           const result = await this.#engine.getProfile(
@@ -231,6 +281,17 @@ export class ChapChapSession {
           const {nsid: _nsid, params} = parseXrpcParams(path, init)
           const result = await this.#engine.getProfiles(
             {actors: (params.actors as string[]) || []},
+            accessToken,
+          )
+          return jsonResponse(result)
+        }
+        case 'app.bsky.actor.searchActors': {
+          const {nsid: _nsid, params} = parseXrpcParams(path, init)
+          const result = await this.#engine.searchActors(
+            {
+              q: (params.q as string) || '',
+              limit: params.limit ? Number(params.limit) : 25,
+            },
             accessToken,
           )
           return jsonResponse(result)
@@ -274,6 +335,18 @@ export class ChapChapSession {
           )
           return jsonResponse({})
         }
+        case 'com.atproto.repo.getRecord': {
+          const {nsid: _nsid, params} = parseXrpcParams(path, init)
+          const result = await this.#engine.getRecord(
+            {
+              repo: params.repo as string | undefined,
+              collection: params.collection as string,
+              rkey: params.rkey as string,
+            },
+            accessToken,
+          )
+          return jsonResponse(result)
+        }
         case 'com.atproto.repo.createRecord': {
           const {nsid: _nsid, params} = parseXrpcParams(path, init)
           const result = await this.#engine.createRecord(
@@ -301,7 +374,9 @@ export class ChapChapSession {
           const {nsid: _nsid, params} = parseXrpcParams(path, init)
           const result = await this.#engine.putRecord(
             {
-              collection: params.collection as 'app.bsky.feed.post',
+              repo: params.repo as string | undefined,
+              collection: params.collection as
+                'app.bsky.feed.post' | 'app.bsky.actor.profile',
               rkey: params.rkey as string,
               record: params.record,
             },
@@ -330,7 +405,8 @@ export class ChapChapSession {
             // create/delete only.
             if (
               writeKind(write) === 'update' &&
-              write.collection !== 'app.bsky.feed.post'
+              write.collection !== 'app.bsky.feed.post' &&
+              write.collection !== 'app.bsky.actor.profile'
             ) {
               return jsonResponse(
                 {
@@ -390,6 +466,17 @@ export class ChapChapSession {
       // The engine validates reply parents before inserting; report that as a
       // client error rather than an internal one.
       if (msg === 'Reply parent post not found') {
+        return jsonResponse({error: 'InvalidRequest', message: msg}, 400)
+      }
+      // Profile-write validation: a client error, not a server fault.
+      if (
+        msg.startsWith('Display name is too long') ||
+        msg.startsWith('Bio is too long') ||
+        msg === 'Invalid avatar' ||
+        msg === 'Avatar upload not found' ||
+        msg === 'Invalid blob reference' ||
+        msg === 'Cannot write to another repository'
+      ) {
         return jsonResponse({error: 'InvalidRequest', message: msg}, 400)
       }
       if (

@@ -80,6 +80,12 @@ import {AutocompleteResults} from './components/AutocompleteResults'
 import {DetectedLanguagesAdmonition} from './components/DetectedLanguagesAdmonition'
 import {SearchAutocompleteInput} from './components/SearchAutocompleteInput'
 import {SearchHistory} from './components/SearchHistory'
+import {isChapchapSurfaceEnabled} from '#/lib/chapchap-surfaces'
+import {
+  ChapChapExplore,
+  ChapChapPeopleSearch,
+  GuestSearchNotice,
+} from './ChapChapExplore'
 import {Explore} from './Explore'
 import {SearchResults} from './SearchResults'
 
@@ -748,6 +754,22 @@ let SearchScreenInner = ({
 
   const onPageSelected = (index: number) => {
     setActiveTab(index)
+  }
+
+  /*
+   * With the core-loop build the tab is a people search inside my school: post
+   * search has no backend, and a results screen that fails to load is worse than
+   * a search box that only offers what exists. Deferred features back on keeps
+   * the upstream behaviour.
+   */
+  if (!isChapchapSurfaceEnabled('feeds')) {
+    return query ? (
+      <ChapChapPeopleSearch query={query} headerHeight={headerHeight} />
+    ) : hasSession ? (
+      <ChapChapExplore headerHeight={headerHeight} />
+    ) : (
+      <GuestSearchNotice />
+    )
   }
 
   return query || hasFilters ? (

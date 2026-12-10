@@ -1,6 +1,6 @@
 import {type ComponentType} from 'react'
 import {View} from 'react-native'
-import {Trans} from '@lingui/react/macro'
+import {useLingui} from '@lingui/react/macro'
 
 import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 import {atoms as a, useTheme} from '#/alf'
@@ -8,109 +8,67 @@ import * as Layout from '#/components/Layout'
 import {Text} from '#/components/Typography'
 
 /**
- * Features that exist in the UI but have no ChapChap/Supabase backend yet.
- * When `CHAPCHAP_DEFERRED_FEATURES_OFF` is on (the default for deployed
- * builds) they are replaced with an explanation instead of being allowed to
- * fail while fetching.
+ * Screens for features that have no ChapChap/Supabase backend yet.
+ *
+ * Their entry points are hidden (see #/lib/chapchap-surfaces), so reaching one
+ * of these is only possible through a stale deep link, an old bookmark or a
+ * hand-typed URL. Such a link should behave like any other link to something
+ * that is not there: a plain "page not found", not a promise that a feature is
+ * coming, and never a screen that fetches data the engine cannot serve.
  */
 export type DeferredFeature =
   'messages' | 'lists' | 'customFeeds' | 'starterPacks' | 'posting'
 
-const TITLES: Record<DeferredFeature, string> = {
-  messages: 'Messages are not available yet',
-  lists: 'Lists are not available yet',
-  customFeeds: 'Custom feeds are not available yet',
-  starterPacks: 'Starter packs are not available yet',
-  posting: 'Posting is not available yet',
-}
-
-const BODY: Record<DeferredFeature, string> = {
-  messages: 'Chat needs a backend that this build does not ship with yet.',
-  lists:
-    'Lists need a backend that this build does not ship with yet. Your other ChapChap features keep working.',
-  customFeeds:
-    'Custom feeds need a backend that this build does not ship with yet.',
-  starterPacks:
-    'Starter packs need a backend that this build does not ship with yet.',
-  posting:
-    'Writing posts needs the write path that this build does not ship with yet.',
-}
-
-export function isDeferredFeatureOff() {
-  return CHAPCHAP_DEFERRED_FEATURES_OFF
-}
-
-/** Full-screen state for a deferred feature reached by URL or deep link. */
-export function UnsupportedFeatureScreen({
-  feature,
-}: {
-  feature: DeferredFeature
-}) {
+export function DeferredFeatureNotFound() {
   const t = useTheme()
+  const {t: l} = useLingui()
 
   return (
-    <Layout.Center>
-      <View style={[a.px_xl, a.py_2xl, a.align_center]}>
-        <Text
-          style={[
-            a.text_center,
-            a.font_bold,
-            a.text_2xl,
-            a.mb_md,
-            t.atoms.text,
-          ]}>
-          {TITLES[feature]}
-        </Text>
-        <Text style={[a.text_center, a.text_md, t.atoms.text_contrast_medium]}>
-          {BODY[feature]}
-        </Text>
-      </View>
-    </Layout.Center>
-  )
-}
-
-/** Inline notice for a deferred feature inside an otherwise working screen. */
-export function UnsupportedFeatureNotice({
-  feature,
-}: {
-  feature: DeferredFeature
-}) {
-  const t = useTheme()
-
-  return (
-    <View
-      style={[
-        a.w_full,
-        a.px_xl,
-        a.py_lg,
-        a.border_t,
-        t.atoms.border_contrast_low,
-      ]}>
-      <Text style={[a.text_md, a.font_bold, a.mb_xs, t.atoms.text]}>
-        {TITLES[feature]}
-      </Text>
-      <Text style={[a.text_sm, t.atoms.text_contrast_medium]}>
-        {BODY[feature]}
-      </Text>
-    </View>
+    <Layout.Screen>
+      <Layout.Header.Outer>
+        <Layout.Header.BackButton />
+        <Layout.Header.Content>
+          <Layout.Header.TitleText>{l`Not found`}</Layout.Header.TitleText>
+        </Layout.Header.Content>
+        <Layout.Header.Slot />
+      </Layout.Header.Outer>
+      <Layout.Content>
+        <View style={[a.px_xl, a.py_2xl, a.align_center]}>
+          <Text
+            style={[
+              a.text_center,
+              a.font_bold,
+              a.text_2xl,
+              a.mb_md,
+              t.atoms.text,
+            ]}>
+            {l`We couldn't find that page`}
+          </Text>
+          <Text
+            style={[a.text_center, a.text_md, t.atoms.text_contrast_medium]}>
+            {l`The link may be out of date. Go back and try again.`}
+          </Text>
+        </View>
+      </Layout.Content>
+    </Layout.Screen>
   )
 }
 
 /**
  * Wrap a screen so that, while deferred features are off, navigating to it
- * renders the "not available yet" state instead of the screen (and instead of
- * its data fetching, which has no backend to talk to).
+ * renders the not-found state instead of the screen (and instead of its data
+ * fetching, which has no backend to talk to).
  *
  * Use at module scope so the wrapped component keeps a stable identity:
  * `const GatedFooScreen = gateDeferredFeature(FooScreen, 'lists')`.
  */
 export function gateDeferredFeature<P extends object>(
   Screen: ComponentType<P>,
-  feature: DeferredFeature,
+  _feature: DeferredFeature,
 ) {
   function DeferredFeatureGate(props: P) {
     if (CHAPCHAP_DEFERRED_FEATURES_OFF) {
-      return <UnsupportedFeatureScreen feature={feature} />
+      return <DeferredFeatureNotFound />
     }
     return <Screen {...props} />
   }
@@ -125,9 +83,6 @@ export function gateDeferredFeature<P extends object>(
 /** Guard for imperative actions (buttons, mutations) of a deferred feature. */
 export function assertDeferredFeatureAvailable(feature: DeferredFeature) {
   if (CHAPCHAP_DEFERRED_FEATURES_OFF) {
-    throw new Error(BODY[feature])
+    throw new Error(`${feature} is not part of this build`)
   }
 }
-
-// Re-exported so screens can inline the copy without importing `#/env`.
-export {TITLES as deferredFeatureTitles}

@@ -107,6 +107,7 @@ import {useAgeAssurance} from '#/ageAssurance'
 import {useAnalytics} from '#/analytics'
 import {type Events} from '#/analytics/metrics/types'
 import {IS_IOS, IS_NATIVE, IS_WEB} from '#/env'
+import {isChapchapSurfaceEnabled} from '#/lib/chapchap-surfaces'
 import {isFollowingV2HomeDotEnabled} from '#/features/followingV2/eligibility'
 import {useActorStatus} from '#/features/liveNow'
 import {type app} from '#/lexicons'
@@ -746,7 +747,7 @@ export function DesktopLeftNav({
             count={numUnreadNotifications}
             icons={{inactive: BellIcon, active: BellFilledIcon}}
           />
-          {!aa.flags.chatDisabled && (
+          {!aa.flags.chatDisabled && isChapchapSurfaceEnabled('messages') && (
             <NavItem
               label={l`Chat`}
               href="/messages"
@@ -760,7 +761,7 @@ export function DesktopLeftNav({
               icons={{inactive: MessageIcon, active: MessageFilledIcon}}
             />
           )}
-          {isAtmosphereEnabled && (
+          {isAtmosphereEnabled && isChapchapSurfaceEnabled('atmosphere') && (
             <NavItem
               label={l`Atmosphere`}
               href="/atmosphere"
@@ -775,30 +776,36 @@ export function DesktopLeftNav({
               }}
             />
           )}
-          <NavItem
-            label={l`Feeds`}
-            href="/feeds"
-            navItem="feeds"
-            onNavigateTab={onNavigateTab}
-            minimal={leftNavMinimal}
-            icons={{inactive: HashtagIcon, active: HashtagFilledIcon}}
-          />
-          <NavItem
-            label={l`Lists`}
-            href="/lists"
-            navItem="lists"
-            onNavigateTab={onNavigateTab}
-            minimal={leftNavMinimal}
-            icons={{inactive: ListIcon, active: ListFilledIcon}}
-          />
-          <NavItem
-            label={l({message: 'Saved', context: 'link to bookmarks screen'})}
-            href="/saved"
-            navItem="saved"
-            onNavigateTab={onNavigateTab}
-            minimal={leftNavMinimal}
-            icons={{inactive: BookmarkIcon, active: BookmarkFilledIcon}}
-          />
+          {isChapchapSurfaceEnabled('feeds') && (
+            <NavItem
+              label={l`Feeds`}
+              href="/feeds"
+              navItem="feeds"
+              onNavigateTab={onNavigateTab}
+              minimal={leftNavMinimal}
+              icons={{inactive: HashtagIcon, active: HashtagFilledIcon}}
+            />
+          )}
+          {isChapchapSurfaceEnabled('lists') && (
+            <NavItem
+              label={l`Lists`}
+              href="/lists"
+              navItem="lists"
+              onNavigateTab={onNavigateTab}
+              minimal={leftNavMinimal}
+              icons={{inactive: ListIcon, active: ListFilledIcon}}
+            />
+          )}
+          {isChapchapSurfaceEnabled('bookmarks') && (
+            <NavItem
+              label={l({message: 'Saved', context: 'link to bookmarks screen'})}
+              href="/saved"
+              navItem="saved"
+              onNavigateTab={onNavigateTab}
+              minimal={leftNavMinimal}
+              icons={{inactive: BookmarkIcon, active: BookmarkFilledIcon}}
+            />
+          )}
           <NavItem
             label={l`Profile`}
             href={makeProfileLink(currentAccount!)}

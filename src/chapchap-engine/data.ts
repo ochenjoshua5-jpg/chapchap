@@ -1,5 +1,6 @@
 import {sha256} from 'js-sha256'
 import {CID} from 'multiformats/cid'
+import {create as createMultihashDigest} from 'multiformats/hashes/digest'
 import * as Hasher from 'multiformats/hashes/hasher'
 
 import {type app, type com} from '#/lexicons'
@@ -28,6 +29,10 @@ type ProfileRow = {
   role: string
   verified: boolean
   created_at: string
+  /** Bio, added by migration 013. Empty string when the owner never set one. */
+  description?: string | null
+  /** Path of the avatar row in `chapchap_blobs` (`<owner uuid>/<sha256>.<ext>`). */
+  avatar_path?: string | null
 }
 
 type PostRow = {
@@ -54,6 +59,8 @@ export const COLLECTIONS = {
   like: 'app.bsky.feed.like',
   repost: 'app.bsky.feed.repost',
   follow: 'app.bsky.graph.follow',
+  /** The owner's own profile record: display name, bio and avatar. */
+  profile: 'app.bsky.actor.profile',
 } as const
 
 export type ChapchapCollection = (typeof COLLECTIONS)[keyof typeof COLLECTIONS]
@@ -310,12 +317,14 @@ async function notify(
 function profileViewBasic(
   row: ProfileRow,
   did: string,
+  avatar?: app.bsky.actor.defs.ProfileViewBasic['avatar'],
 ): app.bsky.actor.defs.ProfileViewBasic {
   return {
     $type: 'app.bsky.actor.defs#profileViewBasic' as const,
     did: did as DidString,
     handle: row.handle as HandleString,
     displayName: row.display_name || undefined,
+    avatar,
   }
 }
 
@@ -382,13 +391,15 @@ function profileViewFor(
   viewerDid: string | null,
   following: boolean | null,
   followedBy: boolean | null,
+  avatar?: app.bsky.actor.defs.ProfileView['avatar'],
 ): app.bsky.actor.defs.ProfileView {
   return {
     $type: 'app.bsky.actor.defs#profileView' as const,
     did: did as DidString,
     handle: row.handle as HandleString,
     displayName: row.display_name || undefined,
-    description: undefined,
+    description: row.description?.trim() ? row.description : undefined,
+    avatar,
     labels: profileLabels(row, schoolName),
     verification: verificationStateFor(row),
     createdAt: row.created_at as DatetimeString,
@@ -403,6 +414,150 @@ function profileViewFor(
         : undefined,
     },
   }
+}
+
+/** The actor profile record, as the client stores and reads it. */
+type ActorProfileRecord = {
+  $type?: string
+  displayName?: string
+  description?: string
+  avatar?: unknown
+}
+
+/** Lexicon limits, mirrored here so a bad write fails before the database. */
+const MAX_DISPLAY_NAME = 64
+const MAX_DESCRIPTION = 1000
+
+/** `<owner uuid>/<sha256 hex>.<ext>` -> the digest, or null for a foreign path. */
+export function digestFromBlobPath(path: string): string | null {
+  const match = /^[0-9a-f-]{36}\/([0-9a-f]{64})\.[A-Za-z0-9+_-]+$/.exec(path)
+  return match ? match[1] : null
+}
+
+/** A blob ref (valid CID) for a stored blob path, for `app.bsky.actor.profile`. */
+function blobRefForPath(
+  path: string,
+): {$type: 'blob'; ref: {$link: string}} | null {
+  const digest = digestFromBlobPath(path)
+  if (!digest) return null
+  const bytes = new Uint8Array(32)
+  for (let i = 0; i < 32; i++) {
+    bytes[i] = Number.parseInt(digest.slice(i * 2, i * 2 + 2), 16)
+  }
+  return {
+    $type: 'blob' as const,
+    ref: {$link: blobCid(createMultihashDigest(0x12, bytes))},
+  }
+}
+
+/** Find the stored blob a client just uploaded, by owner and digest. */
+async function findBlobPath(
+  c: ReturnType<typeof cfg>,
+  accessToken: string,
+  ownerId: string,
+  digest: string,
+): Promise<string | null> {
+  const rows = await request<{path: string}[]>(
+    c,
+    `/rest/v1/chapchap_blobs?select=path&owner_id=eq.${encodeURIComponent(
+      ownerId,
+    )}&path=like.*${encodeURIComponent(digest)}*&limit=1`,
+    {},
+    accessToken,
+  )
+  return rows?.[0]?.path ?? null
+}
+
+/** The caller's profile record, built from their own row. */
+async function profileRecordFor(
+  c: ReturnType<typeof cfg>,
+  accessToken: string,
+  row: ProfileRow,
+): Promise<ActorProfileRecord> {
+  const record: ActorProfileRecord = {
+    $type: 'app.bsky.actor.profile',
+    displayName: row.display_name || undefined,
+    description: row.description?.trim() ? row.description : undefined,
+  }
+  if (row.avatar_path) {
+    const ref = blobRefForPath(row.avatar_path)
+    if (ref) record.avatar = ref
+  }
+  return record
+}
+
+/**
+ * Write the profile columns a profile record owns. Only the three columns
+ * migration 013 grants to `authenticated` are touched, so a profile write can
+ * never change a role, a school or a verification badge.
+ */
+async function writeProfileRow(
+  c: ReturnType<typeof cfg>,
+  accessToken: string,
+  profile: {id: string},
+  record: unknown,
+): Promise<void> {
+  const next = (record ?? {}) as ActorProfileRecord
+  const patch: Record<string, unknown> = {}
+
+  if ('displayName' in next) {
+    const displayName = (next.displayName ?? '').trim()
+    if (displayName.length > MAX_DISPLAY_NAME) {
+      throw new Error(
+        `Display name is too long (${MAX_DISPLAY_NAME} characters max)`,
+      )
+    }
+    patch.display_name = displayName
+  }
+  if ('description' in next) {
+    const description = next.description ?? ''
+    if (description.length > MAX_DESCRIPTION) {
+      throw new Error(`Bio is too long (${MAX_DESCRIPTION} characters max)`)
+    }
+    patch.description = description
+  }
+  if ('avatar' in next) {
+    const digest = next.avatar ? blobRefDigest(next.avatar) : null
+    if (next.avatar && !digest) throw new Error('Invalid avatar')
+    if (digest) {
+      const path = await findBlobPath(c, accessToken, profile.id, digest)
+      // Claiming someone else's upload, or one that never landed, is a client
+      // error - not something to store and show as a broken avatar.
+      if (!path) throw new Error('Avatar upload not found')
+      patch.avatar_path = path
+    } else {
+      patch.avatar_path = null
+    }
+  }
+
+  if (!Object.keys(patch).length) return
+  await request(
+    c,
+    `/rest/v1/chapchap_profiles?id=eq.${encodeURIComponent(profile.id)}`,
+    {method: 'PATCH', body: JSON.stringify(patch)},
+    accessToken,
+  )
+}
+
+/** Resolve the avatars of a set of profiles in one query each page. */
+async function avatarsFor(
+  c: ReturnType<typeof cfg>,
+  accessToken: string,
+  rows: ProfileRow[],
+): Promise<Map<string, app.bsky.actor.defs.ProfileViewBasic['avatar']>> {
+  const byPath = await blobUrlsByPath(
+    c,
+    accessToken,
+    rows.map(row => row.avatar_path ?? '').filter(Boolean),
+  )
+  const out = new Map<string, app.bsky.actor.defs.ProfileViewBasic['avatar']>()
+  for (const row of rows) {
+    const url = row.avatar_path ? byPath.get(row.avatar_path) : undefined
+    // A data URL is a URI with a scheme, which is exactly what the field wants.
+    if (url)
+      out.set(row.id, url as app.bsky.actor.defs.ProfileViewBasic['avatar'])
+  }
+  return out
 }
 
 /**
@@ -505,6 +660,80 @@ async function isFollowing(
   return Boolean(rows?.[0])
 }
 
+/**
+ * Which of `ids` the viewer follows, in one query.
+ *
+ * Profile lists need this per row; asking once per profile turned a 50-person
+ * follower list into 50 requests.
+ */
+async function followedAmong(
+  c: ReturnType<typeof cfg>,
+  viewerId: string | null,
+  ids: string[],
+  accessToken: string,
+): Promise<Set<string>> {
+  if (!viewerId || !ids.length) return new Set()
+  const rows = await request<{followed_id: string}[]>(
+    c,
+    `/rest/v1/chapchap_follows?select=followed_id&follower_id=eq.${encodeURIComponent(
+      viewerId,
+    )}&followed_id=in.(${ids.map(encodeURIComponent).join(',')})`,
+    {},
+    accessToken,
+  )
+  return new Set((rows || []).map(row => row.followed_id))
+}
+
+/**
+ * Base64 -> bytes, for `{bytes}` fields in a record. `atob` is an ES2020 builtin
+ * and is what Hermes provides; `Buffer` is not.
+ */
+function base64ToBytes(value: string): Uint8Array {
+  const binary = atob(value)
+  const out = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i)
+  return out
+}
+
+/**
+ * Rewrite a record's atproto JSON into what dag-cbor can encode.
+ *
+ * Records arrive here as plain JSON (the fetch handler parses the request body),
+ * where a link is `{$link: 'bafkrei...'}` and bytes are `{bytes: '...'}`. dag-cbor
+ * only knows how to encode real `CID` and `Uint8Array` values - given a map it
+ * throws `undefinedEncoder`, which is what made an image post or an avatar save
+ * fail while the CID was being computed. Properties whose value is `undefined`
+ * are dropped for the same reason.
+ */
+async function toDagCborValue(value: unknown): Promise<unknown> {
+  if (Array.isArray(value)) {
+    return await Promise.all(value.map(v => toDagCborValue(v)))
+  }
+  if (value && typeof value === 'object') {
+    const obj = value as Record<string, unknown>
+    const keys = Object.keys(obj)
+    if (keys.length === 1 && typeof obj.$link === 'string') {
+      try {
+        return CID.parse(obj.$link)
+      } catch {
+        // A record that carries a link which is not a CID cannot be addressed;
+        // say so instead of letting dag-cbor throw an opaque encoder error.
+        throw new Error('Invalid blob reference')
+      }
+    }
+    if (keys.length === 1 && typeof obj.bytes === 'string') {
+      return base64ToBytes(obj.bytes)
+    }
+    const out: Record<string, unknown> = {}
+    for (const key of keys) {
+      if (obj[key] === undefined) continue
+      out[key] = await toDagCborValue(obj[key])
+    }
+    return out
+  }
+  return value
+}
+
 async function cidFor(record: unknown): Promise<string> {
   const {encode} = await import('@ipld/dag-cbor')
   const hasher = Hasher.from({
@@ -512,7 +741,7 @@ async function cidFor(record: unknown): Promise<string> {
     code: 0x12,
     encode: input => new Uint8Array(sha256.arrayBuffer(input)),
   })
-  const digest = await hasher.digest(encode(record))
+  const digest = await hasher.digest(encode(await toDagCborValue(record)))
   return CID.createV1(0x71, digest).toString()
 }
 
@@ -526,6 +755,152 @@ function subjectRefId(subject: unknown): string | null {
   return null
 }
 
+/** A row of `chapchap_blobs` as PostgREST serialises it. */
+type BlobRow = {path: string; content_type: string; bytes: string}
+
+const BASE64_ALPHABET =
+  'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+
+/**
+ * PostgREST serialises `bytea` as a hex string (`\x616263`), not base64, so a
+ * bare `data:` URL cannot be built from it. This is a straight hex-to-base64
+ * encoder; it exists instead of `Buffer` so the same code runs on Hermes.
+ */
+export function byteaToBase64(value: string): string {
+  const hex = value.startsWith('\\x') ? value.slice(2) : value
+  if (hex.length === 0) return ''
+  const bytes: number[] = []
+  for (let i = 0; i < hex.length; i += 2) {
+    const byte = Number.parseInt(hex.slice(i, i + 2), 16)
+    if (Number.isNaN(byte)) return ''
+    bytes.push(byte)
+  }
+  let out = ''
+  for (let i = 0; i < bytes.length; i += 3) {
+    const a = bytes[i]
+    const b = bytes[i + 1]
+    const c = bytes[i + 2]
+    const triple = (a << 16) | ((b ?? 0) << 8) | (c ?? 0)
+    out += BASE64_ALPHABET[(triple >> 18) & 63]
+    out += BASE64_ALPHABET[(triple >> 12) & 63]
+    out += b === undefined ? '=' : BASE64_ALPHABET[(triple >> 6) & 63]
+    out += c === undefined ? '=' : BASE64_ALPHABET[triple & 63]
+  }
+  return out
+}
+
+/** A blob row as something `<Image source={{uri}}>` can render. */
+function blobDataUrl(row: BlobRow): string {
+  return `data:${row.content_type};base64,${byteaToBase64(row.bytes)}`
+}
+
+/** sha256, as multiformats wants it (Hermes has no `crypto.subtle`). */
+function sha256Hasher() {
+  return Hasher.from({
+    name: 'sha2-256',
+    code: 0x12,
+    encode: input => new Uint8Array(sha256.arrayBuffer(input)),
+  })
+}
+
+/** CIDv1 with the raw codec - the `$link` a lexicon blob ref carries. */
+function blobCid(digest: Parameters<typeof CID.createV1>[1]): string {
+  return CID.createV1(0x55, digest).toString()
+}
+
+/**
+ * The sha256 hex digest behind a blob ref, whatever form it arrived in.
+ *
+ * A lexicon `blob` is `{$type: 'blob', ref: {$link: cid}, mimeType, size}`, but
+ * raw links (`{$link: cid}`) and the old `urn:sha256:<hex>` form both reach this
+ * function too - image embeds store the inner ref, profiles store the whole
+ * BlobRef. All three resolve here so callers never have to know which is which.
+ */
+export function blobRefDigest(ref: unknown): string | null {
+  const value = (ref ?? null) as {
+    $link?: unknown
+    ref?: {$link?: unknown} | string
+  } | null
+  const nested = value?.ref
+  const link =
+    typeof nested === 'string'
+      ? nested
+      : typeof nested?.$link === 'string'
+        ? nested.$link
+        : typeof value?.$link === 'string'
+          ? value.$link
+          : null
+  if (!link || typeof link !== 'string') return null
+  const urn = /^urn:sha256:([0-9a-f]{64})$/i.exec(link)
+  if (urn) return urn[1].toLowerCase()
+  try {
+    const cid = CID.parse(link)
+    const digest = cid.multihash?.digest
+    if (!digest || cid.multihash.code !== 0x12) return null
+    return Array.from(digest)
+      .map(byte => byte.toString(16).padStart(2, '0'))
+      .join('')
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Resolve blob rows to data URLs.
+ *
+ * Media is served inline rather than from a public bucket: there is no Storage
+ * bucket in the project, and adding one needs credentials this work did not
+ * have. The trade-off (and the migration path to Storage) is written down in
+ * docs/engine-coverage.md.
+ */
+async function blobUrlsByPath(
+  c: ReturnType<typeof cfg>,
+  accessToken: string,
+  paths: string[],
+): Promise<Map<string, string>> {
+  const unique = Array.from(new Set(paths.filter(Boolean)))
+  if (!unique.length) return new Map()
+  const rows = await request<BlobRow[]>(
+    c,
+    `/rest/v1/chapchap_blobs?select=path,content_type,bytes&path=in.(${unique
+      .map(encodeURIComponent)
+      .join(',')})`,
+    {},
+    accessToken,
+  )
+  return new Map((rows || []).map(row => [row.path, blobDataUrl(row)]))
+}
+
+/** Resolve blobs by owner + digest, for refs that only carry a CID. */
+async function blobUrlsByDigest(
+  c: ReturnType<typeof cfg>,
+  accessToken: string,
+  refs: {ownerId: string; digest: string}[],
+): Promise<Map<string, string>> {
+  if (!refs.length) return new Map()
+  const owners = Array.from(new Set(refs.map(r => r.ownerId)))
+  const digests = Array.from(new Set(refs.map(r => r.digest)))
+  const or = digests
+    .map(digest => `path.like.*${encodeURIComponent(digest)}*`)
+    .join(',')
+  const rows = await request<BlobRow[]>(
+    c,
+    `/rest/v1/chapchap_blobs?select=path,content_type,bytes&owner_id=in.(${owners
+      .map(encodeURIComponent)
+      .join(',')})&or=(${or})`,
+    {},
+    accessToken,
+  )
+  const out = new Map<string, string>()
+  for (const row of rows || []) {
+    const digest = digests.find(d => row.path.includes(d))
+    const owner = owners.find(o => row.path.startsWith(`${o}/`))
+    if (!digest || !owner) continue
+    out.set(`${owner}:${digest}`, blobDataUrl(row))
+  }
+  return out
+}
+
 type PostViewContext = {
   viewerDid: string
   likesByPost: Map<string, string>
@@ -537,6 +912,7 @@ async function postView(
   row: PostRow,
   author: ProfileRow,
   ctx: PostViewContext,
+  accessToken: string,
 ): Promise<app.bsky.feed.defs.PostView> {
   const authorDid = didForUser(author.id)
   const stored = (row.record ?? {
@@ -570,12 +946,17 @@ async function postView(
     pinned: false,
     bookmarked: false,
   }
+  const [avatarByAuthor, embed] = await Promise.all([
+    avatarsFor(c, accessToken, [author]),
+    embedViewFor(c, accessToken, author.id, record),
+  ])
   return {
     $type: 'app.bsky.feed.defs#postView' as const,
     uri: uri as AtUriString,
     cid: await cidFor(record),
-    author: profileViewBasic(author, authorDid),
+    author: profileViewBasic(author, authorDid, avatarByAuthor.get(author.id)),
     record,
+    embed,
     viewer,
     indexedAt: row.created_at as DatetimeString,
     likeCount: row.like_count,
@@ -584,47 +965,64 @@ async function postView(
   }
 }
 
-async function refreshPostCounts(
+/**
+ * Turn a stored post record's image embed into a `PostView` embed the feed can
+ * render. The record keeps the lexicon blob refs (CIDs); the bytes live in
+ * `chapchap_blobs` and come back as `data:` URLs, which is why no CDN or
+ * Storage bucket is involved.
+ */
+async function embedViewFor(
   c: ReturnType<typeof cfg>,
-  postId: string,
   accessToken: string,
-) {
-  const [likeRows, repostRows, replyRows] = await Promise.all([
-    request<{count: string}[]>(
-      c,
-      `/rest/v1/chapchap_post_likes?select=count&post_id=eq.${encodeURIComponent(postId)}`,
-      {},
-      accessToken,
-    ),
-    request<{count: string}[]>(
-      c,
-      `/rest/v1/chapchap_post_reposts?select=count&post_id=eq.${encodeURIComponent(postId)}`,
-      {},
-      accessToken,
-    ),
-    request<{count: string}[]>(
-      c,
-      `/rest/v1/chapchap_posts?select=count&reply_to_id=eq.${encodeURIComponent(postId)}`,
-      {},
-      accessToken,
-    ),
-  ])
-  const likeCount = Number(likeRows?.[0]?.count ?? 0)
-  const repostCount = Number(repostRows?.[0]?.count ?? 0)
-  const replyCount = Number(replyRows?.[0]?.count ?? 0)
-  await request(
+  authorId: string,
+  record: app.bsky.feed.post.Main,
+): Promise<app.bsky.feed.defs.PostView['embed']> {
+  const embed = (record.embed ?? null) as {
+    $type?: string
+    images?: {
+      image?: unknown
+      alt?: string
+      aspectRatio?: {width: number; height: number}
+    }[]
+  } | null
+  if (
+    !embed ||
+    embed.$type !== 'app.bsky.embed.images' ||
+    !embed.images?.length
+  ) {
+    return undefined
+  }
+  const digests = embed.images
+    .map(image => blobRefDigest(image.image))
+    .filter((digest): digest is string => Boolean(digest))
+  const urls = await blobUrlsByDigest(
     c,
-    `/rest/v1/chapchap_posts?id=eq.${encodeURIComponent(postId)}`,
-    {
-      method: 'PATCH',
-      body: JSON.stringify({
-        like_count: likeCount,
-        repost_count: repostCount,
-        reply_count: replyCount,
-      }),
-    },
     accessToken,
+    digests.map(digest => ({ownerId: authorId, digest})),
   )
+  const images: app.bsky.embed.images.ViewImage[] = embed.images.flatMap(
+    image => {
+      const digest = blobRefDigest(image.image)
+      const url = digest ? urls.get(`${authorId}:${digest}`) : undefined
+      // A blob that is gone (or not readable by this viewer) is dropped rather
+      // than rendered as a broken image box.
+      if (!url) return []
+      return [
+        {
+          $type: 'app.bsky.embed.images#viewImage' as const,
+          thumb: url as app.bsky.embed.images.ViewImage['thumb'],
+          fullsize: url as app.bsky.embed.images.ViewImage['fullsize'],
+          alt: image.alt ?? '',
+          ...(image.aspectRatio ? {aspectRatio: image.aspectRatio} : {}),
+        },
+      ]
+    },
+  )
+  if (!images.length) return undefined
+  return {
+    $type: 'app.bsky.embed.images#view',
+    images,
+  }
 }
 
 export function createChapchapData(
@@ -713,6 +1111,7 @@ export function createChapchapData(
       const followedBy = viewer.profile
         ? await isFollowing(c, row.id, viewer.profile.id, accessToken)
         : false
+      const avatars = await avatarsFor(c, accessToken, [row])
       return profileViewFor(
         row,
         did,
@@ -720,6 +1119,7 @@ export function createChapchapData(
         viewerDid,
         following,
         followedBy,
+        avatars.get(row.id),
       )
     },
 
@@ -727,22 +1127,122 @@ export function createChapchapData(
     async getProfiles({actors}: {actors: string[]}, accessToken: string) {
       const {rows, schools, viewer} = await networkProfiles(c, accessToken)
       const viewerDid = didForUser(viewer.userId)
-      const views: app.bsky.actor.defs.ProfileView[] = []
-      for (const actor of actors) {
-        const row = resolveActor(actor, rows)
-        if (!row) continue
-        views.push(
+      const matched = actors
+        .map(actor => resolveActor(actor, rows))
+        .filter((row): row is ProfileRow => Boolean(row))
+      const avatars = await avatarsFor(c, accessToken, matched)
+      const views: app.bsky.actor.defs.ProfileView[] = matched.map(row =>
+        profileViewFor(
+          row,
+          didForUser(row.id),
+          schools[row.school_id] ?? '',
+          viewerDid,
+          null,
+          null,
+          avatars.get(row.id),
+        ),
+      )
+      return {profiles: views}
+    },
+
+    /** Who an actor follows, as profile views (the profile screen's lists). */
+    async getFollows(
+      {actor, limit = 50}: {actor: string; limit?: number; cursor?: string},
+      accessToken: string,
+    ) {
+      const {rows, schools, viewer} = await networkProfiles(c, accessToken)
+      const subject = resolveActor(actor, rows)
+      if (!subject) throw new Error('NotFound')
+      const edges = await request<{followed_id: string}[]>(
+        c,
+        `/rest/v1/chapchap_follows?select=followed_id&follower_id=eq.${encodeURIComponent(
+          subject.id,
+        )}&order=created_at.desc&limit=${limit}`,
+        {},
+        accessToken,
+      )
+      const ids = (edges || []).map(edge => edge.followed_id)
+      const listed = rows.filter(row => ids.includes(row.id))
+      const avatars = await avatarsFor(c, accessToken, listed)
+      const followed = await followedAmong(
+        c,
+        viewer.profile?.id ?? null,
+        listed.map(row => row.id),
+        accessToken,
+      )
+      return {
+        subject: profileViewFor(
+          subject,
+          didForUser(subject.id),
+          schools[subject.school_id] ?? '',
+          didForUser(viewer.userId),
+          followed.has(subject.id),
+          null,
+          avatars.get(subject.id),
+        ),
+        follows: listed.map(row =>
           profileViewFor(
             row,
             didForUser(row.id),
             schools[row.school_id] ?? '',
-            viewerDid,
+            didForUser(viewer.userId),
+            followed.has(row.id),
             null,
-            null,
+            avatars.get(row.id),
           ),
-        )
+        ),
+        cursor: undefined,
       }
-      return {profiles: views}
+    },
+
+    /** Who follows an actor, as profile views. */
+    async getFollowers(
+      {actor, limit = 50}: {actor: string; limit?: number; cursor?: string},
+      accessToken: string,
+    ) {
+      const {rows, schools, viewer} = await networkProfiles(c, accessToken)
+      const subject = resolveActor(actor, rows)
+      if (!subject) throw new Error('NotFound')
+      const edges = await request<{follower_id: string}[]>(
+        c,
+        `/rest/v1/chapchap_follows?select=follower_id&followed_id=eq.${encodeURIComponent(
+          subject.id,
+        )}&order=created_at.desc&limit=${limit}`,
+        {},
+        accessToken,
+      )
+      const ids = (edges || []).map(edge => edge.follower_id)
+      const listed = rows.filter(row => ids.includes(row.id))
+      const avatars = await avatarsFor(c, accessToken, listed)
+      const followed = await followedAmong(
+        c,
+        viewer.profile?.id ?? null,
+        listed.map(row => row.id),
+        accessToken,
+      )
+      return {
+        subject: profileViewFor(
+          subject,
+          didForUser(subject.id),
+          schools[subject.school_id] ?? '',
+          didForUser(viewer.userId),
+          followed.has(subject.id),
+          null,
+          avatars.get(subject.id),
+        ),
+        followers: listed.map(row =>
+          profileViewFor(
+            row,
+            didForUser(row.id),
+            schools[row.school_id] ?? '',
+            didForUser(viewer.userId),
+            followed.has(row.id),
+            null,
+            avatars.get(row.id),
+          ),
+        ),
+        cursor: undefined,
+      }
     },
 
     /** Typeahead search over network profiles by handle or display name. */
@@ -768,6 +1268,164 @@ export function createChapchapData(
           labels: profileLabels(r, schools[r.school_id] ?? ''),
           verification: verificationStateFor(r),
         })),
+      }
+    },
+
+    /**
+     * Search people in my school.
+     *
+     * `searchActors` is what the search screen calls; typeahead alone only
+     * serves the composer's mention picker. Scoped to the caller's own school
+     * on purpose: "search people in my school" is the feature, and a student
+     * has no reason to find someone at another campus through search. Guests
+     * have no school, so they search the network they were granted.
+     */
+    async searchActors(
+      {q, term, limit = 25}: {q?: string; term?: string; limit?: number},
+      accessToken: string,
+    ) {
+      const {rows, schools, viewer} = await networkProfiles(c, accessToken)
+      const query = (q ?? term ?? '').trim().toLowerCase()
+      const mySchool = viewer.profile?.school_id
+      const candidates = mySchool
+        ? rows.filter(row => row.school_id === mySchool)
+        : rows
+      const matched = (
+        query
+          ? candidates.filter(
+              row =>
+                row.handle.toLowerCase().includes(query) ||
+                (row.display_name || '').toLowerCase().includes(query),
+            )
+          : candidates
+      ).slice(0, limit)
+      const avatars = await avatarsFor(c, accessToken, matched)
+      // The Explore screen uses `viewer.following` to decide who to suggest, so
+      // it has to be the caller's real follow state, not a placeholder.
+      const followed = await followedAmong(
+        c,
+        viewer.profile?.id ?? null,
+        matched.map(row => row.id),
+        accessToken,
+      )
+      const empty = new Set<string>()
+      return {
+        actors: matched.map(row =>
+          profileViewFor(
+            row,
+            didForUser(row.id),
+            schools[row.school_id] ?? '',
+            didForUser(viewer.userId),
+            followed.has(row.id),
+            null,
+            avatars.get(row.id),
+          ),
+        ),
+        cursor: undefined,
+      }
+    },
+
+    /**
+     * Who liked a post. One hop from the core loop: tapping the like count on
+     * your own post opens this list, so it must not be a 501.
+     */
+    async getLikes(
+      {uri, limit = 50}: {uri: string; limit?: number; cursor?: string},
+      accessToken: string,
+    ) {
+      const postId = uri.split('/').pop() ?? ''
+      const {rows, schools, viewer} = await networkProfiles(c, accessToken)
+      const likes = await request<{actor_id: string; created_at: string}[]>(
+        c,
+        `/rest/v1/chapchap_post_likes?select=actor_id,created_at&post_id=eq.${encodeURIComponent(
+          postId,
+        )}&order=created_at.desc&limit=${limit}`,
+        {},
+        accessToken,
+      )
+      const byId = new Map(rows.map(row => [row.id, row]))
+      const listed = (likes || [])
+        .map(like => byId.get(like.actor_id))
+        .filter((row): row is (typeof rows)[number] => Boolean(row))
+      const avatars = await avatarsFor(c, accessToken, listed)
+      const followed = await followedAmong(
+        c,
+        viewer.profile?.id ?? null,
+        listed.map(row => row.id),
+        accessToken,
+      )
+      return {
+        uri: uri as `${string}:${string}`,
+        cid: '',
+        likes: (likes || []).flatMap(like => {
+          const row = byId.get(like.actor_id)
+          if (!row) return []
+          return [
+            {
+              $type: 'app.bsky.feed.getLikes#like' as const,
+              indexedAt: like.created_at,
+              createdAt: like.created_at,
+              actor: profileViewFor(
+                row,
+                didForUser(row.id),
+                schools[row.school_id] ?? '',
+                didForUser(viewer.userId),
+                followed.has(row.id),
+                null,
+                avatars.get(row.id),
+              ),
+            },
+          ]
+        }),
+        cursor: undefined,
+      }
+    },
+
+    /** Who reposted a post; the other count on the same row. */
+    async getRepostedBy(
+      {uri, limit = 50}: {uri: string; limit?: number; cursor?: string},
+      accessToken: string,
+    ) {
+      const postId = uri.split('/').pop() ?? ''
+      const {rows, schools, viewer} = await networkProfiles(c, accessToken)
+      const reposts = await request<{actor_id: string; created_at: string}[]>(
+        c,
+        `/rest/v1/chapchap_post_reposts?select=actor_id,created_at&post_id=eq.${encodeURIComponent(
+          postId,
+        )}&order=created_at.desc&limit=${limit}`,
+        {},
+        accessToken,
+      )
+      const byId = new Map(rows.map(row => [row.id, row]))
+      const listed = (reposts || [])
+        .map(repost => byId.get(repost.actor_id))
+        .filter((row): row is (typeof rows)[number] => Boolean(row))
+      const avatars = await avatarsFor(c, accessToken, listed)
+      const followed = await followedAmong(
+        c,
+        viewer.profile?.id ?? null,
+        listed.map(row => row.id),
+        accessToken,
+      )
+      return {
+        uri: uri as `${string}:${string}`,
+        cid: '',
+        repostedBy: (reposts || []).flatMap(repost => {
+          const row = byId.get(repost.actor_id)
+          if (!row) return []
+          return [
+            profileViewFor(
+              row,
+              didForUser(row.id),
+              schools[row.school_id] ?? '',
+              didForUser(viewer.userId),
+              followed.has(row.id),
+              null,
+              avatars.get(row.id),
+            ),
+          ]
+        }),
+        cursor: undefined,
       }
     },
 
@@ -903,7 +1561,7 @@ export function createChapchapData(
         if (!row) continue
         const author = byAuthor.get(row.author_id)
         if (!author) continue
-        posts.push(await postView(c, row, author, ctx))
+        posts.push(await postView(c, row, author, ctx, accessToken))
       }
       return {posts}
     },
@@ -997,7 +1655,7 @@ export function createChapchapData(
       for (const row of rows || []) {
         const author = byAuthor.get(row.author_id)
         if (!author) continue
-        feed.push({post: await postView(c, row, author, ctx)})
+        feed.push({post: await postView(c, row, author, ctx, accessToken)})
       }
       return {feed, cursor: nextCursor, startCursor: feed[0]?.post.uri}
     },
@@ -1046,7 +1704,7 @@ export function createChapchapData(
       for (const row of rows || []) {
         const author = byAuthor.get(row.author_id)
         if (!author) continue
-        feedPosts.push({post: await postView(c, row, author, ctx)})
+        feedPosts.push({post: await postView(c, row, author, ctx, accessToken)})
       }
       return {feed: feedPosts, cursor: nextCursor}
     },
@@ -1093,7 +1751,7 @@ export function createChapchapData(
       const ctx = await viewerReactions(c, viewer, accessToken, viewerDid)
       const feed: app.bsky.feed.defs.FeedViewPost[] = []
       for (const row of posts || []) {
-        feed.push({post: await postView(c, row, target, ctx)})
+        feed.push({post: await postView(c, row, target, ctx, accessToken)})
       }
       return {
         feed,
@@ -1138,7 +1796,7 @@ export function createChapchapData(
       }
       const thread: app.bsky.feed.defs.ThreadViewPost = {
         $type: 'app.bsky.feed.defs#threadViewPost' as const,
-        post: await postView(c, root, authorRows[0], ctx),
+        post: await postView(c, root, authorRows[0], ctx, accessToken),
         parent: undefined,
         replies: [],
       }
@@ -1203,9 +1861,9 @@ export function createChapchapData(
                 feed_topic: 'general',
                 root_id: rootId,
                 reply_to_id: parentId,
-                like_count: 0,
-                repost_count: 0,
-                reply_count: 0,
+                // Counters are owned by the triggers in migration 013; writing
+                // them from here was both denied by the column grants and wrong
+                // under concurrency.
                 created_at: fullRecord.createdAt,
               },
             ]),
@@ -1245,7 +1903,6 @@ export function createChapchapData(
           },
           accessToken,
         )
-        await refreshPostCounts(c, postId, accessToken)
         const likePost = await request<{author_id: string}[]>(
           c,
           `/rest/v1/chapchap_posts?select=author_id&id=eq.${encodeURIComponent(postId)}&limit=1`,
@@ -1282,7 +1939,6 @@ export function createChapchapData(
           },
           accessToken,
         )
-        await refreshPostCounts(c, postId, accessToken)
         const repostPost = await request<{author_id: string}[]>(
           c,
           `/rest/v1/chapchap_posts?select=author_id&id=eq.${encodeURIComponent(postId)}&limit=1`,
@@ -1328,7 +1984,39 @@ export function createChapchapData(
         return {uri, cid: await cidFor(follow)}
       }
 
+      if (collection === COLLECTIONS.profile) {
+        await writeProfileRow(c, accessToken, profile, record)
+        const uri = `at://${authorDid}/app.bsky.actor.profile/self`
+        return {uri, cid: await cidFor(record)}
+      }
+
       throw new Error(`Unsupported collection: ${collection}`)
+    },
+
+    /**
+     * Read a record. Only the owner's profile record is stored as a record
+     * here; posts are rows in `chapchap_posts` and are read through the feed
+     * endpoints. Anything else answers NotFound, which is what the client's
+     * `getRecord(...).catch(() => undefined)` expects for a fresh account.
+     */
+    async getRecord(
+      {collection, rkey}: {repo?: string; collection: string; rkey: string},
+      accessToken: string,
+    ) {
+      if (collection !== COLLECTIONS.profile) throw new Error('NotFound')
+      const rows = await request<ProfileRow[]>(
+        c,
+        `/rest/v1/chapchap_profiles?select=*&id=eq.${encodeURIComponent(
+          (await profileForUser(c, accessToken)).id,
+        )}&limit=1`,
+        {},
+        accessToken,
+      )
+      const row = rows?.[0]
+      if (!row) throw new Error('NotFound')
+      const value = await profileRecordFor(c, accessToken, row)
+      const uri = `at://${didForUser(row.id)}/app.bsky.actor.profile/${rkey || 'self'}`
+      return {uri, cid: await cidFor(value), value}
     },
 
     /** Delete a record owned by the current user. */
@@ -1344,10 +2032,8 @@ export function createChapchapData(
     ) {
       const profile = await profileForUser(c, accessToken)
       let path: string
-      let postId: string | null = null
       if (collection === COLLECTIONS.post) {
         path = `/rest/v1/chapchap_posts?id=eq.${encodeURIComponent(rkey)}&author_id=eq.${encodeURIComponent(profile.id)}`
-        postId = rkey
       } else if (collection === COLLECTIONS.like) {
         path = `/rest/v1/chapchap_post_likes?actor_id=eq.${encodeURIComponent(profile.id)}&post_id=eq.${encodeURIComponent(rkey)}`
       } else if (collection === COLLECTIONS.repost) {
@@ -1358,24 +2044,43 @@ export function createChapchapData(
         throw new Error(`Unsupported collection: ${collection}`)
       }
       await request(c, path, {method: 'DELETE'}, accessToken)
-      if (postId) await refreshPostCounts(c, postId, accessToken)
       return {}
     },
 
-    /** Replace a post record owned by the current user. */
+    /** Replace a post record, or the owner's profile record. */
     async putRecord(
       {
+        repo,
         collection,
         rkey,
         record,
       }: {
-        collection: typeof COLLECTIONS.post
+        repo?: string
+        collection: typeof COLLECTIONS.post | typeof COLLECTIONS.profile
         rkey: string
         record: unknown
       },
       accessToken: string,
     ) {
       const profile = await profileForUser(c, accessToken)
+      // Writes are always to the caller's own repo. `repo` arrives in every
+      // com.atproto.repo.putRecord call; a mismatch is a client error, not
+      // something to quietly redirect at the caller.
+      if (
+        repo &&
+        repo !== didForUser(profile.id) &&
+        repo !== profile.handle &&
+        repo !== 'self'
+      ) {
+        throw new Error('Cannot write to another repository')
+      }
+      if (collection === COLLECTIONS.profile) {
+        await writeProfileRow(c, accessToken, profile, record)
+        return {
+          uri: `at://${didForUser(profile.id)}/app.bsky.actor.profile/${rkey || 'self'}`,
+          cid: await cidFor(record),
+        }
+      }
       const postRecord = record as app.bsky.feed.post.Main
       const fullRecord = {
         ...postRecord,
@@ -1468,11 +2173,12 @@ export function createChapchapData(
     ) {
       const profile = await profileForUser(c, accessToken)
       const bytes = new Uint8Array(body)
-      const hash = await crypto.subtle.digest('SHA-256', bytes)
-      const hashHex = Array.from(new Uint8Array(hash))
+      // multiformats, not crypto.subtle: Hermes has no subtle digest.
+      const digest = await sha256Hasher().digest(bytes)
+      const hashHex = Array.from(digest.digest)
         .map(b => b.toString(16).padStart(2, '0'))
         .join('')
-      const ext = type.split('/')[1] ?? 'bin'
+      const ext = (type.split('/')[1] ?? 'bin').replace(/[^A-Za-z0-9+_-]/g, '')
       const path = `${profile.id}/${hashHex}.${ext}`
       const b64 = btoa(String.fromCharCode(...bytes))
       await request(
@@ -1493,13 +2199,23 @@ export function createChapchapData(
         accessToken,
       )
       return {
+        // `com.atproto.repo.uploadBlob` returns `{blob}`; returning the BlobRef
+        // itself left every caller's `res.blob` undefined, which is what broke
+        // image posts and avatar uploads.
         data: {
-          $type: 'blob' as const,
-          ref: {
-            $link: `urn:sha256:${hashHex}`,
-          } as unknown as app.bsky.embed.images.Image['image'],
-          mimeType: type,
-          size: bytes.length,
+          blob: {
+            $type: 'blob' as const,
+            /*
+             * A real CIDv1 (raw codec over the sha256 digest), not a made-up
+             * string: the profile lexicon validates the record before writing it,
+             * and `urn:sha256:...` is not a valid link.
+             */
+            ref: {
+              $link: blobCid(digest),
+            } as unknown as app.bsky.embed.images.Image['image'],
+            mimeType: type,
+            size: bytes.length,
+          },
         },
       }
     },

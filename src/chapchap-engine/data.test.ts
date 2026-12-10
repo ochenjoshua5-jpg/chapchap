@@ -467,9 +467,10 @@ describe('ChapChap Supabase data layer', () => {
       body: bytes as unknown as ArrayBuffer,
       type: 'image/png',
     })
-    expect(blob.data.$type).toBe('blob')
-    expect(blob.data.mimeType).toBe('image/png')
-    expect(blob.data.size).toBe(4)
+    // `com.atproto.repo.uploadBlob` returns `{blob}`; callers read `res.blob`.
+    expect(blob.data.blob.$type).toBe('blob')
+    expect(blob.data.blob.mimeType).toBe('image/png')
+    expect(blob.data.blob.size).toBe(4)
     const up = m.captured.find(
       c => c.path.includes('chapchap_blobs') && c.method === 'POST',
     )
