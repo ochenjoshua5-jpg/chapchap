@@ -1,5 +1,4 @@
 import {TIMELINE_SAVED_FEED} from '#/lib/constants'
-
 import {createFollowingFeedSourceInfo} from './feed-info'
 
 describe('createFollowingFeedSourceInfo', () => {

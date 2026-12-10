@@ -19,9 +19,9 @@ import {
 } from '#/lib/strings/starter-pack'
 import {invalidateActorStarterPacksQuery} from '#/state/queries/actor-starter-packs'
 import {STALE} from '#/state/queries/index'
-import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 import {invalidateListMembersQuery} from '#/state/queries/list-members'
 import {useAppviewClient, usePdsClient} from '#/state/session'
+import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 import {app, com} from '#/lexicons'
 import * as bsky from '#/types/bsky'
 

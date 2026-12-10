@@ -2,7 +2,6 @@ import {useCallback, useEffect, useMemo, useRef} from 'react'
 import {AtUri, type AtUriString} from '@atproto/syntax'
 import {moderateFeedGenerator} from '@bsky/sdk/moderation'
 import {RichText} from '@bsky/sdk/richtext'
-import {t} from '@lingui/core/macro'
 import {
   type InfiniteData,
   keepPreviousData,
@@ -13,19 +12,17 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 
-import {TIMELINE_SAVED_FEED} from '#/lib/constants'
-import {createFollowingFeedSourceInfo} from '#/lib/feed-info'
 import {hydrateFeedGenerator, hydrateList} from '#/lib/feed-hydration'
+import {createFollowingFeedSourceInfo} from '#/lib/feed-info'
 import {GCTIME, STALE} from '#/state/queries'
 import {RQKEY as listQueryKey} from '#/state/queries/list'
 import {usePreferencesQuery} from '#/state/queries/preferences'
 import {createQueryKey} from '#/state/queries/util'
 import {useAppviewClient, useSession} from '#/state/session'
+import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 import {app} from '#/lexicons'
-import {router} from '#/routes'
 import {useModerationOpts} from '../preferences/moderation-opts'
 import {type FeedDescriptor} from './post-feed'
-import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 import {precacheResolvedUri} from './resolve-uri'
 
 export type FeedSourceFeedInfo = {

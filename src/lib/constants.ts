@@ -1,8 +1,8 @@
 import {type Insets, Platform} from 'react-native'
 import {type Service} from '@atproto/lex'
 
-import {chapchapFeedUri} from '#/chapchap-engine/feed-identifiers'
 import {getMissingSupabaseEnv} from '#/lib/supabaseConfig'
+import {chapchapFeedUri} from '#/chapchap-engine/feed-identifiers'
 import {CHAPCHAP_PROXY_DID, IS_DEV} from '#/env'
 import {type app} from '#/lexicons'
 

@@ -1,6 +1,6 @@
-import {MESSAGES_ENABLED} from '#/state/queries/messages/feature-gate'
 import {CurrentConvoIdProvider} from '#/state/messages/current-convo-id'
 import {MessagesEventBusProvider} from '#/state/messages/events'
+import {MESSAGES_ENABLED} from '#/state/queries/messages/feature-gate'
 import {ListConvosProvider} from '#/state/queries/messages/list-conversations'
 import {MessageDraftsProvider} from './message-drafts'
 
