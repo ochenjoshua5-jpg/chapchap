@@ -8,6 +8,11 @@ import {Trans} from '@lingui/react/macro'
 import {type NativeStackScreenProps} from '@react-navigation/native-stack'
 import {useMutation} from '@tanstack/react-query'
 
+import {
+  BUILD_CHANNEL,
+  BUILD_COMMIT_SHORT,
+  BUILD_DATE_LABEL,
+} from '#/lib/buildInfo'
 import {STATUS_PAGE_URL} from '#/lib/constants'
 import {purgeCompressedVideos} from '#/lib/media/video/cleanup'
 import {type CommonNavigatorParams} from '#/lib/routes/types'
@@ -168,7 +173,7 @@ export function AboutSettingsScreen({}: Props) {
             }}
             onPress={() => {
               setStringAsync(
-                `Build version: ${env.APP_VERSION}; Bundle info: ${env.APP_METADATA}; Bundle date: ${env.BUNDLE_DATE}; Platform: ${Platform.OS}; Platform version: ${Platform.Version}; Device ID: ${getDeviceId() ?? 'N/A'}`,
+                `Build version: ${env.APP_VERSION}; Commit: ${BUILD_COMMIT_SHORT}; Channel: ${BUILD_CHANNEL}; Built: ${BUILD_DATE_LABEL ?? 'unknown'}; Bundle info: ${env.APP_METADATA}; Bundle date: ${env.BUNDLE_DATE}; Platform: ${Platform.OS}; Platform version: ${Platform.Version}; Device ID: ${getDeviceId() ?? 'N/A'}`,
               )
               Toast.show(_(msg`Copied build version to clipboard`))
             }}>
@@ -176,8 +181,29 @@ export function AboutSettingsScreen({}: Props) {
             <SettingsList.ItemText>
               <Trans>Version {env.APP_VERSION}</Trans>
             </SettingsList.ItemText>
-            <SettingsList.BadgeText>{env.APP_METADATA}</SettingsList.BadgeText>
+            <SettingsList.BadgeText>
+              {BUILD_COMMIT_SHORT}
+            </SettingsList.BadgeText>
           </SettingsList.PressableItem>
+          {/*
+            The build stamp: which commit and which hour this bundle was built
+            from. It is the fastest way to tell a stale install from a fresh
+            one, and it needs no network to answer.
+          */}
+          <View style={[a.px_lg, a.pb_md, a.gap_xs]}>
+            <Text
+              testID="buildStampCommit"
+              style={[a.text_xs, t.atoms.text_contrast_low]}>
+              {`Build ${BUILD_COMMIT_SHORT} · ${BUILD_CHANNEL}`}
+            </Text>
+            <Text
+              testID="buildStampDate"
+              style={[a.text_xs, t.atoms.text_contrast_low]}>
+              {BUILD_DATE_LABEL
+                ? `Built ${BUILD_DATE_LABEL}`
+                : 'Built: date not stamped'}
+            </Text>
+          </View>
           {devModeEnabled && (
             <>
               <OTAInfo />
