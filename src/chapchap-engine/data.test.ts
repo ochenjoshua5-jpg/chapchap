@@ -3,8 +3,9 @@ jest.unmock('multiformats/hashes/hasher')
 
 import {type app} from '#/lexicons'
 
-import {createChapchapData} from './data'
 import {didForUser} from './auth'
+import {createChapchapData} from './data'
+import {feedUri} from './feeds'
 
 const URL = 'https://proj.supabase.co'
 const ANON = 'anon'
@@ -19,6 +20,10 @@ const PROFILE: app.bsky.actor.defs.ProfileViewBasic = {
 }
 
 type Captured = {method: string; path: string; body?: unknown; token?: string}
+
+function firstBodyRow<T>(call?: Captured): T | undefined {
+  return (call?.body as T[] | undefined)?.at(0)
+}
 
 function pathOf(input: RequestInfo | URL): string {
   const s = typeof input === 'string' ? input : String(input)
@@ -117,7 +122,7 @@ function makeFetch() {
     }
     if (path.startsWith('/rest/v1/chapchap_posts') && method === 'DELETE') {
       const id = queryParam(input, 'id')?.replace('eq.', '')
-      delete posts[id]
+      if (id) delete posts[id]
       return ok([{id}])
     }
     if (path.startsWith('/rest/v1/chapchap_post_likes') && method === 'GET') {
@@ -336,21 +341,25 @@ describe('ChapChap Supabase data layer', () => {
     const postCall = m.captured.find(
       c => c.path.includes('chapchap_posts') && c.method === 'POST',
     )
-    expect(postCall!.body[0].text).toBe('Hello ChapChap')
-    expect(postCall!.token).toBe(`Bearer ${TOKEN}`)
+    expect(firstBodyRow<{text: string}>(postCall)?.text).toBe('Hello ChapChap')
+    expect(postCall?.token).toBe(`Bearer ${TOKEN}`)
 
     // getPosts
     const got = await data.getPosts({uris: [created.uri]}, TOKEN)
     expect(got.posts.length).toBe(1)
-    expect(got.posts[0].record.text).toBe('Hello ChapChap')
-    expect(got.posts[0].author.handle).toBe('alice.naalyass.ug')
-    expect(got.posts[0].viewer.like).toBeUndefined()
-    expect(got.posts[0].viewer.repost).toBeUndefined()
+    const fetchedPost = got.posts.at(0)
+    expect(fetchedPost?.record.text).toBe('Hello ChapChap')
+    expect(fetchedPost?.author.handle).toBe('alice.naalyass.ug')
+    expect(fetchedPost?.viewer?.like).toBeUndefined()
+    expect(fetchedPost?.viewer?.repost).toBeUndefined()
 
     // like
     const likeRecord: app.bsky.feed.like.Main = {
       $type: 'app.bsky.feed.like',
-      subject: {__atproto_ref__: {cid: created.uri.split('/').pop()!}},
+      subject: {
+        uri: created.uri as app.bsky.feed.like.Main['subject']['uri'],
+        cid: created.cid,
+      },
       createdAt: '2026-12-07T10:01:00Z',
     }
     await data.createRecord(
@@ -363,7 +372,7 @@ describe('ChapChap Supabase data layer', () => {
     expect(likeCall).toBeTruthy()
 
     const got2 = await data.getPosts({uris: [created.uri]}, TOKEN)
-    expect(got2.posts[0].viewer.like).not.toBeNull()
+    expect(got2.posts.at(0)?.viewer?.like).toBeTruthy()
 
     // unlike
     await data.deleteRecord(
@@ -378,7 +387,10 @@ describe('ChapChap Supabase data layer', () => {
     // repost
     const repostRecord: app.bsky.feed.repost.Main = {
       $type: 'app.bsky.feed.repost',
-      subject: {__atproto_ref__: {cid: created.uri.split('/').pop()!}},
+      subject: {
+        uri: created.uri as app.bsky.feed.repost.Main['subject']['uri'],
+        cid: created.cid,
+      },
       createdAt: '2026-12-07T10:02:00Z',
     }
     await data.createRecord(
@@ -386,7 +398,7 @@ describe('ChapChap Supabase data layer', () => {
       TOKEN,
     )
     const got3 = await data.getPosts({uris: [created.uri]}, TOKEN)
-    expect(got3.posts[0].viewer.repost).not.toBeNull()
+    expect(got3.posts.at(0)?.viewer?.repost).toBeTruthy()
 
     // follow
     const followRecord: app.bsky.graph.follow.Main = {
@@ -401,7 +413,9 @@ describe('ChapChap Supabase data layer', () => {
     const followCall = m.captured.find(
       c => c.path.includes('chapchap_follows') && c.method === 'POST',
     )
-    expect(followCall!.body[0].followed_id).toBe('did:plc:bob')
+    expect(firstBodyRow<{followed_id: string}>(followCall)?.followed_id).toBe(
+      'did:plc:bob',
+    )
 
     // delete own post
     await data.deleteRecord(
@@ -412,6 +426,17 @@ describe('ChapChap Supabase data layer', () => {
       c => c.path.includes('chapchap_posts') && c.method === 'DELETE',
     )
     expect(postDel).toBeTruthy()
+  })
+
+  it('rejects unknown custom feeds before querying posts', async () => {
+    const m = makeFetch()
+    globalThis.fetch = m.fetch as any
+    const data = createChapchapData(URL, ANON)
+
+    await expect(
+      data.getFeed({feed: feedUri('unknown-feed')}, TOKEN),
+    ).rejects.toThrow('NotFound')
+    expect(m.captured).toEqual([])
   })
 
   it('getTimeline returns posts from the same network', async () => {
@@ -473,10 +498,16 @@ describe('ChapChap Supabase data layer', () => {
     const up = m.captured.find(
       c => c.path.includes('chapchap_blobs') && c.method === 'POST',
     )
-    expect(up!.body[0].bytes).toBe('AQIDBA==')
-    expect(up!.body[0].size).toBe(4)
-    expect(up!.body[0].owner_id).toBe(USER_ID)
-    expect(up!.body[0].path).toMatch(
+    const uploadedBlob = firstBodyRow<{
+      bytes: string
+      size: number
+      owner_id: string
+      path: string
+    }>(up)
+    expect(uploadedBlob?.bytes).toBe('AQIDBA==')
+    expect(uploadedBlob?.size).toBe(4)
+    expect(uploadedBlob?.owner_id).toBe(USER_ID)
+    expect(uploadedBlob?.path).toMatch(
       new RegExp(`^${USER_ID}/[a-f0-9]{64}\\.png$`),
     )
   })

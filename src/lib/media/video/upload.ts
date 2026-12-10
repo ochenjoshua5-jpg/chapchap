@@ -1,37 +1,19 @@
 import {type Client} from '@atproto/lex'
 import {type I18n} from '@lingui/core'
 
-import {AbortError} from '#/lib/async/cancelable'
 import {type CompressedVideo} from '#/lib/media/video/types'
-import {uploadVideoMultipart} from './multipart/upload'
-import {getVideoUploadLimits} from './upload.shared'
+import {videoUploadUnavailable} from '#/lib/media/video/unavailable'
+import {type app} from '#/lexicons'
 
-export async function uploadVideo({
-  video,
-  client,
-  dispatchUrl,
-  setProgress,
-  signal,
-  i18n,
-}: {
+/** Fail locally until the ChapChap engine has a video upload backend. */
+export async function uploadVideo(_options: {
   video: CompressedVideo
   client: Client
-  /** The account's PDS/dispatch URL, for the uploadBlob service-auth token. */
+  /** The account's PDS/dispatch URL, retained for compatibility with callers. */
   dispatchUrl: string | URL
   setProgress: (progress: number) => void
   signal: AbortSignal
   i18n: I18n
-}) {
-  if (signal.aborted) {
-    throw new AbortError()
-  }
-  await getVideoUploadLimits(client, i18n)
-
-  return await uploadVideoMultipart({
-    video,
-    client,
-    dispatchUrl,
-    setProgress,
-    signal,
-  })
+}): Promise<app.bsky.video.defs.JobStatus> {
+  throw videoUploadUnavailable()
 }

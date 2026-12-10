@@ -1,6 +1,7 @@
 import {type Insets, Platform} from 'react-native'
 import {type Service} from '@atproto/lex'
 
+import {chapchapFeedUri} from '#/chapchap-engine/feed-identifiers'
 import {getMissingSupabaseEnv} from '#/lib/supabaseConfig'
 import {CHAPCHAP_PROXY_DID, IS_DEV} from '#/env'
 import {type app} from '#/lexicons'
@@ -112,13 +113,8 @@ export const LANG_DROPDOWN_HITSLOP = {top: 10, bottom: 10, left: 4, right: 4}
 export const BACK_HITSLOP = HITSLOP_30
 export const MAX_POST_LINES = 25
 
-export const DISCOVER_FEED_URI =
-  'at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.generator/whats-hot'
-export const VIDEO_FEED_URI =
-  'at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.generator/thevids'
-export const STAGING_VIDEO_FEED_URI =
-  'at://did:plc:yofh3kx63drvfljkibw5zuxo/app.bsky.feed.generator/thevids'
-export const VIDEO_FEED_URIS = [VIDEO_FEED_URI, STAGING_VIDEO_FEED_URI]
+export const DISCOVER_FEED_URI = chapchapFeedUri('all-naalya')
+export const VIDEO_FEED_URIS: readonly string[] = []
 export const DISCOVER_SAVED_FEED = {
   type: 'feed',
   value: DISCOVER_FEED_URI,
@@ -129,12 +125,6 @@ export const TIMELINE_SAVED_FEED = {
   value: 'following',
   pinned: true,
 }
-export const VIDEO_SAVED_FEED = {
-  type: 'feed',
-  value: VIDEO_FEED_URI,
-  pinned: true,
-}
-
 // ChapChap has no production Discover feed yet. Recommend only the native
 // Following timeline until a ChapChap-owned feed is implemented.
 export const RECOMMENDED_SAVED_FEEDS: Pick<
@@ -150,9 +140,6 @@ export const GIF_KLIPY_FEATURED = (params: string) =>
   `${GIF_SERVICE}/klipy/v2/featured?${params}`
 
 export const MAX_LABELERS = 20
-
-export const VIDEO_SERVICE = CHAPCHAP_SERVICE
-export const VIDEO_SERVICE_DID = 'did:web:chapchap.app'
 
 export const VIDEO_MAX_DURATION_MS = 10 * 60 * 1000 // 10 minutes in milliseconds
 /**

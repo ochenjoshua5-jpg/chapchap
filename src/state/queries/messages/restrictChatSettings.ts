@@ -7,6 +7,7 @@ import {
   setOtherRequiredDataActorDeclarationCache,
 } from '#/ageAssurance/data'
 import {chat} from '#/lexicons'
+import {MESSAGES_ENABLED} from './feature-gate'
 
 /**
  * Updates the chat actor declaration record to restrict who can contact the
@@ -31,6 +32,8 @@ export async function restrictChatSettings({
   restrictIncoming?: boolean
   restrictGroupInvites?: boolean
 }): Promise<void> {
+  if (!MESSAGES_ENABLED) return
+
   const did = client.did
   if (!did) return
 

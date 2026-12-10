@@ -4,7 +4,7 @@ jest.unmock('multiformats/hashes/hasher')
 import {CID} from 'multiformats/cid'
 
 import {app} from '#/lexicons'
-import {defaultSavedFeeds, getFeedGenerators} from './feeds'
+import {defaultSavedFeeds, feedUri, getFeedGenerators} from './feeds'
 
 describe('ChapChap feed catalogue', () => {
   it('provides five pinned native feeds with valid preference shapes', () => {
@@ -19,7 +19,7 @@ describe('ChapChap feed catalogue', () => {
     const feeds = defaultSavedFeeds().items.slice(1)
     const views = await getFeedGenerators([
       feeds[2].value,
-      'at://did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/app.bsky.feed.generator/unknown',
+      feedUri('unknown'),
       feeds[0].value,
     ])
     expect(views.map(view => view.displayName)).toEqual([

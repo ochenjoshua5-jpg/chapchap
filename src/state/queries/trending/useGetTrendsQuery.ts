@@ -9,6 +9,10 @@ import {
 import {logger} from '#/logger'
 import {getContentLanguages} from '#/state/preferences/languages'
 import {STALE} from '#/state/queries'
+import {
+  CHAPCHAP_DEFERRED_FEATURES_OFF,
+  CHAPCHAP_OPTIONAL_INTEGRATIONS_OFF,
+} from '#/env'
 import {usePreferencesQuery} from '#/state/queries/preferences'
 import {useAppviewClient} from '#/state/session'
 import {app} from '#/lexicons'
@@ -20,6 +24,7 @@ type QueryProps = {
   fetchLimit?: number
   limit?: number
   refetchOnWindowFocus?: boolean
+  enabled?: boolean
 }
 
 function dedupe<T extends {link: string}>(trends: T[]): T[] {
@@ -59,7 +64,11 @@ export function useGetTrendsQuery(props: QueryProps = {}) {
   }, [preferences?.moderationPrefs])
 
   return useQuery({
-    enabled: !!preferences,
+    enabled:
+      !CHAPCHAP_DEFERRED_FEATURES_OFF &&
+      !CHAPCHAP_OPTIONAL_INTEGRATIONS_OFF &&
+      !!preferences &&
+      props.enabled !== false,
     refetchOnWindowFocus: props.refetchOnWindowFocus,
     staleTime: STALE.MINUTES.THREE,
     queryKey: createGetTrendsQueryKey(fetchLimit),

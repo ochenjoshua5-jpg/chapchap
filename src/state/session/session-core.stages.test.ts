@@ -3,9 +3,10 @@ import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals'
 import {markUserFacing} from '#/chapchap-engine/http'
 
 /*
- * The sign-in flow is a chain of stages: credential check, bundle build,
- * moderation config, gates refresh, age-assurance prefetch, preparation. When
- * one of them throws an *internal* error (the Hermes `Response.json` crash was
+ * The required sign-in stages are credential check, bundle build, moderation
+ * config, and the session snapshot. Optional feature and age-assurance refreshes
+ * run in the background, so their failures never become sign-in-stage errors.
+ * When a required stage throws an *internal* error (the Hermes `Response.json` crash was
  * one), the student must not see a raw JavaScript message, and the log must say
  * which stage failed. An error that already carries a sentence - wrong password,
  * refused access code, no connection - is passed through untouched.

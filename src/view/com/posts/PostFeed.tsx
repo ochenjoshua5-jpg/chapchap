@@ -261,7 +261,8 @@ let PostFeed = ({
   const [feedType, feedUriOrActorDid, feedTab] = feed.split('|')
   const videoGridColumns = useVideoGridColumns()
   const {rightNavVisible} = useLayoutBreakpoints()
-  const areVideoFeedsEnabled = IS_NATIVE
+  // The ChapChap engine has no video feed, so never mount its remote-feed row.
+  const areVideoFeedsEnabled = false
 
   const trendingIndices = ax.features.getValue(
     ax.features.TrendingDiscoverValues,

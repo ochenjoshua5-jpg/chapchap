@@ -15,6 +15,10 @@ import {
   updateTrendingWidgetSnapshot,
 } from '#/features/trendingWidget/Snapshot'
 import {app} from '#/lexicons'
+import {
+  CHAPCHAP_DEFERRED_FEATURES_OFF,
+  CHAPCHAP_OPTIONAL_INTEGRATIONS_OFF,
+} from '#/env'
 
 const TASK_NAME = 'bluesky-trending-widget-refresh'
 const CONFIG_KEY = 'bluesky-trending-widget-background-config'
@@ -29,6 +33,10 @@ type BackgroundConfig = {
 }
 
 TaskManager.defineTask(TASK_NAME, async () => {
+  if (CHAPCHAP_DEFERRED_FEATURES_OFF || CHAPCHAP_OPTIONAL_INTEGRATIONS_OFF) {
+    return BackgroundTask.BackgroundTaskResult.Success
+  }
+
   try {
     const isInstalled = await WidgetInfo.isInstalled('TrendingTopicsWidget')
     if (!isInstalled) {

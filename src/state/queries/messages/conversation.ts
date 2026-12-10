@@ -9,6 +9,7 @@ import {STALE} from '#/state/queries'
 import {useOnMarkAsRead} from '#/state/queries/messages/list-conversations'
 import {useChatClient} from '#/state/session'
 import {chat} from '#/lexicons'
+import {MESSAGES_ENABLED} from './feature-gate'
 import {
   RQKEY_PARTIAL as UNREAD_COUNTS_PARTIAL_KEY,
   UNREAD_ACCEPTED_CAP,
@@ -28,6 +29,7 @@ export function useConvoQuery({convoId}: {convoId: string}) {
 
   return useQuery({
     queryKey: RQKEY(convoId),
+    enabled: MESSAGES_ENABLED,
     queryFn: async () => {
       const data = await client.call(chat.bsky.convo.getConvo, {convoId})
       return data.convo

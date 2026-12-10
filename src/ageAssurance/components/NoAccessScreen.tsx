@@ -387,11 +387,12 @@ function AccessSection() {
     onPressVerify,
     openInitDialog,
     isVerifying,
+    isAvailable,
     verifyCta,
     deviceSignalsFailed,
   } = useAgeAssuranceVerificationFlow({initDialogControl: control})
   const useDeviceSignals =
-    aa.flags.allowsDeviceVerification && !deviceSignalsFailed
+    isAvailable && aa.flags.allowsDeviceVerification && !deviceSignalsFailed
 
   return (
     <>
@@ -426,7 +427,7 @@ function AccessSection() {
                     ? 'secondary'
                     : 'primary'
                 }
-                disabled={isVerifying}
+                disabled={isVerifying || !isAvailable}
                 onPress={() => void onPressVerify()}>
                 <ButtonIcon icon={isVerifying ? Loader : ShieldIcon} />
                 <ButtonText>{verifyCta}</ButtonText>

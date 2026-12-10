@@ -52,26 +52,33 @@ const bootstrap = readFeatureBootstrap(sdkOptions)
 export const features = createGrowthBook(sdkOptions, bootstrap)
 
 /**
- * Initializer promise that must be awaited before using the GrowthBook
- * instance or rendering the `AnalyticsFeaturesContext`. A valid HTML bootstrap
- * is available synchronously while this revalidates it. Without one, a slow
- * initialization may cause a flash of uncustomized content.
+ * Initializer promise started at module load. It may refresh in the background,
+ * but authentication and app startup never wait for this optional integration.
  */
-export const init = bootstrap
-  ? refreshGrowthBook(features, {timeout: TIMEOUT_INIT})
-  : features.init({timeout: TIMEOUT_INIT}).then(res => {
-      if (!res.success) {
-        logger.warn('GrowthBook initialization failed or timed out', {
-          source: res.source,
-          safeMessage: res.error?.toString(),
+export const init = (
+  env.CHAPCHAP_OPTIONAL_INTEGRATIONS_OFF
+    ? Promise.resolve()
+    : bootstrap
+      ? refreshGrowthBook(features, {timeout: TIMEOUT_INIT})
+      : features.init({timeout: TIMEOUT_INIT}).then(res => {
+          if (!res.success) {
+            logger.warn('GrowthBook initialization failed or timed out', {
+              source: res.source,
+              safeMessage: res.error?.toString(),
+            })
+          }
         })
-      }
-    })
+).catch(error => {
+  logger.warn('GrowthBook initialization failed', {
+    safeMessage: error instanceof Error ? error.message : String(error),
+  })
+})
 
 /**
  * Refresh feature gates from GrowthBook.
  */
 export async function refresh({strategy}: {strategy: FeatureFetchStrategy}) {
+  if (env.CHAPCHAP_OPTIONAL_INTEGRATIONS_OFF) return
   const options = {
     timeout:
       strategy === 'prefer-low-latency'

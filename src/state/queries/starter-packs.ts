@@ -10,6 +10,7 @@ import {
 import chunk from 'lodash.chunk'
 
 import {until} from '#/lib/async/until'
+import {UnsupportedFeatureError} from '#/lib/errors'
 import {createStarterPackList} from '#/lib/generate-starterpack'
 import {
   createStarterPackUri,
@@ -18,10 +19,17 @@ import {
 } from '#/lib/strings/starter-pack'
 import {invalidateActorStarterPacksQuery} from '#/state/queries/actor-starter-packs'
 import {STALE} from '#/state/queries/index'
+import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 import {invalidateListMembersQuery} from '#/state/queries/list-members'
 import {useAppviewClient, usePdsClient} from '#/state/session'
 import {app, com} from '#/lexicons'
 import * as bsky from '#/types/bsky'
+
+function assertStarterPacksEnabled(nsid: string) {
+  if (CHAPCHAP_DEFERRED_FEATURES_OFF) {
+    throw new UnsupportedFeatureError('starter packs', {nsid})
+  }
+}
 
 const RQKEY_ROOT = 'starter-pack'
 const RQKEY = ({
@@ -67,7 +75,8 @@ export function useStarterPackQuery({
       })
       return res.starterPack
     },
-    enabled: Boolean(uri) || Boolean(did && rkey),
+    enabled:
+      !CHAPCHAP_DEFERRED_FEATURES_OFF && (Boolean(uri) || Boolean(did && rkey)),
     staleTime: STALE.MINUTES.FIVE,
   })
 }
@@ -97,6 +106,7 @@ export function useReferenceListOptOutMutation({
     {previous?: app.bsky.graph.defs.StarterPackView}
   >({
     mutationFn: async ({referenceListOptOut}) => {
+      assertStarterPacksEnabled('com.atproto.repo.createRecord')
       if (!starterPack.list) {
         throw new Error('Starter Pack does not have a reference list')
       }
@@ -256,6 +266,7 @@ export function useCreateStarterPackMutation({
     UseCreateStarterPackMutationParams
   >({
     mutationFn: async ({name, description, feeds, profiles}) => {
+      assertStarterPacksEnabled('com.atproto.repo.createRecord')
       let descriptionFacets: app.bsky.richtext.facet.Main[] | undefined
       if (description) {
         const rt = new RichText({text: description})
@@ -325,6 +336,7 @@ export function useEditStarterPackMutation({
       currentStarterPack,
       currentListItems,
     }) => {
+      assertStarterPacksEnabled('com.atproto.repo.putRecord')
       let descriptionFacets: app.bsky.richtext.facet.Main[] | undefined
       if (description) {
         const rt = new RichText({text: description})
@@ -449,6 +461,7 @@ export function useDeleteStarterPackMutation({
 
   return useMutation({
     mutationFn: async ({listUri, rkey}: {listUri?: string; rkey: string}) => {
+      assertStarterPacksEnabled('com.atproto.repo.deleteRecord')
       const did = pdsClient.assertDid
 
       if (listUri) {

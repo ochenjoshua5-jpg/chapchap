@@ -14,6 +14,7 @@ import {
   useAgeAssuranceRegionConfig,
 } from '#/ageAssurance/util'
 import {useAnalytics} from '#/analytics'
+import {CHAPCHAP_AGE_ASSURANCE_OFF} from '#/env'
 
 /**
  * Shared "Verify now" flow for the age assurance surfaces (the no-access screen
@@ -46,6 +47,7 @@ export function useAgeAssuranceVerificationFlow({
   const aa = useAgeAssurance()
   const hasInitiated = !!aa.state.lastInitiatedAt
   const allowsDeviceVerification = region && aa.flags.allowsDeviceVerification
+  const isAvailable = !CHAPCHAP_AGE_ASSURANCE_OFF
 
   const [isVerifying, setIsVerifying] = useState(false)
   /*
@@ -57,21 +59,24 @@ export function useAgeAssuranceVerificationFlow({
    */
   const [deviceSignalsFailed, setDeviceSignalsFailed] = useState(false)
 
-  const verifyCta =
-    allowsDeviceVerification && !deviceSignalsFailed
+  const verifyCta = !isAvailable
+    ? l`Age verification unavailable`
+    : allowsDeviceVerification && !deviceSignalsFailed
       ? l`Share age range`
       : hasInitiated
         ? l`Verify again`
         : l`Verify now`
 
   const openInitDialog = useCallback(() => {
+    if (!isAvailable) return
     initDialogControl.open()
     ax.metric('ageAssurance:initDialogOpen', {
       hasInitiatedPreviously: hasInitiated,
     })
-  }, [initDialogControl, ax, hasInitiated])
+  }, [initDialogControl, ax, hasInitiated, isAvailable])
 
   const onPressVerify = useCallback(async () => {
+    if (!isAvailable) return
     const did = currentAccount?.did
 
     // Just for typescript, these surfaces aren't shown without a logged in user
@@ -157,6 +162,7 @@ export function useAgeAssuranceVerificationFlow({
     allowsDeviceVerification,
     aa,
     l,
+    isAvailable,
     deviceSignalsFailed,
     setDeviceSignalsFailed,
   ])
@@ -165,6 +171,7 @@ export function useAgeAssuranceVerificationFlow({
     onPressVerify,
     openInitDialog,
     isVerifying,
+    isAvailable,
     verifyCta,
     deviceSignalsFailed,
   }

@@ -4,6 +4,7 @@ import {useChatClient, useSession} from '#/state/session'
 import {useAgeAssurance} from '#/ageAssurance'
 import {chat} from '#/lexicons'
 import {STALE} from '..'
+import {MESSAGES_ENABLED} from './feature-gate'
 
 const RQKEY_ROOT = 'convo-unread-counts'
 export const RQKEY = (includeGroupChats: boolean) =>
@@ -31,6 +32,6 @@ export function useUnreadCountsQuery() {
       })
     },
     staleTime: STALE.SECONDS.FIFTEEN,
-    enabled: hasSession,
+    enabled: hasSession && MESSAGES_ENABLED,
   })
 }

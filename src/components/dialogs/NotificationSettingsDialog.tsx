@@ -16,6 +16,8 @@ import * as Dialog from '#/components/Dialog'
 import {type Props as SVGIconProps} from '#/components/icons/common'
 import {Text} from '#/components/Typography'
 import {IS_NATIVE} from '#/env'
+import {MESSAGES_ENABLED} from '#/state/queries/messages/feature-gate'
+import {UnsupportedFeatureNotice} from '#/components/UnsupportedFeature'
 
 type NotificationSettingsDialogProps = {
   control: Dialog.DialogControlProps
@@ -79,7 +81,9 @@ function NotificationSettingsDialogInner({
               {subtitleText}
             </Text>
           </View>
-          {isError ? (
+          {isChat && !MESSAGES_ENABLED ? (
+            <UnsupportedFeatureNotice feature="messages" />
+          ) : isError ? (
             <View style={[a.mt_md]}>
               <Admonition type="error">
                 <Trans>Failed to load notification settings.</Trans>

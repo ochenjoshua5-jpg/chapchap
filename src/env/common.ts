@@ -75,7 +75,8 @@ export const CHAPCHAP_PROXY_DID: DidString =
  * Metrics API host
  */
 export const METRICS_API_HOST: string =
-  process.env.EXPO_PUBLIC_METRICS_API_HOST || `${process.env.EXPO_PUBLIC_SUPABASE_URL ?? ''}/functions/v1/metrics`
+  process.env.EXPO_PUBLIC_METRICS_API_HOST ||
+  `${process.env.EXPO_PUBLIC_SUPABASE_URL ?? ''}/functions/v1/metrics`
 
 /**
  * Growthbook API host
@@ -150,13 +151,30 @@ export const APP_CONFIG_URL = IS_DEV
   : APP_CONFIG_PROD_URL
 
 /**
- * Safe default for deployed builds: when `true` (the default), all deferred
- * / Growthbook-gated features and direct messages are hidden or empty by
- * default, so a deployed PWA ships with DMs OFF and no half-baked surfaces.
- * Set `EXPO_PUBLIC_CHAPCHAP_DEFERRED_FEATURES_OFF=false` to opt into the
- * full feature set. Wiring this flag into the Messages tab navigation is
- * intentionally deferred until the change can be typechecked and tested
- * against a real build (see deployment notes).
+ * Safe default for deployed builds: when `true` (the default), deferred
+ * / GrowthBook-gated features and direct messages are hidden or empty. The
+ * same flag suppresses their unsupported XRPC polling and metadata lookups.
+ * Set `EXPO_PUBLIC_CHAPCHAP_DEFERRED_FEATURES_OFF=false` only when opting into
+ * those surfaces for development or after their backend methods are shipped.
  */
 export const CHAPCHAP_DEFERRED_FEATURES_OFF: boolean =
   process.env.EXPO_PUBLIC_CHAPCHAP_DEFERRED_FEATURES_OFF !== 'false'
+
+/**
+ * Age assurance depends on server XRPCs that the ChapChap engine does not yet
+ * implement. Keep it disabled until those methods are available; signup still
+ * enforces the app's minimum age and collects a birthdate.
+ *
+ * Set `EXPO_PUBLIC_CHAPCHAP_AGE_ASSURANCE_OFF=false` to enable the existing
+ * flow after its backend support is deployed.
+ */
+export const CHAPCHAP_AGE_ASSURANCE_OFF: boolean =
+  process.env.EXPO_PUBLIC_CHAPCHAP_AGE_ASSURANCE_OFF !== 'false'
+
+/**
+ * Disable nonessential telemetry and configuration integrations in restricted
+ * or offline builds. Core authentication and Supabase-backed app data are not
+ * affected. Integrations remain enabled by default when configured.
+ */
+export const CHAPCHAP_OPTIONAL_INTEGRATIONS_OFF: boolean =
+  process.env.EXPO_PUBLIC_CHAPCHAP_OPTIONAL_INTEGRATIONS_OFF === 'true'

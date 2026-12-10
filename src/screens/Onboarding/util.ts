@@ -1,18 +1,13 @@
 import {TID} from '@atproto/common-web'
 import {type $Typed, type Client} from '@atproto/lex'
-import {
-  type AtIdentifierString,
-  type DidString,
-  toDatetimeString,
-} from '@atproto/syntax'
+import {type DidString, toDatetimeString} from '@atproto/syntax'
 import chunk from 'lodash.chunk'
 
-import {until} from '#/lib/async/until'
 import {app, com} from '#/lexicons'
 
+/** Write follow records and return their local AT-URIs without polling an unsupported index route. */
 export async function bulkWriteFollows(
   pdsClient: Client,
-  appviewClient: Client,
   dids: string[],
   via?: com.atproto.repo.strongRef.Main,
 ) {
@@ -43,8 +38,6 @@ export async function bulkWriteFollows(
       writes: chunk,
     })
   }
-  await whenFollowsIndexed(appviewClient, did, res => !!res?.follows.length)
-
   const followUris = new Map<string, string>()
   for (const r of followWrites) {
     followUris.set(
@@ -53,24 +46,4 @@ export async function bulkWriteFollows(
     )
   }
   return followUris
-}
-
-async function whenFollowsIndexed(
-  appviewClient: Client,
-  actor: string,
-  fn: (
-    res: app.bsky.graph.getFollows.$OutputBody | undefined,
-    err: unknown,
-  ) => boolean,
-) {
-  await until(
-    5, // 5 tries
-    1e3, // 1s delay between tries
-    fn,
-    () =>
-      appviewClient.call(app.bsky.graph.getFollows, {
-        actor: actor as AtIdentifierString,
-        limit: 1,
-      }),
-  )
 }

@@ -10,6 +10,7 @@ import chunk from 'lodash.chunk'
 
 import {until} from '#/lib/async/until'
 import {wait} from '#/lib/async/wait'
+import {UnsupportedFeatureError} from '#/lib/errors'
 import {type NavigationProp} from '#/lib/routes/types'
 import {logger} from '#/logger'
 import {getAllListMembers} from '#/state/queries/list-members'
@@ -22,8 +23,15 @@ import {Loader} from '#/components/Loader'
 import * as Toast from '#/components/Toast'
 import {Text} from '#/components/Typography'
 import {useAnalytics} from '#/analytics'
+import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 import {app, com} from '#/lexicons'
 import {CreateOrEditListDialog} from './CreateOrEditListDialog'
+
+function assertListMembersEnabled(nsid: string) {
+  if (CHAPCHAP_DEFERRED_FEATURES_OFF) {
+    throw new UnsupportedFeatureError('lists', {nsid})
+  }
+}
 
 export function CreateListFromStarterPackDialog({
   control,
@@ -64,6 +72,7 @@ export function CreateListFromStarterPackDialog({
     }
 
     try {
+      assertListMembersEnabled('app.bsky.graph.getList')
       // Fetch all members and add them, with minimum 3s duration for UX
       const listItems = await wait(
         3000,
@@ -92,6 +101,7 @@ export function CreateListFromStarterPackDialog({
 
             const chunks = chunk(listitemWrites, 50)
             for (const c of chunks) {
+              assertListMembersEnabled('com.atproto.repo.applyWrites')
               await pdsClient.call(com.atproto.repo.applyWrites, {
                 repo: currentAccount.did,
                 writes: c,

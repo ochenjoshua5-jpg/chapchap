@@ -5,7 +5,6 @@ import {
 } from '@atproto/lex-password-session'
 import {beforeEach, describe, expect, it, jest} from '@jest/globals'
 
-import {ChapChapSession} from '#/chapchap-engine/ChapChapSession'
 import {CHAPCHAP_SERVICE} from '#/lib/constants'
 import {type SessionAccount} from '../types'
 
@@ -40,19 +39,16 @@ jest.mock('#/logger', () => {
 })
 
 /*
- * `prefetchAgeAssuranceServerData` is a genuine prep await in each factory
- * (moderation config is synchronous, so the AA prefetch is where the factory
- * tests inject a mid-prep token rotation). The default is a no-op;
- * individual tests install behavior via `mockImplementationOnce`.
+ * Age-assurance prefetch now runs as an optional background task. The default
+ * is a no-op; individual tests install behavior via `mockImplementationOnce`.
  */
 const mockPrefetchAgeAssuranceServerData = jest.fn<() => void | Promise<void>>()
 jest.mock('#/ageAssurance/data', () => ({
   prefetchAgeAssuranceServerData: () => mockPrefetchAgeAssuranceServerData(),
 }))
 /*
- * The factory tail awaits `features.refresh(...)`; stub the analytics module so
- * the factory does not pull GrowthBook (and its native deps) into this
- * lightweight suite.
+ * Stub GrowthBook so optional refreshes don't pull the SDK and native deps
+ * into this lightweight suite.
  */
 jest.mock('#/analytics', () => ({
   features: {refresh: () => Promise.resolve()},
@@ -60,11 +56,7 @@ jest.mock('#/analytics', () => ({
 
 /*
  * `configureModerationForAccount` is synchronous (the labeler cache is a local
- * MMKV read), so it is not a prep await - but it still runs inside each factory
- * with the freshly built bundle, before the awaited prep steps. The factory
- * tests capture the bundle with this mock, then inject a real refresh into the
- * awaited AA prefetch so a token rotation happens during prep, before arm().
- * The default is a no-op so other tests are unaffected.
+ * MMKV read). Capture its bundle in focused lifecycle tests where needed.
  * (jest requires out-of-scope factory references to be `mock`-prefixed.)
  */
 const mockConfigureModerationForAccount =
@@ -83,7 +75,6 @@ jest.mock('jwt-decode', () => ({
     /*
      * A far-future exp so isSessionExpired() reads this stored token as still
      * valid, which routes resume() through the sync (no-network) fast path.
-     * That isolates the prep-time refresh as the ONLY token rotation.
      */
     if (token === 'valid-access-jwt') {
       return {scope: 'com.atproto.access', exp: 4102444800}
@@ -815,19 +806,9 @@ async function withFreshFactory(
 }
 
 /*
- * The resume/login factories must snapshot the returned account after
- * the prep awaits, not before. A 401 during prep triggers PasswordSession's
- * internal auto-refresh (rotating BOTH tokens and firing an onUpdated the
- * disarmed latch drops); an early snapshot would persist the stale refreshJwt,
- * which is dead on the next cold start.
- *
- * We simulate the mid-prep rotation by capturing the bundle from the mocked
- * `configureModerationForAccount` and making the mocked
- * `prefetchAgeAssuranceServerData` (a genuine prep await in each factory) run a
- * real `session.refresh()`. The factory itself is re-required inside
- * `jest.isolateModulesAsync` AFTER overriding `globalThis.fetch`, because
- * the network leaf captures `globalThis.fetch` at module load - and that
- * captured fetch is what PasswordSession's auto-refresh routes through.
+ * GrowthBook refresh and age-assurance prefetch are optional. A slow or failed
+ * integration must not hold up account restoration, and failures must not
+ * dispose an otherwise valid session bundle.
  */
 describe('factory account snapshot after preparation', () => {
   beforeEach(() => {
@@ -835,23 +816,14 @@ describe('factory account snapshot after preparation', () => {
     mockPrefetchAgeAssuranceServerData.mockReset()
   })
 
-  it('resume: returned account carries the tokens rotated DURING prep', async () => {
-    /*
-     * A refresh mid-prep rotates the session to access-jwt-2/refresh-jwt-2.
-     * `valid-access-jwt` decodes as non-expired, so resume() takes the sync
-     * fast path and the only refresh is the one prep triggers. The bundle is
-     * captured from the (synchronous) moderation call, and the rotation is
-     * injected into the awaited AA prefetch.
-     */
-    let capturedBundle: SessionBundle | undefined
-    mockConfigureModerationForAccount.mockImplementationOnce(
-      (bundle: unknown) => {
-        capturedBundle = bundle as SessionBundle
-      },
+  it('resume: a pending age-assurance prefetch does not block session restoration', async () => {
+    let finishPrefetch!: () => void
+    mockPrefetchAgeAssuranceServerData.mockImplementationOnce(
+      () =>
+        new Promise<void>(resolve => {
+          finishPrefetch = resolve
+        }),
     )
-    mockPrefetchAgeAssuranceServerData.mockImplementationOnce(async () => {
-      await capturedBundle!.session.refresh()
-    })
     const fetchMock = makeMockFetch()
 
     await withFreshFactory(asFetch(fetchMock), async core => {
@@ -859,13 +831,10 @@ describe('factory account snapshot after preparation', () => {
         makeAccount({accessJwt: 'valid-access-jwt'}),
         jest.fn(),
       )
-      /* the moderation prep step ran the refresh */
-      expect(mockConfigureModerationForAccount).toHaveBeenCalledTimes(1)
-      /* the RETURNED account carries the POST-prep (rotated) tokens */
-      expect(account.accessJwt).toBe('access-jwt-2')
-      expect(account.refreshJwt).toBe('refresh-jwt-2')
-      /* and it matches the session's committed state */
-      expect(bundle.session.session.accessJwt).toBe('access-jwt-2')
+      expect(account.accessJwt).toBe('valid-access-jwt')
+      expect(account.refreshJwt).toBe('refresh-jwt')
+      expect(bundle.session.destroyed).toBe(false)
+      finishPrefetch()
     })
   })
 
@@ -889,78 +858,28 @@ describe('factory account snapshot after preparation', () => {
 })
 
 /*
- * Preparation is the window between building the bundle and arming its hooks.
- * The session is live but its events are swallowed, so a session that dies in
- * here would otherwise leave the app holding a bundle that looks signed in and
- * can only make unauthenticated requests, with nothing left to log it out.
- * Both failure modes must therefore dispose the bundle and reject.
+ * Required preparation failures still dispose the bundle. Optional integration
+ * failures do not enter this path and cannot invalidate an active session.
  */
-describe('a session destroyed or rejected during preparation', () => {
+describe('a failed optional prefetch does not dispose a session', () => {
   beforeEach(() => {
     mockConfigureModerationForAccount.mockReset()
     mockPrefetchAgeAssuranceServerData.mockReset()
   })
 
-  it('resume: rejects with the revoked-during-prep error and disposes the bundle', async () => {
-    /*
-     * A revoked refresh token: the session's own refresh during prep gets a
-     * declared invalid-token error, which destroys it. `logout()` is the only
-     * way to drive a session to `destroyed` from outside, and it takes the same
-     * `deleteSession` -> onDeleted -> destroyed path the real 401 rescue does.
-     */
-    let capturedBundle: SessionBundle | undefined
-    mockConfigureModerationForAccount.mockImplementationOnce(
-      (bundle: unknown) => {
-        capturedBundle = bundle as SessionBundle
-      },
-    )
-    mockPrefetchAgeAssuranceServerData.mockImplementationOnce(async () => {
-      await (capturedBundle!.session as ChapChapSession).logout()
-    })
-    const fetchMock = makeMockFetch()
-
-    await withFreshFactory(asFetch(fetchMock), async core => {
-      /*
-       * The clean error, not PasswordSession's opaque `Logged out` getter
-       * throw, which is what a naive `snapshot()` on a destroyed session would
-       * surface.
-       */
-      await expect(
-        core.createSessionBundleAndResume(
-          makeAccount({accessJwt: 'valid-access-jwt'}),
-          jest.fn(),
-        ),
-      ).rejects.toThrow('Session was revoked while it was being prepared')
-
-      /* the bundle the caller never received reads as logged out */
-      expect(capturedBundle!.session.destroyed).toBe(true)
-    })
-  })
-
-  it('resume: a prep rejection propagates and disposes the bundle', async () => {
-    let capturedBundle: SessionBundle | undefined
-    mockConfigureModerationForAccount.mockImplementationOnce(
-      (bundle: unknown) => {
-        capturedBundle = bundle as SessionBundle
-      },
-    )
+  it('resume: an age-assurance prefetch rejection leaves the session usable', async () => {
     mockPrefetchAgeAssuranceServerData.mockImplementationOnce(() =>
-      Promise.reject(new Error('prefetch blew up')),
+      Promise.reject(new Error('prefetch unavailable')),
     )
     const fetchMock = makeMockFetch()
 
     await withFreshFactory(asFetch(fetchMock), async core => {
-      await expect(
-        core.createSessionBundleAndResume(
-          makeAccount({accessJwt: 'valid-access-jwt'}),
-          jest.fn(),
-        ),
-      ).rejects.toThrow('prefetch blew up')
-
-      /* the still-live session was disposed rather than left refreshing */
-      await expect(
-        capturedBundle!.session.fetchHandler('/xrpc/test', {}),
-      ).rejects.toThrow('session disposed')
+      const {bundle} = await core.createSessionBundleAndResume(
+        makeAccount({accessJwt: 'valid-access-jwt'}),
+        jest.fn(),
+      )
+      await Promise.resolve()
+      expect(bundle.session.destroyed).toBe(false)
     })
   })
 

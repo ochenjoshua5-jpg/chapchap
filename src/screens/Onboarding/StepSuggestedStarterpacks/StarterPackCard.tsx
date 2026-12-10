@@ -92,7 +92,7 @@ export function StarterPackCard({
 
     let followUris: Map<string, string>
     try {
-      followUris = await bulkWriteFollows(pdsClient, appviewClient, dids, {
+      followUris = await bulkWriteFollows(pdsClient, dids, {
         uri: view.uri,
         cid: view.cid,
       })

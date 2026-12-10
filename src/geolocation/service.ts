@@ -42,9 +42,9 @@ async function fetchGeolocationServiceData(
 let geolocationServicePromise: Promise<{success: boolean}> | undefined
 
 /**
- * Begin the process of resolving geolocation config. This is called right away
- * at app start, and the promise is awaited later before proceeding with app
- * startup.
+ * Begin resolving geolocation config in the background. Startup never waits
+ * for this optional HTTP service; the provider keeps its safe empty fallback
+ * and updates if the request eventually succeeds.
  */
 export async function resolve() {
   if (geolocationServicePromise) {
@@ -52,14 +52,12 @@ export async function resolve() {
     if (cached) {
       logger.debug(`resolve(): using cache`)
     } else {
-      logger.debug(`resolve(): no cache`)
-      const {success} = await geolocationServicePromise
-      if (success) {
-        logger.debug(`resolve(): resolved`)
-      } else {
-        logger.info(`resolve(): failed`)
-      }
+      // The first request is already running in the background. Do not make
+      // startup wait for a third-party geolocation service; the provider has a
+      // conservative empty fallback and will update if this request succeeds.
+      logger.debug(`resolve(): fetch already in progress`)
     }
+    return
   } else {
     logger.debug(`resolve(): initiating`)
 

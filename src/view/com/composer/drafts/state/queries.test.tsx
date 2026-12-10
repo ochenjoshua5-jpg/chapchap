@@ -9,6 +9,10 @@ import {logger} from './logger'
 import {useSaveDraftMutation} from './queries'
 
 jest.unmock('multiformats/cid')
+jest.mock('#/env', () => ({
+  ...jest.requireActual<typeof import('#/env')>('#/env'),
+  CHAPCHAP_DEFERRED_FEATURES_OFF: false,
+}))
 jest.mock('#/lib/async/timeout', () => ({
   timeout: () => Promise.resolve(),
 }))

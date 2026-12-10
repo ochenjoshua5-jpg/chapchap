@@ -17,6 +17,7 @@ import {
 } from '#/state/queries/join-links'
 import {useChatClient, useSession} from '#/state/session'
 import {chat} from '#/lexicons'
+import {MESSAGES_ENABLED} from './feature-gate'
 import * as bsky from '#/types/bsky'
 import {
   RQKEY as CONVO_KEY,
@@ -123,7 +124,7 @@ export function useListConvosQuery({
   const client = useChatClient()
 
   return useInfiniteQuery({
-    enabled,
+    enabled: MESSAGES_ENABLED && enabled !== false,
     queryKey: RQKEY(status ?? 'all', readState, kind, lockStatus, limit),
     queryFn: async ({pageParam}) => {
       return await client.call(chat.bsky.convo.listConvos, {

@@ -264,7 +264,9 @@ function ProfileScreenLoaded({
   const showRepliesTab = hasSession || tab === 'replies'
   const showMediaTab = !hasLabeler
   const showVideosTab = !hasLabeler
-  const showLikesTab = isMe
+  // The engine does not implement getActorLikes, so don't expose a route that
+  // can only fail with MethodNotImplemented.
+  const showLikesTab = false
   const feedGenCount = profile.associated?.feedgens || 0
   const showFeedsTab = isMe || feedGenCount > 0
   const starterPackCount = profile.associated?.starterPacks || 0

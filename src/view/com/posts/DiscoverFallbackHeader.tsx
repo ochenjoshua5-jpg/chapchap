@@ -1,10 +1,16 @@
 import {View} from 'react-native'
+import {AtUri} from '@atproto/syntax'
 import {Trans} from '@lingui/react/macro'
 
+import {DISCOVER_FEED_URI} from '#/lib/constants'
+import {makeCustomFeedLink} from '#/lib/routes/links'
 import {usePalette} from '#/lib/hooks/usePalette'
 import {InfoCircleIcon} from '#/lib/icons'
 import {TextLink} from '../util/Link'
 import {Text} from '../util/text/Text'
+
+const discoverUri = new AtUri(DISCOVER_FEED_URI)
+const discoverFeedLink = makeCustomFeedLink(discoverUri.host, discoverUri.rkey)
 
 export function DiscoverFallbackHeader() {
   const pal = usePalette('default')
@@ -30,7 +36,7 @@ export function DiscoverFallbackHeader() {
             We ran out of posts from your follows. Here's the latest from{' '}
             <TextLink
               type="md-medium"
-              href="/profile/bsky.app/feed/whats-hot"
+              href={discoverFeedLink}
               text="Discover"
               style={pal.link}
             />

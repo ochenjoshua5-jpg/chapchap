@@ -18,6 +18,7 @@ import {AgeAssuranceRedirectDialog} from '#/components/ageAssurance/AgeAssurance
 import {GlobalAtmosphereFirstActionWelcomeDialog} from '#/components/atmosphere/Dialogs/AtmosphereFirstActionWelcomeDialog'
 import {EmailDialog} from '#/components/dialogs/EmailDialog'
 import {LinkWarningDialog} from '#/components/dialogs/LinkWarning'
+import {Loader} from '#/components/Loader'
 import {MutedWordsDialog} from '#/components/dialogs/MutedWords'
 import {NuxDialogs} from '#/components/dialogs/nuxs'
 import {GuestSignupDialog} from '#/components/dialogs/GuestSignup'
@@ -172,7 +173,11 @@ export function Shell() {
         <Deactivated />
       ) : (
         <>
-          {aa.state.error === 'account-data' ? (
+          {aa.state.isLoading ? (
+            <View style={[a.flex_1, a.align_center, a.justify_center]}>
+              <Loader />
+            </View>
+          ) : aa.state.error === 'account-data' ? (
             <DataUnavailableScreen />
           ) : aa.state.access === aa.Access.None ? (
             <NoAccessScreen />

@@ -6,6 +6,7 @@ import {
 } from '@tanstack/react-query'
 
 import {STALE} from '#/state/queries'
+import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 import {useAppviewClient} from '#/state/session'
 import {app} from '#/lexicons'
 
@@ -44,7 +45,7 @@ export function useStarterPackSearch({
         cursor: pageParam,
       })
     },
-    enabled: enabled && !!query,
+    enabled: !CHAPCHAP_DEFERRED_FEATURES_OFF && Boolean(enabled) && !!query,
     initialPageParam: undefined,
     getNextPageParam: lastPage => lastPage.cursor,
     placeholderData: maintainData ? keepPreviousData : undefined,

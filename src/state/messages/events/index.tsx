@@ -2,6 +2,7 @@ import {createContext, useContext, useEffect, useState} from 'react'
 import {AppState} from 'react-native'
 
 import {MessagesEventBus} from '#/state/messages/events/agent'
+import {MESSAGES_ENABLED} from '#/state/queries/messages/feature-gate'
 import {useChatClient, useSession} from '#/state/session'
 
 const MessagesEventBusContext = createContext<MessagesEventBus | null>(null)
@@ -24,7 +25,7 @@ export function MessagesEventBusProvider({
 }) {
   const {currentAccount} = useSession()
 
-  if (!currentAccount) {
+  if (!MESSAGES_ENABLED || !currentAccount) {
     return (
       <MessagesEventBusContext.Provider value={null}>
         {children}

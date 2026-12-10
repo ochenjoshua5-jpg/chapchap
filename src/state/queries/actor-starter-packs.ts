@@ -1,6 +1,7 @@
 import {type DidString} from '@atproto/syntax'
 import {type QueryClient, useInfiniteQuery} from '@tanstack/react-query'
 
+import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 import {useAppviewClient} from '#/state/session'
 import {app} from '#/lexicons'
 
@@ -31,7 +32,7 @@ export function useActorStarterPacksQuery({
         cursor: pageParam,
       })
     },
-    enabled: Boolean(did) && enabled,
+    enabled: !CHAPCHAP_DEFERRED_FEATURES_OFF && Boolean(did) && enabled,
     initialPageParam: undefined,
     getNextPageParam: lastPage => lastPage.cursor,
   })
@@ -56,7 +57,7 @@ export function useActorStarterPacksWithMembershipsQuery({
         cursor: pageParam,
       })
     },
-    enabled: Boolean(did) && enabled,
+    enabled: !CHAPCHAP_DEFERRED_FEATURES_OFF && Boolean(did) && enabled,
     initialPageParam: undefined,
     getNextPageParam: lastPage => lastPage.cursor,
   })

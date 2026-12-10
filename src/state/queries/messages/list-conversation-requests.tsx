@@ -7,6 +7,7 @@ import {
 import {useChatClient} from '#/state/session'
 import {chat} from '#/lexicons'
 import * as bsky from '#/types/bsky'
+import {MESSAGES_ENABLED} from './feature-gate'
 
 const DEFAULT_LIMIT = 10
 
@@ -25,7 +26,7 @@ export function useListConvoRequests({
   const client = useChatClient()
 
   return useInfiniteQuery({
-    enabled,
+    enabled: MESSAGES_ENABLED && enabled,
     queryKey: RQKEY(limit),
     queryFn: async ({pageParam}) => {
       return await client.call(chat.bsky.convo.listConvoRequests, {

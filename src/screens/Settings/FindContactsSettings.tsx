@@ -414,10 +414,7 @@ function StatusHeader({
         followCount: didsToFollow.length,
       })
 
-      const uris = await wait(
-        500,
-        bulkWriteFollows(pdsClient, client, didsToFollow),
-      )
+      const uris = await wait(500, bulkWriteFollows(pdsClient, didsToFollow))
 
       for (const did of didsToFollow) {
         const uri = uris.get(did)

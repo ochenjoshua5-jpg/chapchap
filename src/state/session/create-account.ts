@@ -24,6 +24,7 @@ import {
   buildBundle,
   finishPreparation,
   makeSessionHooks,
+  observeOptionalSessionTask,
   type OnSessionChange,
   registerBundleKillSwitch,
   type SessionBundle,
@@ -80,7 +81,6 @@ export async function createSessionBundleAndCreateAccount(
   const earlyAccount = snapshotNewAccount(session, email)
   accountDid = earlyAccount.did
 
-  const gates = features.refresh({strategy: 'prefer-fresh-gates'})
   configureModerationForAccount(bundle, earlyAccount)
 
   const createdAt = toDatetimeString(new Date())
@@ -97,25 +97,14 @@ export async function createSessionBundleAndCreateAccount(
   snoozeBirthdateUpdateAllowedForDid(earlyAccount.did)
   // Post-signup writes all target the account's own repo and actor store.
   const pdsClient = bundle.pdsClient
-  // Start the prefetch after seeding its synchronous birthdate inputs.
-  const aa = prefetchAgeAssuranceServerData({
-    appviewClient: bundle.appviewClient,
-    accountClient: pdsClient,
-  })
-
   const isProd = Boolean(IS_PROD_SERVICE(service))
-  const postSignupTasks: Promise<unknown>[] = [
-    savePersonalDetails(pdsClient, birthDate),
-    initializeProfile(pdsClient, {handle, createdAt, isProd}),
+  const postSignupTasks: (() => Promise<unknown>)[] = [
+    () => savePersonalDetails(pdsClient, birthDate),
+    () => initializeProfile(pdsClient, {handle, createdAt, isProd}),
   ]
   if (isProd) {
-    postSignupTasks.push(
-      initializeSavedFeeds(pdsClient),
-      restrictChatAfterAgeAssurance(aa, pdsClient, earlyAccount.did),
-    )
+    postSignupTasks.push(() => initializeSavedFeeds(pdsClient))
   }
-  // Post-signup writes are not required to enter onboarding.
-  void reportPostSignupFailures(postSignupTasks)
 
   try {
     // snooze first prompt after signup, defer to next prompt
@@ -126,13 +115,32 @@ export async function createSessionBundleAndCreateAccount(
     })
   }
 
-  // Preparation may auto-refresh the session while hooks are still disarmed.
-  const account = await finishPreparation(
-    bundle,
-    Promise.all([gates, aa]),
-    () => snapshotNewAccount(session, email),
+  const account = await finishPreparation(bundle, Promise.resolve(), () =>
+    snapshotNewAccount(session, email),
   )
   hooks.arm()
+
+  // Optional requests can trigger a session refresh; start them only once the
+  // session hooks are armed so token changes reach the account store.
+  observeOptionalSessionTask('GrowthBook refresh', () =>
+    features.refresh({strategy: 'prefer-fresh-gates'}),
+  )
+  const aa = observeOptionalSessionTask('age-assurance prefetch', () =>
+    prefetchAgeAssuranceServerData({
+      appviewClient: bundle.appviewClient,
+      accountClient: pdsClient,
+    }),
+  )
+  if (isProd) {
+    postSignupTasks.push(() =>
+      restrictChatAfterAgeAssurance(aa, pdsClient, earlyAccount.did),
+    )
+  }
+  // Post-signup writes are not required to enter onboarding.
+  void reportPostSignupFailures(
+    postSignupTasks.map(task => Promise.resolve().then(task)),
+  )
+
   return {account, bundle}
 }
 

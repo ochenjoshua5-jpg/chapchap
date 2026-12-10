@@ -120,7 +120,9 @@ const Context = createContext<AnalyticsBaseContextType>({
     if ('__meta' in snapshot) {
       delete snapshot.__meta
     }
-    metrics.track(event, payload, snapshot)
+    if (!env.CHAPCHAP_OPTIONAL_INTEGRATIONS_OFF) {
+      metrics.track(event, payload, snapshot)
+    }
   },
   metadata: {
     base: {

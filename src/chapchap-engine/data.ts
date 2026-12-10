@@ -1,8 +1,3 @@
-import {sha256} from 'js-sha256'
-import {CID} from 'multiformats/cid'
-import * as Hasher from 'multiformats/hashes/hasher'
-
-import {type app, type com} from '#/lexicons'
 import {
   type AtUriString,
   type DatetimeString,
@@ -10,14 +5,19 @@ import {
   type HandleString,
   toDatetimeString,
 } from '@atproto/syntax'
+import {sha256} from 'js-sha256'
+import {CID} from 'multiformats/cid'
+import * as Hasher from 'multiformats/hashes/hasher'
 
+import {type app, type com} from '#/lexicons'
+
+import {didForUser} from './auth'
 import {
   defaultSavedFeeds,
+  getChapChapFeed,
   getFeedGenerators as engineGetFeedGenerators,
-  feedUri,
   NETWORK_DID,
 } from './feeds'
-import {didForUser} from './auth'
 import {GUEST_HANDLE, GUEST_READ_ONLY_MESSAGE} from './guest'
 
 type ProfileRow = {
@@ -518,12 +518,7 @@ async function cidFor(record: unknown): Promise<string> {
 
 function subjectRefId(subject: unknown): string | null {
   if (!subject || typeof subject !== 'object') return null
-  const s = subject as Record<string, unknown>
-  const ref = s.__atproto_ref__
-  if (ref && typeof ref === 'object' && 'cid' in ref)
-    return (ref as {cid: string}).cid
-  if (typeof s.cid === 'string') return s.cid
-  return null
+  return postIdFromUri((subject as {uri?: unknown}).uri)
 }
 
 type PostViewContext = {
@@ -1011,21 +1006,22 @@ export function createChapchapData(
       }: {feed: string; limit?: number; cursor?: string},
       accessToken: string,
     ) {
+      const feedDefinition = getChapChapFeed(feed)
+      if (!feedDefinition) throw new Error('NotFound')
+
       const viewer = await viewerFor(c, accessToken)
       const viewerDid = didForUser(viewer.userId)
-      const isNetwork = feed === feedUri('all-naalya')
-      const isCampus = feed === feedUri('my-campus')
+      const isCampus = feedDefinition.id === 'my-campus'
       const topic =
-        feed === feedUri('official-notices')
+        feedDefinition.id === 'official-notices'
           ? 'announcements'
-          : feed === feedUri('uneb-study-vault')
+          : feedDefinition.id === 'uneb-study-vault'
             ? 'study-tips'
             : undefined
       let query = `/rest/v1/chapchap_posts?select=*&order=created_at.desc&limit=${limit}`
       if (isCampus)
         query += `&author_id=eq.${encodeURIComponent(viewer.userId)}`
-      else if (!isNetwork && topic)
-        query += `&feed_topic=eq.${encodeURIComponent(topic)}`
+      else if (topic) query += `&feed_topic=eq.${encodeURIComponent(topic)}`
       if (cursor) query += `&created_at=lt.${encodeURIComponent(cursor)}`
       const rows = await request<PostRow[]>(c, query, {}, accessToken)
       const nextCursor =

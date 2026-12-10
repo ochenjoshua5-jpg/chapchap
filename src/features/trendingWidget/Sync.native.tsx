@@ -17,8 +17,19 @@ import {
 } from '#/features/trendingWidget/BackgroundTask'
 import {updateTrendingWidgetSnapshot} from '#/features/trendingWidget/Snapshot'
 import {device} from '#/storage'
+import {
+  CHAPCHAP_DEFERRED_FEATURES_OFF,
+  CHAPCHAP_OPTIONAL_INTEGRATIONS_OFF,
+} from '#/env'
 
 export function TrendingTopicsWidgetSync() {
+  if (CHAPCHAP_DEFERRED_FEATURES_OFF || CHAPCHAP_OPTIONAL_INTEGRATIONS_OFF) {
+    return null
+  }
+  return <TrendingTopicsWidgetSyncInner />
+}
+
+function TrendingTopicsWidgetSyncInner() {
   const {t: l} = useLingui()
   const ax = useAnalytics()
   /**

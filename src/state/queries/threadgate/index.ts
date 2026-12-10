@@ -3,6 +3,8 @@ import {AtUri, type HandleString} from '@atproto/syntax'
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query'
 
 import {networkRetry, retry} from '#/lib/async/retry'
+import {UnsupportedFeatureError} from '#/lib/errors'
+import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 import {isRecordNotFoundError} from '#/lib/xrpc-error'
 import {STALE} from '#/state/queries'
 import {useGetPost} from '#/state/queries/post'
@@ -18,6 +20,14 @@ import {usePdsClient} from '#/state/session'
 import {useThreadgateHiddenReplyUrisAPI} from '#/state/threadgate-hidden-replies'
 import {app, com} from '#/lexicons'
 import * as bsky from '#/types/bsky'
+
+function assertThreadgateRecordsEnabled() {
+  if (CHAPCHAP_DEFERRED_FEATURES_OFF) {
+    throw new UnsupportedFeatureError('reply settings', {
+      nsid: 'com.atproto.repo.getRecord',
+    })
+  }
+}
 
 export * from '#/state/queries/threadgate/types'
 export * from '#/state/queries/threadgate/util'
@@ -43,7 +53,7 @@ export function useThreadgateRecordQuery({
   const pdsClient = usePdsClient()
 
   return useQuery({
-    enabled: !!postUri,
+    enabled: !CHAPCHAP_DEFERRED_FEATURES_OFF && !!postUri,
     queryKey: createThreadgateRecordQueryKey(postUri || ''),
     placeholderData: initialData,
     staleTime: STALE.MINUTES.ONE,
@@ -71,7 +81,7 @@ export function useThreadgateViewQuery({
   const getPost = useGetPost()
 
   return useQuery({
-    enabled: !!postUri,
+    enabled: !CHAPCHAP_DEFERRED_FEATURES_OFF && !!postUri,
     queryKey: createThreadgateViewQueryKey(postUri || ''),
     placeholderData: initialData,
     staleTime: STALE.MINUTES.ONE,
@@ -89,6 +99,7 @@ export async function getThreadgateRecord({
   pdsClient: Client
   postUri: string
 }): Promise<app.bsky.feed.threadgate.Main | null> {
+  assertThreadgateRecordsEnabled()
   const urip = new AtUri(postUri)
 
   if (!urip.host.startsWith('did:')) {
@@ -148,6 +159,7 @@ export async function writeThreadgateRecord({
   postUri: string
   threadgate: app.bsky.feed.threadgate.Main
 }) {
+  assertThreadgateRecordsEnabled()
   const postUrip = new AtUri(postUri)
   const record = createThreadgateRecord({
     post: postUri,
@@ -298,6 +310,7 @@ export function useToggleReplyVisibilityMutation() {
       replyUri: string
       action: 'hide' | 'show'
     }) => {
+      assertThreadgateRecordsEnabled()
       if (action === 'hide') {
         hiddenReplies.addHiddenReplyUri(replyUri)
       } else if (action === 'show') {

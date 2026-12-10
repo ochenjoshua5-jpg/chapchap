@@ -30,7 +30,11 @@ import {
   getBirthdateStringFromAge,
   isLegacyBirthdateBug,
 } from '#/ageAssurance/util'
-import {IS_DEV} from '#/env'
+import {
+  CHAPCHAP_AGE_ASSURANCE_OFF,
+  CHAPCHAP_DEFERRED_FEATURES_OFF,
+  IS_DEV,
+} from '#/env'
 import {useGeolocation} from '#/geolocation'
 import {app, type chat} from '#/lexicons'
 import {device} from '#/storage'
@@ -96,7 +100,14 @@ export function setBirthdateForDid({
  */
 
 export const configQueryKey = ['config']
+const EMPTY_AGE_ASSURANCE_CONFIG: app.bsky.ageassurance.getConfig.$OutputBody =
+  {
+    regions: [],
+  }
 export async function getConfig() {
+  if (CHAPCHAP_AGE_ASSURANCE_OFF) {
+    return getConfigFromCache() ?? EMPTY_AGE_ASSURANCE_CONFIG
+  }
   if (debug.enabled) return debug.resolve(debug.config)
   /*
    * An unauthenticated read against the public appview: the config is fetched
@@ -113,6 +124,7 @@ export function getConfigFromCache():
 }
 let configPrefetchPromise: Promise<void> | undefined
 export function prefetchConfig() {
+  if (CHAPCHAP_AGE_ASSURANCE_OFF) return
   if (configPrefetchPromise) {
     logger.debug(`prefetchAgeAssuranceConfig: already in progress`)
     return
@@ -142,6 +154,9 @@ export function prefetchConfig() {
   })()
 }
 export async function refetchConfig() {
+  if (CHAPCHAP_AGE_ASSURANCE_OFF) {
+    return getConfigFromCache() ?? EMPTY_AGE_ASSURANCE_CONFIG
+  }
   logger.debug(`refetchConfig: fetching...`)
   const res = await getConfig()
   qc.setQueryData<app.bsky.ageassurance.getConfig.$OutputBody>(
@@ -153,6 +168,7 @@ export async function refetchConfig() {
 export function useConfigQuery() {
   return useQuery(
     {
+      enabled: !CHAPCHAP_AGE_ASSURANCE_OFF,
       /**
        * Will re-fetch when stale, at most every hour (or 5s in dev for easier
        * testing).
@@ -164,7 +180,7 @@ export function useConfigQuery() {
        * N.B. if prefetch failed above, we'll have no `initialData`, and this
        * query will run on startup.
        */
-      initialData: getConfigFromCache(),
+      initialData: getConfigFromCache() ?? EMPTY_AGE_ASSURANCE_CONFIG,
       initialDataUpdatedAt: () =>
         qc.getQueryState(configQueryKey)?.dataUpdatedAt,
       queryKey: configQueryKey,
@@ -185,6 +201,11 @@ export function createServerStateQueryKey({did}: {did: string}) {
   return ['serverState', did]
 }
 export async function getServerState({appviewClient}: {appviewClient: Client}) {
+  if (CHAPCHAP_AGE_ASSURANCE_OFF) {
+    return appviewClient.did
+      ? (getServerStateFromCache({did: appviewClient.did}) ?? null)
+      : null
+  }
   if (debug.enabled && debug.serverState)
     return debug.resolve(debug.serverState)
   const geolocation = device.get(['mergedGeolocation'])
@@ -224,6 +245,7 @@ export async function prefetchServerState({
 }: {
   appviewClient: Client
 }) {
+  if (CHAPCHAP_AGE_ASSURANCE_OFF) return
   const did = appviewClient.did
 
   if (!did) return
@@ -255,6 +277,11 @@ export async function refetchServerState({
 }: {
   appviewClient: Client
 }) {
+  if (CHAPCHAP_AGE_ASSURANCE_OFF) {
+    return appviewClient.did
+      ? getServerStateFromCache({did: appviewClient.did})
+      : undefined
+  }
   const did = appviewClient.did
   if (!did) return
   logger.debug(`refetchServerState: fetching...`)
@@ -292,7 +319,7 @@ export function useServerStateQuery() {
   const did = appviewClient.did
   const query = useQuery(
     {
-      enabled: !!did,
+      enabled: !CHAPCHAP_AGE_ASSURANCE_OFF && !!did,
       initialData: () => {
         if (!did) return
         return getServerStateFromCache({did})
@@ -313,6 +340,7 @@ export function useServerStateQuery() {
    * client, so we manually subscribe to focus changes.
    */
   useEffect(() => {
+    if (CHAPCHAP_AGE_ASSURANCE_OFF) return
     return focusManager.subscribe(() => {
       // logged out
       if (!did) return
@@ -363,9 +391,24 @@ async function getOtherRequiredData({
 }): Promise<OtherRequiredData> {
   if (debug.enabled) return debug.resolve(debug.otherRequiredData)
   const did = accountClient.did
+  const actorDeclarationPromise =
+    CHAPCHAP_AGE_ASSURANCE_OFF || CHAPCHAP_DEFERRED_FEATURES_OFF
+      ? Promise.resolve(undefined)
+      : fetchActorDeclarationRecord({did, client: accountClient}).catch(
+          error => {
+            // Actor declarations are an optional chat integration. Keep their
+            // failure separate from the required preferences/birthdate read so
+            // an unsupported record route cannot hide account-data errors.
+            logger.warn('getOtherRequiredData: actor declaration unavailable', {
+              safeMessage:
+                error instanceof Error ? error.message : String(error),
+            })
+            return undefined
+          },
+        )
   const [prefs, actorDeclaration] = await Promise.all([
     accountClient.call(getPreferences),
-    fetchActorDeclarationRecord({did, client: accountClient}),
+    actorDeclarationPromise,
   ])
   const data: OtherRequiredData = {
     birthdate: prefs.birthDate ? prefs.birthDate.toISOString() : undefined,
@@ -694,8 +737,13 @@ export function prefetchAgeAssuranceServerData({
   appviewClient: Client
   accountClient: Client
 }) {
+  if (CHAPCHAP_AGE_ASSURANCE_OFF) {
+    // The server AA routes are unavailable, but the account's birthdate is
+    // still required to enforce the local minimum-age fallback in the shell.
+    return Promise.allSettled([prefetchOtherRequiredData({accountClient})])
+  }
   return Promise.allSettled([
-    // config fetch initiated at the top of the App.platform.tsx files, awaited here
+    // config fetch initiated at the top of the App.platform.tsx files
     configPrefetchPromise,
     prefetchServerState({appviewClient}),
     prefetchOtherRequiredData({accountClient}),

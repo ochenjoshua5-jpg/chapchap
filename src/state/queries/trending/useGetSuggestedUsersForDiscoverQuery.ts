@@ -7,6 +7,10 @@ import {
 import {logger} from '#/logger'
 import {getContentLanguages} from '#/state/preferences/languages'
 import {STALE} from '#/state/queries'
+import {
+  CHAPCHAP_DEFERRED_FEATURES_OFF,
+  CHAPCHAP_OPTIONAL_INTEGRATIONS_OFF,
+} from '#/env'
 import {usePreferencesQuery} from '#/state/queries/preferences'
 import {useAppviewClient} from '#/state/session'
 import {app} from '#/lexicons'
@@ -26,6 +30,8 @@ export function useGetSuggestedUsersForDiscoverQuery(props: QueryProps = {}) {
   const {data: preferences} = usePreferencesQuery()
 
   return useQuery({
+    enabled:
+      !CHAPCHAP_DEFERRED_FEATURES_OFF && !CHAPCHAP_OPTIONAL_INTEGRATIONS_OFF,
     staleTime: STALE.MINUTES.THREE,
     queryKey: createGetSuggestedUsersForDiscoverQueryKey({limit: props.limit}),
     queryFn: async () => {

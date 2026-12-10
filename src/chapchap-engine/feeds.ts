@@ -4,21 +4,34 @@ import * as Hasher from 'multiformats/hashes/hasher'
 
 import {type app} from '#/lexicons'
 
-// Internal synthetic identity, not a claim of an externally registered DID.
-// Only the eventual in-process engine should resolve these feed URIs.
-export const NETWORK_DID = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa'
-const CREATED_AT = '2026-01-01T00:00:00.000Z'
-const OWNER_HANDLE = 'network.chapchap.invalid'
+import {
+  CHAPCHAP_FEED_DID,
+  CHAPCHAP_FEED_HANDLE,
+  CHAPCHAP_FEED_IDS,
+  chapchapFeedUri,
+} from './feed-identifiers'
 
+const NETWORK_DID = CHAPCHAP_FEED_DID
+const OWNER_HANDLE = CHAPCHAP_FEED_HANDLE
+export {NETWORK_DID}
+export const feedUri = chapchapFeedUri
+
+const CREATED_AT = '2026-01-01T00:00:00.000Z'
 const FEEDS = [
-  {id: 'all-naalya', name: 'All Naalya'},
-  {id: 'my-campus', name: 'My Campus'},
-  {id: 'official-notices', name: 'Official Notices'},
-  {id: 'uneb-study-vault', name: 'UNEB Study Vault'},
+  {id: CHAPCHAP_FEED_IDS[0], name: 'All Naalya'},
+  {id: CHAPCHAP_FEED_IDS[1], name: 'My Campus'},
+  {id: CHAPCHAP_FEED_IDS[2], name: 'Official Notices'},
+  {id: CHAPCHAP_FEED_IDS[3], name: 'UNEB Study Vault'},
 ] as const
 
-export const feedUri = (id: string) =>
-  `at://${NETWORK_DID}/app.bsky.feed.generator/${id}` as const
+const FEEDS_BY_URI = new Map<string, (typeof FEEDS)[number]>(
+  FEEDS.map(feed => [feedUri(feed.id), feed]),
+)
+
+/** Resolve an internal ChapChap feed URI without accepting unknown identifiers. */
+export function getChapChapFeed(uri: string) {
+  return FEEDS_BY_URI.get(uri)
+}
 
 /** New accounts start with the native Following timeline and four pinned feeds. */
 export function defaultSavedFeeds(): app.bsky.actor.defs.SavedFeedsPrefV2 {

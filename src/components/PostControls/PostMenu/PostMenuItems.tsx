@@ -89,7 +89,7 @@ import {
 import * as Prompt from '#/components/Prompt'
 import * as Toast from '#/components/Toast'
 import {useAnalytics} from '#/analytics'
-import {IS_INTERNAL} from '#/env'
+import {CHAPCHAP_DEFERRED_FEATURES_OFF, IS_INTERNAL} from '#/env'
 import {
   useFeedFeedbackContext,
   useFeedItemFeedback,
@@ -783,25 +783,27 @@ let PostMenuItems = ({
 
               {isAuthor && (
                 <>
-                  <Menu.Item
-                    testID="postDropdownEditPostInteractions"
-                    label={l`Edit interaction settings`}
-                    onPress={() => postInteractionSettingsDialogControl.open()}
-                    {...(isAuthor
-                      ? Platform.select({
-                          web: {
-                            onHoverIn: prefetchPostInteractionSettings,
-                          },
-                          native: {
-                            onPressIn: prefetchPostInteractionSettings,
-                          },
-                        })
-                      : {})}>
-                    <Menu.ItemText>
-                      {l`Edit interaction settings`}
-                    </Menu.ItemText>
-                    <Menu.ItemIcon icon={Gear} position="right" />
-                  </Menu.Item>
+                  {!CHAPCHAP_DEFERRED_FEATURES_OFF && (
+                    <Menu.Item
+                      testID="postDropdownEditPostInteractions"
+                      label={l`Edit interaction settings`}
+                      onPress={() =>
+                        postInteractionSettingsDialogControl.open()
+                      }
+                      {...Platform.select({
+                        web: {
+                          onHoverIn: prefetchPostInteractionSettings,
+                        },
+                        native: {
+                          onPressIn: prefetchPostInteractionSettings,
+                        },
+                      })}>
+                      <Menu.ItemText>
+                        {l`Edit interaction settings`}
+                      </Menu.ItemText>
+                      <Menu.ItemIcon icon={Gear} position="right" />
+                    </Menu.Item>
+                  )}
                   <Menu.Item
                     testID="postDropdownDeleteBtn"
                     label={l`Delete post`}

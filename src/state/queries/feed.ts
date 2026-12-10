@@ -25,6 +25,7 @@ import {app} from '#/lexicons'
 import {router} from '#/routes'
 import {useModerationOpts} from '../preferences/moderation-opts'
 import {type FeedDescriptor} from './post-feed'
+import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 import {precacheResolvedUri} from './resolve-uri'
 
 export type FeedSourceFeedInfo = {
@@ -103,6 +104,7 @@ export function useFeedSourceInfoQuery({uri}: {uri: string}) {
   const client = useAppviewClient()
 
   return useQuery({
+    enabled: !CHAPCHAP_DEFERRED_FEATURES_OFF,
     staleTime: STALE.INFINITY,
     queryKey: feedSourceInfoQueryKey({uri}),
     queryFn: async () => {
@@ -128,22 +130,6 @@ export function useFeedSourceInfoQuery({uri}: {uri: string}) {
   })
 }
 
-// HACK
-// the protocol doesn't yet tell us which feeds are personalized
-// this list is used to filter out feed recommendations from logged out users
-// for the ones we know need it
-// -prf
-export const KNOWN_AUTHED_ONLY_FEEDS = [
-  'at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.generator/with-friends', // popular with friends, by bsky.app
-  'at://did:plc:tenurhgjptubkk5zf5qhi3og/app.bsky.feed.generator/mutuals', // mutuals, by skyfeed
-  'at://did:plc:tenurhgjptubkk5zf5qhi3og/app.bsky.feed.generator/only-posts', // only posts, by skyfeed
-  'at://did:plc:wzsilnxf24ehtmmc3gssy5bu/app.bsky.feed.generator/mentions', // mentions, by flicknow
-  'at://did:plc:q6gjnaw2blty4crticxkmujt/app.bsky.feed.generator/bangers', // my bangers, by jaz
-  'at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.generator/mutuals', // mutuals, by bluesky
-  'at://did:plc:q6gjnaw2blty4crticxkmujt/app.bsky.feed.generator/my-followers', // followers, by jaz
-  'at://did:plc:vpkhqolt662uhesyj6nxm7ys/app.bsky.feed.generator/followpics', // the gram, by why
-]
-
 type GetPopularFeedsOptions = {limit?: number; enabled?: boolean}
 
 export function createGetPopularFeedsQueryKey(
@@ -153,7 +139,6 @@ export function createGetPopularFeedsQueryKey(
 }
 
 export function useGetPopularFeedsQuery(options?: GetPopularFeedsOptions) {
-  const {hasSession} = useSession()
   const client = useAppviewClient()
   const limit = options?.limit || 10
   const {data: preferences} = usePreferencesQuery()
@@ -163,16 +148,18 @@ export function useGetPopularFeedsQuery(options?: GetPopularFeedsOptions) {
   // Make sure this doesn't invalidate unless really needed.
   const selectArgs = useMemo(
     () => ({
-      hasSession,
       savedFeeds: preferences?.savedFeeds || [],
       moderationOpts,
     }),
-    [hasSession, preferences?.savedFeeds, moderationOpts],
+    [preferences?.savedFeeds, moderationOpts],
   )
   const lastPageCountRef = useRef(0)
 
   const query = useInfiniteQuery({
-    enabled: Boolean(moderationOpts) && options?.enabled !== false,
+    enabled:
+      !CHAPCHAP_DEFERRED_FEATURES_OFF &&
+      Boolean(moderationOpts) &&
+      options?.enabled !== false,
     queryKey: createGetPopularFeedsQueryKey(options),
     queryFn: async ({pageParam}) => {
       const data = await client.call(
@@ -197,23 +184,13 @@ export function useGetPopularFeedsQuery(options?: GetPopularFeedsOptions) {
       (
         data: InfiniteData<app.bsky.unspecced.getPopularFeedGenerators.$OutputBody>,
       ) => {
-        const {
-          savedFeeds,
-          hasSession: hasSessionInner,
-          moderationOpts,
-        } = selectArgs
+        const {savedFeeds, moderationOpts} = selectArgs
         return {
           ...data,
           pages: data.pages.map(page => {
             return {
               ...page,
               feeds: page.feeds.filter(feed => {
-                if (
-                  !hasSessionInner &&
-                  KNOWN_AUTHED_ONLY_FEEDS.includes(feed.uri)
-                ) {
-                  return false
-                }
                 const alreadySaved = Boolean(
                   savedFeeds?.find(f => {
                     return f.value === feed.uri
@@ -264,6 +241,8 @@ export function useSearchPopularFeedsMutation() {
 
   return useMutation({
     mutationFn: async (query: string) => {
+      if (CHAPCHAP_DEFERRED_FEATURES_OFF) return []
+
       const data = await client.call(
         app.bsky.unspecced.getPopularFeedGenerators,
         {
@@ -302,7 +281,7 @@ export function usePopularFeedsSearch({
   const enabledInner = enabled ?? Boolean(moderationOpts)
 
   return useInfiniteQuery({
-    enabled: enabledInner,
+    enabled: !CHAPCHAP_DEFERRED_FEATURES_OFF && enabledInner,
     queryKey: createPopularFeedsSearchQueryKey(query),
     queryFn: async ({pageParam}) => {
       const data = await client.call(
@@ -397,7 +376,9 @@ export function usePinnedFeedsInfos() {
       }
 
       // Get all lists. This currently has to be done individually.
-      const pinnedLists = pinnedItems.filter(feed => feed.type === 'list')
+      const pinnedLists = CHAPCHAP_DEFERRED_FEATURES_OFF
+        ? []
+        : pinnedItems.filter(feed => feed.type === 'list')
       const listsPromises = pinnedLists.map(list =>
         client
           .call(app.bsky.graph.getList, {
@@ -481,7 +462,9 @@ export function useSavedFeeds() {
       const resolvedLists = new Map<string, app.bsky.graph.defs.ListView>()
 
       const savedFeeds = savedItems.filter(feed => feed.type === 'feed')
-      const savedLists = savedItems.filter(feed => feed.type === 'list')
+      const savedLists = CHAPCHAP_DEFERRED_FEATURES_OFF
+        ? []
+        : savedItems.filter(feed => feed.type === 'list')
 
       let feedsPromise = Promise.resolve()
       if (savedFeeds.length > 0) {
@@ -565,6 +548,7 @@ export function useFeedInfo(feedUri: string | undefined) {
   const client = useAppviewClient()
 
   return useQuery({
+    enabled: !CHAPCHAP_DEFERRED_FEATURES_OFF && !!feedUri,
     staleTime: STALE.INFINITY,
     queryKey: [feedInfoQueryKeyRoot, feedUri],
     queryFn: async () => {

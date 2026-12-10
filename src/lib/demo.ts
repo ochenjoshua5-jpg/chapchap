@@ -3,7 +3,7 @@ import {subDays, subMinutes} from 'date-fns'
 
 import {type app} from '#/lexicons'
 
-const DID = `did:plc:z72i7hdynmk6r22z27h6tvur`
+const DID = `did:web:chapchap.app`
 const NOW = new Date()
 const POST_1_DATE = toDatetimeString(subMinutes(NOW, 2))
 const POST_2_DATE = toDatetimeString(subMinutes(NOW, 4))
@@ -13,11 +13,11 @@ export const DEMO_FEED = {
   feed: [
     {
       post: {
-        uri: 'at://did:plc:pvooorihapc2lf2pijehgrdf/app.bsky.feed.post/3lniysofyll2d',
+        uri: 'at://did:web:forkedriverband.chapchap.app/app.bsky.feed.post/3lniysofyll2d',
         cid: 'bafyreihwh3wxxme732ylbylhhdyz7ex6t4jtu6s3gjxxvnnh4feddhg3ku',
         author: {
-          did: 'did:plc:pvooorihapc2lf2pijehgrdf',
-          handle: 'forkedriverband.bsky.social',
+          did: 'did:web:forkedriverband.chapchap.app',
+          handle: 'forkedriverband.naalyass.ug',
           displayName: 'Forked River Band',
           avatar: 'https://chapchap.app/about/adi/post_1_avi.jpg',
           viewer: {
@@ -95,11 +95,11 @@ export const DEMO_FEED = {
     },
     {
       post: {
-        uri: 'at://did:plc:fhhqii56ppgyh5qcm2b3mokf/app.bsky.feed.post/3lnizc7fug52c',
+        uri: 'at://did:web:dinh-designs.chapchap.app/app.bsky.feed.post/3lnizc7fug52c',
         cid: 'bafyreienuabsr55rycirdf4ewue5tjcseg5lzqompcsh2brqzag6hvxllm',
         author: {
-          did: 'did:plc:fhhqii56ppgyh5qcm2b3mokf',
-          handle: 'dinh-designs.bsky.social',
+          did: 'did:web:dinh-designs.chapchap.app',
+          handle: 'dinh-designs.naalyass.ug',
           displayName: 'Rich Dinh Designs',
           avatar: 'https://chapchap.app/about/adi/post_2_avi.jpg',
           viewer: {
@@ -165,11 +165,11 @@ export const DEMO_FEED = {
     },
     {
       post: {
-        uri: 'at://did:plc:h7fwnfejmmifveeea5eyxgkc/app.bsky.feed.post/3lnizna3g4f2t',
+        uri: 'at://did:web:rodyalbuerne.chapchap.app/app.bsky.feed.post/3lnizna3g4f2t',
         cid: 'bafyreiepn7obmlshliori4j34texpaukrqkyyu7cq6nmpzk4lkis7nqeae',
         author: {
-          did: 'did:plc:h7fwnfejmmifveeea5eyxgkc',
-          handle: 'rodyalbuerne.bsky.social',
+          did: 'did:web:rodyalbuerne.chapchap.app',
+          handle: 'rodyalbuerne.naalyass.ug',
           displayName: 'Rody Albuerne',
           avatar: 'https://chapchap.app/about/adi/post_3_avi.jpg',
           viewer: {

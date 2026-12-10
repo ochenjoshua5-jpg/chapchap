@@ -77,7 +77,6 @@ import {
 import {
   AnalyticsContext,
   AnalyticsFeaturesContext,
-  features,
   setupDeviceId,
 } from '#/analytics'
 import {getDeviceId} from '#/analytics/identifiers'
@@ -123,8 +122,6 @@ function InnerApp() {
       try {
         if (account) {
           await resumeSession(account)
-        } else {
-          await features.init
         }
       } catch (e) {
         logger.warn(`session: resume failed`, {message: e})

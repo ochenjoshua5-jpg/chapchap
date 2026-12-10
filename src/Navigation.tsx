@@ -159,6 +159,7 @@ import {gateDeferredFeature} from '#/components/UnsupportedFeature'
  * "not available yet" state instead of a screen that fetches data the engine
  * cannot serve (which used to crash the whole tree).
  */
+const GatedListsScreen = gateDeferredFeature(ListsScreen, 'lists')
 const GatedProfileListScreen = gateDeferredFeature(ProfileListScreen, 'lists')
 const GatedCustomFeedScreen = gateDeferredFeature(
   CustomFeedScreen,
@@ -198,6 +199,10 @@ const GatedStarterPackScreenShort = gateDeferredFeature(
   'starterPacks',
 )
 const GatedStarterPackWizard = gateDeferredFeature(Wizard, 'starterPacks')
+const GatedModerationInteractionSettings = gateDeferredFeature(
+  ModerationInteractionSettings,
+  'posting',
+)
 import TopicScreen from '#/screens/Topic'
 import {type Theme, useBreakpoints, useTheme} from '#/alf'
 import {
@@ -250,7 +255,7 @@ function commonScreens(Stack: typeof Flat, unreadCountLabel?: string) {
       />
       <Stack.Screen
         name="Lists"
-        component={ListsScreen}
+        component={GatedListsScreen}
         options={{title: title(msg`Lists`), requireAuth: true}}
       />
       <Stack.Screen
@@ -295,7 +300,7 @@ function commonScreens(Stack: typeof Flat, unreadCountLabel?: string) {
       />
       <Stack.Screen
         name="ModerationInteractionSettings"
-        getComponent={() => ModerationInteractionSettings}
+        getComponent={() => GatedModerationInteractionSettings}
         options={{
           title: title(msg`Post Interaction Settings`),
           requireAuth: true,

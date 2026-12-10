@@ -6,6 +6,7 @@ import {
   useInfiniteQuery,
 } from '@tanstack/react-query'
 
+import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 import {createQueryKey} from '#/state/queries/util'
 import {useAppviewClient} from '#/state/session'
 import {app} from '#/lexicons'
@@ -42,7 +43,7 @@ export function useListsWithMembershipQuery({
         cursor: pageParam,
       })
     },
-    enabled: Boolean(actor) && enabled,
+    enabled: !CHAPCHAP_DEFERRED_FEATURES_OFF && Boolean(actor) && enabled,
     initialPageParam: undefined,
     getNextPageParam: lastPage => lastPage.cursor,
   })
