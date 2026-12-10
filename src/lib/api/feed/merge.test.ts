@@ -1,4 +1,3 @@
-import {Platform} from 'react-native'
 import {type Client} from '@atproto/lex'
 
 import {DISCOVER_FEED_URI} from '#/lib/constants'
@@ -10,7 +9,7 @@ import {MergeFeedAPI} from './merge'
 const post = {} as app.bsky.feed.defs.FeedViewPost
 
 describe('MergeFeedAPI', () => {
-  it('sends platform and service geolocation only to Bluesky-owned merged sources', async () => {
+  it('does not send platform or service geolocation to custom feeds', async () => {
     const get = jest.spyOn(device, 'get').mockReturnValue({
       countryCode: 'JP',
       regionCode: '13',
@@ -38,17 +37,7 @@ describe('MergeFeedAPI', () => {
       expect(call).toHaveBeenCalledWith(
         app.bsky.feed.getFeed,
         expect.objectContaining({feed: DISCOVER_FEED_URI}),
-        {
-          headers: {
-            'x-atproto-bsky-platform': Platform.OS,
-            'x-atproto-bsky-topics': 'music',
-            'x-atproto-bsky-geo-country': 'JP',
-            'x-atproto-bsky-geo-region': '13',
-            'x-atproto-bsky-geo-city': '%E6%9D%B1%E4%BA%AC',
-            'x-atproto-bsky-geo-ip': '192.0.2.1',
-            'Accept-Language': getContentLanguages().join(','),
-          },
-        },
+        {headers: {'Accept-Language': getContentLanguages().join(',')}},
       )
       expect(call).toHaveBeenCalledWith(
         app.bsky.feed.getFeed,

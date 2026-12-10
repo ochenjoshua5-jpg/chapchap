@@ -28,7 +28,9 @@ describe('createBskyFeedHeaders', () => {
   it('does not add upstream-specific headers for any feed', () => {
     expect(createBskyFeedHeaders(DISCOVER_FEED_URI)).toEqual({})
     expect(
-      createBskyFeedHeaders('at://did:example:feed/app.bsky.feed.generator/test'),
+      createBskyFeedHeaders(
+        'at://did:example:feed/app.bsky.feed.generator/test',
+      ),
     ).toEqual({})
     expect(device.get).not.toHaveBeenCalled()
     expect(getCalendars).not.toHaveBeenCalled()

@@ -16,7 +16,6 @@ LogBox.ignoreAllLogs()
 
 const BTN = {height: 1, width: 1, backgroundColor: 'red'}
 
-
 export function TestCtrls() {
   const queryClient = useQueryClient()
   const {logoutEveryAccount, login} = useSessionApi()

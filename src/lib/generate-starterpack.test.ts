@@ -4,6 +4,11 @@ import {createStarterPackList} from '#/lib/generate-starterpack'
 import {type com} from '#/lexicons'
 import type * as bsky from '#/types/bsky'
 
+jest.mock('#/env', () => ({
+  ...jest.requireActual<typeof import('#/env')>('#/env'),
+  CHAPCHAP_DEFERRED_FEATURES_OFF: false,
+}))
+
 jest.mock('#/state/session', () => ({
   useAppviewClient: jest.fn(),
   usePdsClient: jest.fn(),

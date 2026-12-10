@@ -5,11 +5,19 @@ describe('ChapChap image compression', () => {
     const received: Array<{source: string; opts: any}> = []
     const platformCompress = jest.fn(async (source: string, opts: any) => {
       received.push({source, opts})
-      return {uri: 'file://compressed.jpg', mime: 'image/jpeg', size: 12345, width: 800, height: 600}
+      return {
+        uri: 'file://compressed.jpg',
+        mime: 'image/jpeg',
+        size: 12345,
+        width: 800,
+        height: 600,
+      }
     })
     const compress = createChapchapImageCompressor(platformCompress)
 
-    const out = await compress.compress('file://original.jpg', {maxDimension: 800})
+    const out = await compress.compress('file://original.jpg', {
+      maxDimension: 800,
+    })
 
     expect(platformCompress).toHaveBeenCalledTimes(1)
     expect(received[0].source).toBe('file://original.jpg')
@@ -40,7 +48,11 @@ describe('ChapChap image compression', () => {
     await compress.compress('file://x.jpg', {mime: 'image/png', quality: 0.5})
     expect(platformCompress).toHaveBeenLastCalledWith(
       'file://x.jpg',
-      expect.objectContaining({mime: 'image/png', quality: 0.5, maxDimension: 1600}),
+      expect.objectContaining({
+        mime: 'image/png',
+        quality: 0.5,
+        maxDimension: 1600,
+      }),
     )
   })
 })

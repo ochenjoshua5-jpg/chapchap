@@ -14,7 +14,12 @@ const BLOCKED_ATPROTO_HOST = /(^|\.)atproto\.com$/i
 
 /** Fail closed if any legacy service URL reaches the session transport. */
 export function assertAllowedBackendUrl(input: RequestInfo | URL): void {
-  const raw = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+  const raw =
+    typeof input === 'string'
+      ? input
+      : input instanceof URL
+        ? input.href
+        : input.url
   let url: URL
   try {
     url = new URL(raw)
@@ -22,7 +27,10 @@ export function assertAllowedBackendUrl(input: RequestInfo | URL): void {
     // Relative/file URLs are used for local media and never identify an API host.
     return
   }
-  if (BLOCKED_HOST.test(url.hostname) || BLOCKED_ATPROTO_HOST.test(url.hostname)) {
+  if (
+    BLOCKED_HOST.test(url.hostname) ||
+    BLOCKED_ATPROTO_HOST.test(url.hostname)
+  ) {
     throw new Error(`Blocked retired backend request to ${url.hostname}`)
   }
 }
@@ -44,7 +52,12 @@ export function getAllowedBackendHosts(): Set<string> {
 /** Reject non-ChapChap hosts on authenticated session/backend transports. */
 export function assertAllowedSessionBackendUrl(input: RequestInfo | URL): void {
   assertAllowedBackendUrl(input)
-  const raw = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+  const raw =
+    typeof input === 'string'
+      ? input
+      : input instanceof URL
+        ? input.href
+        : input.url
   let url: URL
   try {
     url = new URL(raw)

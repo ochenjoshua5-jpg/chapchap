@@ -12,7 +12,9 @@ const withExtensionEntitlements = (config, {extensionName}) => {
     )
 
     const shareExtensionEntitlements = {
-      'com.apple.security.application-groups': [`group.ochenjoshua.company.chapchap`],
+      'com.apple.security.application-groups': [
+        `group.ochenjoshua.company.chapchap`,
+      ],
     }
 
     fs.mkdirSync(path.dirname(extensionEntitlementsPath), {

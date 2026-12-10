@@ -100,18 +100,18 @@ function save(type: 'save' | 'unsave') {
 }
 
 describe('useFeedFeedback', () => {
-  it('preserves seen attribution and deduplicates by post identity', () => {
+  it('preserves seen attribution and deduplicates by post identity on opted-in feeds', () => {
     const item = {uri: POST_URI} as unknown as FeedPostSliceItem
     jest
       .mocked(getItemsForFeedback)
       .mockReturnValue([{item, feedContext: 'context', reqId: 'req'}])
-    const result = render()
+    const result = render('feed', thirdParty)
     act(() => {
       result.current.onItemSeen({})
       result.current.onItemSeen({})
     })
 
-    expect(flush()).toEqual([
+    expect(flush(thirdParty)).toEqual([
       {
         item: POST_URI,
         event: 'app.bsky.feed.defs#interactionSeen',
@@ -122,10 +122,25 @@ describe('useFeedFeedback', () => {
     ])
   })
 
+  it('keeps the ChapChap core-loop feed from sending unsupported feedback', () => {
+    const result = render()
+    expect(result.current.enabled).toBe(false)
+
+    act(() => {
+      result.current.sendInteraction({
+        item: POST_URI,
+        event: 'app.bsky.feed.defs#interactionLike',
+      })
+      result.current.sendInteraction(save('save'))
+    })
+
+    expect(flush()).toEqual([])
+  })
+
   it.each(['feed', 'thread'] as const)(
-    'sends where the interaction happened: %s',
+    'sends the correct view context on opted-in feeds: %s',
     viewContext => {
-      const result = render(viewContext)
+      const result = render(viewContext, thirdParty)
       act(() => {
         result.current.sendInteraction({
           item: POST_URI,
@@ -135,7 +150,7 @@ describe('useFeedFeedback', () => {
         })
       })
 
-      expect(flush()).toEqual([
+      expect(flush(thirdParty)).toEqual([
         {
           item: POST_URI,
           event: 'app.bsky.feed.defs#interactionLike',
@@ -146,49 +161,6 @@ describe('useFeedFeedback', () => {
       ])
     },
   )
-
-  it('sends unspecced events with their payload', () => {
-    const result = render()
-    act(() => {
-      result.current.sendInteraction(
-        unspeccedInteraction({
-          item: POST_URI,
-          feedContext: undefined,
-          reqId: undefined,
-          payload: {
-            type: 'report',
-            reason: 'tools.ozone.report.defs#reasonMisleadingSpam',
-          },
-        }),
-      )
-    })
-
-    expect(flush()).toEqual([
-      {
-        item: POST_URI,
-        event: 'app.bsky.feed.defs#interactionUnspecced',
-        payload: {
-          type: 'report',
-          reason: 'tools.ozone.report.defs#reasonMisleadingSpam',
-        },
-        viewContext: 'feed',
-      },
-    ])
-  })
-
-  it('sends the latest of a toggle last, and each event once', () => {
-    const result = render()
-    act(() => {
-      result.current.sendInteraction(save('save'))
-      result.current.sendInteraction(save('unsave'))
-      result.current.sendInteraction(save('save'))
-    })
-
-    expect(flush().map(interaction => interaction.payload)).toEqual([
-      {type: 'unsave'},
-      {type: 'save'},
-    ])
-  })
 
   it('never sends unspecced events to third-party feeds', () => {
     const result = render('feed', thirdParty)
@@ -221,24 +193,20 @@ describe('useFeedFeedback', () => {
 })
 
 describe('useFeedFeedbackCore', () => {
-  it('sends publication clicks and unspecced feedback to the first-party publication feed', () => {
-    const publications = feed(
-      DISCOVER_FEED_URI,
-      'did:web:discover.bsky.app',
-    )
+  it('filters unsupported feedback from the ChapChap feed', () => {
+    const chapchapFeed = feed(DISCOVER_FEED_URI, 'did:web:chapchap.app')
     const {result} = renderHook(() =>
       useFeedFeedbackCore({
-        feedUri: publications.uri,
-        feedDid: publications.view?.did,
+        feedUri: chapchapFeed.uri,
+        feedDid: chapchapFeed.view?.did,
         enabled: true,
         viewContext: 'feed',
       }),
     )
-    const item = 'at://did:plc:author/site.standard.publication/1'
     const context = {
-      item,
-      reqId: '18446744073709551615',
-      feedContext: 'publication:opaque',
+      item: 'at://did:plc:author/app.bsky.feed.post/1',
+      feedContext: 'context',
+      reqId: 'req',
     } as const
     act(() => {
       result.current.sendInteraction({
@@ -249,19 +217,8 @@ describe('useFeedFeedbackCore', () => {
         unspeccedInteraction({...context, payload: {type: 'hide'}}),
       )
     })
-    expect(flush(publications)).toEqual([
-      {
-        ...context,
-        event: 'app.bsky.feed.defs#clickthroughItem',
-        viewContext: 'feed',
-      },
-      {
-        ...context,
-        event: 'app.bsky.feed.defs#interactionUnspecced',
-        payload: {type: 'hide'},
-        viewContext: 'feed',
-      },
-    ])
+
+    expect(flush(chapchapFeed)).toEqual([])
   })
 
   it('sends non-post feedback without feed metadata', () => {
@@ -295,7 +252,7 @@ describe('useFeedItemFeedback', () => {
 
   function renderItem(feedItem: FeedItem | undefined) {
     function Wrapper({children}: {children: React.ReactNode}) {
-      const feedback = useFeedFeedback(discover, true, 'feed')
+      const feedback = useFeedFeedback(thirdParty, true, 'feed')
       return (
         <FeedFeedbackProvider value={feedback}>
           <FeedItemProvider value={feedItem}>{children}</FeedItemProvider>
@@ -312,20 +269,12 @@ describe('useFeedItemFeedback', () => {
       result.current.sendUnspecced({type: 'save'})
     })
 
-    expect(flush()).toEqual([
+    expect(flush(thirdParty)).toEqual([
       {
         item: POST_URI,
         event: 'app.bsky.feed.defs#interactionLike',
         feedContext: 'context',
         reqId: 'req',
-        viewContext: 'feed',
-      },
-      {
-        item: POST_URI,
-        event: 'app.bsky.feed.defs#interactionUnspecced',
-        feedContext: 'context',
-        reqId: 'req',
-        payload: {type: 'save'},
         viewContext: 'feed',
       },
     ])

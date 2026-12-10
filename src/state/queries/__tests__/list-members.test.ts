@@ -3,6 +3,11 @@ import {type Client} from '@atproto/lex'
 import {type app} from '#/lexicons'
 import {getAllListMembers} from '../list-members'
 
+jest.mock('#/env', () => ({
+  ...jest.requireActual<typeof import('#/env')>('#/env'),
+  CHAPCHAP_DEFERRED_FEATURES_OFF: false,
+}))
+
 jest.mock('#/state/queries', () => ({
   STALE: {MINUTES: {ONE: 60_000}},
 }))

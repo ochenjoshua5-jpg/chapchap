@@ -49,7 +49,9 @@ module.exports = function (_config) {
    * inside it. Set EXPO_PUBLIC_UPDATES_URL after creating the EAS project.
    */
   const UPDATES_URL = process.env.EXPO_PUBLIC_UPDATES_URL
-  const UPDATES_CONFIGURED = Boolean(UPDATES_URL && !UPDATES_URL.includes('TODO'))
+  const UPDATES_CONFIGURED = Boolean(
+    UPDATES_URL && !UPDATES_URL.includes('TODO'),
+  )
   const UPDATES_ENABLED =
     (IS_TESTFLIGHT || IS_PRODUCTION) &&
     UPDATES_CONFIGURED &&
@@ -162,7 +164,9 @@ module.exports = function (_config) {
         entitlements: {
           'com.apple.developer.kernel.increased-memory-limit': true,
           'com.apple.developer.kernel.extended-virtual-addressing': true,
-          'com.apple.security.application-groups': ['group.ochenjoshua.company.chapchap'],
+          'com.apple.security.application-groups': [
+            'group.ochenjoshua.company.chapchap',
+          ],
           'com.apple.developer.usernotifications.communication': true,
           // 'com.apple.developer.device-information.user-assigned-device-name': true,
           'com.apple.developer.declared-age-range': true,
@@ -626,7 +630,8 @@ module.exports = function (_config) {
                 appExtensions: [
                   {
                     targetName: 'Share-with-ChapChap',
-                    bundleIdentifier: 'ochenjoshua.company.chapchap.Share-with-ChapChap',
+                    bundleIdentifier:
+                      'ochenjoshua.company.chapchap.Share-with-ChapChap',
                     entitlements: {
                       'com.apple.security.application-groups': [
                         'group.ochenjoshua.company.chapchap',
@@ -635,7 +640,8 @@ module.exports = function (_config) {
                   },
                   {
                     targetName: 'ChapChapNSE',
-                    bundleIdentifier: 'ochenjoshua.company.chapchap.ChapChapNSE',
+                    bundleIdentifier:
+                      'ochenjoshua.company.chapchap.ChapChapNSE',
                     entitlements: {
                       'com.apple.security.application-groups': [
                         'group.ochenjoshua.company.chapchap',
