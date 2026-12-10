@@ -14,11 +14,19 @@ export const LoggedOutLayout = ({
   description,
   children,
   scrollable,
+  ownScroll,
 }: React.PropsWithChildren<{
   leadin: string
   title: string
   description: string
   scrollable?: boolean
+  /**
+   * The children do their own scrolling (the auth screens do, so the form
+   * scrolls under the keyboard as one surface). Nesting that inside this
+   * layout's ScrollView gives two competing scrollers, so this drops the
+   * outer one.
+   */
+  ownScroll?: boolean
 }>) => {
   const {isMobile, isTabletOrMobile} = useWebMediaQueries()
   const {width} = useWindowDimensions()
@@ -48,6 +56,10 @@ export const LoggedOutLayout = ({
         </View>
       </BreakpointWidthContext>
     )
+
+    if (scrollable && ownScroll) {
+      return <View style={a.flex_1}>{content}</View>
+    }
 
     if (scrollable) {
       return (
@@ -86,7 +98,13 @@ export const LoggedOutLayout = ({
           {description}
         </Text>
       </View>
-      {scrollable ? (
+      {scrollable && ownScroll ? (
+        <View style={[styles.scrollableContent, contentBg]}>
+          <View style={[styles.contentWrapper, IS_WEB && a.my_auto]}>
+            {children}
+          </View>
+        </View>
+      ) : scrollable ? (
         <View style={[styles.scrollableContent, contentBg]}>
           <ScrollView
             style={a.flex_1}

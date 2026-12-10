@@ -6,6 +6,11 @@ name: Live smoke
 # step writes into the report itself - a failure is still a report.
 on:
   workflow_dispatch:
+    inputs:
+      site:
+        description: 'URL to drive (defaults to production)'
+        required: false
+        default: 'https://chapchapapp.vercel.app'
   push:
     branches:
       - main
@@ -63,7 +68,7 @@ jobs:
 
       - name: Run the smoke test
         env:
-          SITE: https://chapchapapp.vercel.app
+          SITE: ${{ github.event.inputs.site || 'https://chapchapapp.vercel.app' }}
           REPORT: ${{ runner.temp }}/live-report.md
           SHOTS: ${{ runner.temp }}/live-shots
         run: |

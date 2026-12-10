@@ -37,6 +37,8 @@ const Context = createContext<{
   focused: boolean
   onFocus: () => void
   onBlur: () => void
+  /** Corner radius of the field's chrome, so screens can match their own cards. */
+  chromeRadius: number
 }>({
   inputRef: null,
   isInvalid: false,
@@ -46,6 +48,7 @@ const Context = createContext<{
   focused: false,
   onFocus: () => {},
   onBlur: () => {},
+  chromeRadius: 10,
 })
 Context.displayName = 'TextFieldContext'
 
@@ -54,10 +57,15 @@ export function useTextFieldContext() {
 }
 
 export type RootProps = React.PropsWithChildren<
-  {isInvalid?: boolean} & TextStyleProp
+  {isInvalid?: boolean; chromeRadius?: number} & TextStyleProp
 >
 
-export function Root({children, isInvalid = false, style}: RootProps) {
+export function Root({
+  children,
+  isInvalid = false,
+  chromeRadius = 10,
+  style,
+}: RootProps) {
   const inputRef = useRef<React.ComponentRef<typeof TextInput>>(null)
   const {
     state: hovered,
@@ -76,6 +84,7 @@ export function Root({children, isInvalid = false, style}: RootProps) {
       onFocus,
       onBlur,
       isInvalid,
+      chromeRadius,
     }),
     [
       inputRef,
@@ -86,6 +95,7 @@ export function Root({children, isInvalid = false, style}: RootProps) {
       onFocus,
       onBlur,
       isInvalid,
+      chromeRadius,
     ],
   )
 
@@ -285,7 +295,7 @@ export function createInput(Component: typeof TextInput) {
             a.z_10,
             a.absolute,
             a.inset_0,
-            {borderRadius: 10},
+            {borderRadius: ctx.chromeRadius},
             t.atoms.bg_contrast_50,
             {borderColor: 'transparent', borderWidth: 1},
             ctx.hovered ? chromeHover : {},

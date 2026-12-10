@@ -239,7 +239,7 @@ export const Login = ({
           style={a.flex_1}
           automaticOffset>
           <AuthLayout.Header.Outer>
-            <AuthLayout.Header.BackButton />
+            <AuthLayout.Header.BackButton testID="chapchapBackButton" />
             <AuthLayout.Header.Content />
             <AuthLayout.Header.Slot />
           </AuthLayout.Header.Outer>
@@ -247,7 +247,8 @@ export const Login = ({
             leadin=""
             title={title}
             description={description}
-            scrollable>
+            scrollable
+            ownScroll>
             <LayoutAnimationConfig skipEntering>
               <ScreenTransition
                 key={currentForm}
