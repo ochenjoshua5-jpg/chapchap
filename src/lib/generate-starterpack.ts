@@ -7,11 +7,11 @@ import {useMutation} from '@tanstack/react-query'
 
 import {until} from '#/lib/async/until'
 import {UnsupportedFeatureError} from '#/lib/errors'
-import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 import {sanitizeDisplayName} from '#/lib/strings/display-names'
 import {sanitizeHandle} from '#/lib/strings/handles'
 import {enforceLen} from '#/lib/strings/helpers'
 import {useAppviewClient, usePdsClient} from '#/state/session'
+import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 import {app, com} from '#/lexicons'
 import type * as bsky from '#/types/bsky'
 

@@ -9,9 +9,9 @@ import {
 } from '@tanstack/react-query'
 
 import {STARTER_PACK_MAX_SIZE} from '#/lib/constants'
-import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 import {STALE} from '#/state/queries'
 import {useAppviewClient} from '#/state/session'
+import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 import {app} from '#/lexicons'
 
 const PAGE_SIZE = 30

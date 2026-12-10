@@ -1,7 +1,6 @@
 import {i18n} from '@lingui/core'
 
 import {UnsupportedFeatureError} from '#/lib/errors'
-
 import {assertPostSupported, type ThreadDraftLike} from './post-support'
 
 // The guard produces translated messages, so Lingui needs a locale.

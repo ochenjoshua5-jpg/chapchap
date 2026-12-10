@@ -22,10 +22,10 @@ import {
   isShortLink,
   makeRecordUri,
 } from '#/lib/strings/url-helpers'
-import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 import {type ComposerImage} from '#/state/gallery'
 import {createComposerImage} from '#/state/gallery'
 import {type ChatInvitePreview} from '#/state/queries/join-links'
+import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 import {type Gif} from '#/features/gifPicker/types'
 import {app, chat, com} from '#/lexicons'
 import {createGIFDescription} from '../gif-alt-text'
