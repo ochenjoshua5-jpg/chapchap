@@ -1,11 +1,11 @@
 import {useQuery} from '@tanstack/react-query'
 
 import {STALE} from '#/state/queries'
+import {useAppviewClient} from '#/state/session'
 import {
   CHAPCHAP_DEFERRED_FEATURES_OFF,
   CHAPCHAP_OPTIONAL_INTEGRATIONS_OFF,
 } from '#/env'
-import {useAppviewClient} from '#/state/session'
 import {app} from '#/lexicons'
 
 type ServiceConfig = {
