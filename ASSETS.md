@@ -43,7 +43,9 @@ Assets are scoped by directory wherever possible, so that adding a file to a car
 
 **`assets/chapchap/`** contains ChapChap's product icon, splash icon, and splash artwork, referenced from `app.config.js`. These identify the ChapChap app and are distinct from the inherited Bluesky marks listed below. They are not covered by the upstream MIT license. ChapChap retains these assets and does not grant permission to reuse the brand identity merely by including them in this repository.
 
-Other assets (including `assets/app-icons/`, the root `assets/logo.png`, and artwork in `assets/images/`) are not included in this ChapChap-owned carve-out unless specifically identified; their rights are described in the remaining sections or remain under provenance review.
+ChapChap's launcher icon artwork derived from `assets/chapchap/app-icon-master.png` is also ChapChap-owned and ships in the following files: `assets/icon-android-foreground.png`, `assets/icon-android-monochrome.png`, `assets/app-icons/ios_icon_default_next.png`, the artwork inside `assets/app-icons/ios_icon_default.icon` and `assets/app-icons/ios_icon_testflight.icon`, and `modules/BlueskyClip/Images.xcassets/AppIcon.appiconset/`.
+
+Other assets (including the remaining alternate icon variants in `assets/app-icons/`, the root `assets/logo.png`, and artwork in `assets/images/`) are not included in this ChapChap-owned carve-out unless specifically identified; their rights are described in the remaining sections or remain under provenance review.
 
 ## 1. Commissioned artwork — licensed to Bluesky only
 
@@ -75,12 +77,10 @@ See [`assets/icons/README.md`](./assets/icons/README.md).
 
 You may refer to Bluesky by name to describe interoperability or origin — for example, "a client for Bluesky," or "based on the Bluesky app." You may not use our marks as the identity of your own product or service, or in any way likely to suggest that Bluesky publishes, endorses, or supports it.
 
-- `assets/app-icons/` — all iOS and Android app icon variants, including the `.icon` bundles
+- The alternate (in-app selectable) icon variants in `assets/app-icons/` — the Light, Dark, and Bluesky+ artwork, excluding the ChapChap-owned default launcher assets listed above
 - `assets/favicon.png`
 - `assets/logo.png`
 - `assets/default-avatar.png`
-- `assets/icon-android-foreground.png`
-- `assets/icon-android-monochrome.png`
 - `assets/icon-android-notification.png`
 - `assets/splash/splash.png`
 - `assets/splash/splash-dark.png`
@@ -105,7 +105,6 @@ You may refer to Bluesky by name to describe interoperability or origin — for 
 - `bskyweb/embedr-static/favicon.png`
 - `bskyweb/embedr-static/favicon-16x16.png`
 - `bskyweb/embedr-static/favicon-32x32.png`
-- `modules/BlueskyClip/Images.xcassets/AppIcon.appiconset/`
 - Inline vector path data in `src/view/icons/Logo.tsx`, `src/view/icons/Logomark.tsx`, `src/view/icons/LogomarkWithType.tsx`, and `src/view/icons/Logotype.tsx`
 
 These files stay in this repository because the app needs them to build. **If you fork, replace them with your own** — that is the one thing this section asks of you. Shipping an app that looks like Bluesky is also a problem under the app stores' own rules on copycat apps, quite apart from trademark.
