@@ -241,7 +241,15 @@ export function SearchScreenShell({
     setAccountHistory([])
   }, [ax, termHistory, accountHistory, setTermHistory, setAccountHistory])
 
-  const showFilters = Boolean((query || hasFilters) && !showAutocomplete)
+  /*
+   * Advanced (post) search filters and the language admonition only make sense
+   * when post search exists. With the core-loop build the tab searches people,
+   * so an advanced-search dialog would offer filters that cannot apply to the
+   * results on screen.
+   */
+  const coreLoopSearch = !isChapchapSurfaceEnabled('feeds')
+  const showFilters =
+    !coreLoopSearch && Boolean((query || hasFilters) && !showAutocomplete)
 
   const onChangeLang = useCallback(
     (lang: string) => {
@@ -605,7 +613,7 @@ export function SearchScreenShell({
           )}
           <View style={[a.px_lg, a.pt_sm, a.pb_sm, a.overflow_hidden]}>
             <View style={[a.gap_sm]}>
-              {!!query && !showAutocomplete && (
+              {!!query && !showAutocomplete && !coreLoopSearch && (
                 <DetectedLanguagesAdmonition
                   query={query}
                   filters={filters}
