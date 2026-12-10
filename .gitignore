@@ -1,6 +1,7 @@
 # OSX
 #
 .DS_Store
+Thumbs.db
 
 # Xcode
 #
@@ -25,6 +26,7 @@ DerivedData
 build/
 .idea
 .gradle
+.kotlin/
 local.properties
 *.iml
 *.hprof
@@ -33,8 +35,20 @@ local.properties
 #
 node_modules/
 .agent-logs/
-npm-debug.log
-yarn-error.log
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+
+# Logs, caches and compiler output
+#
+*.log
+.pnpm-debug.log*
+.eslintcache
+*.tsbuildinfo
+.turbo/
+.cache/
+.parcel-cache/
+.nyc_output/
 
 # BUCK
 buck-out/
@@ -66,11 +80,18 @@ coverage/
 junit.xml
 artifacts
 
+# Playwright
+test-results/
+playwright-report/
+blob-report/
+
 # Web bundle outputs
 /dist/
 
 # Expo
 .expo/
+.expo-shared/
+expo-env.d.ts
 dist/
 *.jks
 *.p8
@@ -102,6 +123,7 @@ stats.json
 # environment variables
 .env
 .env.*
+!/.env.example
 !/.env.e2e
 
 # Firebase (Android) Google services
