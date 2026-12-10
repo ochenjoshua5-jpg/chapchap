@@ -231,8 +231,17 @@ async function layoutAudit() {
   const settle = async sel => {
     const el = page.locator(sel)
     await el.waitFor({state: 'visible', timeout: 15000}).catch(() => {})
-    await sleep(900)
-    return rect(sel)
+    await sleep(1000)
+    let box = await rect(sel)
+    // Screen transitions slide: take the measurement once x stops changing.
+    for (let i = 0; i < 4; i++) {
+      await sleep(500)
+      const next = await rect(sel)
+      if (!next || !box) break
+      if (Math.round(next.x) === Math.round(box.x)) break
+      box = next
+    }
+    return box
   }
 
   try {
@@ -333,20 +342,25 @@ async function layoutAudit() {
     )
 
     const titleGap = await page.evaluate(() => {
-      const h = document.querySelector('[role="heading"], h1, h2')
-      const input = document.querySelector(
-        '[data-testid="chapchapUsernameInput"]',
+      const label = document.querySelector(
+        '[data-testid="chapchapUsernameInputLabel"]',
       )
-      if (!h || !input) return 0
+      if (!label) return -1
+      // The heading block is the sibling before the first field group; its
+      // last child is the subtitle.
+      const block = label.parentElement?.previousElementSibling
+      const subtitle = block?.lastElementChild
+      if (!subtitle) return -1
       return Math.round(
-        input.getBoundingClientRect().top - h.getBoundingClientRect().bottom,
+        label.getBoundingClientRect().top -
+          subtitle.getBoundingClientRect().bottom,
       )
     })
     record(
-      'Title to first field',
+      'Title block to first label',
       '24-32px',
       `${titleGap}px`,
-      titleGap >= 20 && titleGap <= 40,
+      titleGap >= 22 && titleGap <= 34,
     )
 
     await page.screenshot({path: `${SHOTS}/audit-signup.png`, fullPage: true})
@@ -369,12 +383,12 @@ async function layoutAudit() {
       signInHeights.join(', ') + ' px',
       signInHeights.every(h => h >= 48 && h <= 60),
     )
-    const orDivider = await page.getByText('or', {exact: true}).count()
+    const orDivider = await page.locator(t('authOrDivider')).count()
     record(
       'Sign in: "or" divider before the browse action',
       '1',
       String(orDivider),
-      orDivider >= 1,
+      orDivider === 1,
     )
     const secondaryBorder = await page.evaluate(() => {
       const el = document.querySelector(
@@ -429,7 +443,8 @@ async function layoutAudit() {
     await sleep(1000)
     await page.locator(t('chapchapForgotPasswordLink')).click()
     await sleep(1200)
-    const resetEmail = await settle(t('chapchapResetEmailInput'))
+    // The input itself starts after its leading icon, so compare the field box.
+    const resetEmail = await settle(t('chapchapResetEmailInputField'))
     const resetButton = await settle(t('chapchapSendResetButton'))
     record(
       'Reset: email field and button line up',
