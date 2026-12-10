@@ -5,14 +5,14 @@ import {UnsupportedFeatureError} from '#/lib/errors'
 /**
  * Guard for the parts of the composer that the ChapChap engine cannot store.
  *
- * The engine keeps a post's text, facets and reply refs in `chapchap_posts`,
- * and nothing else: there are no tables (and none are being added) for image,
- * video, link-card or record embeds, threadgates or postgates. Writing a
- * record that carries one of those would either silently drop it or leave rows
- * the feed cannot render, so those drafts are refused up front - before any
- * blob upload or repo write happens.
+ * The engine keeps a post's record in `chapchap_posts` (text, facets, replies,
+ * image embeds) and uploads bytes to `chapchap_blobs`. Video, quote posts, link
+ * cards, record links, threadgates and postgates have no table or read path, so
+ * a draft carrying one is refused up front - before any blob upload or repo
+ * write happens - instead of writing a record the feed cannot render.
  *
- * Plain text, links pasted inline, replies and multi-post threads are fine.
+ * Plain text, up to four images with alt text, links pasted inline, replies and
+ * multi-post threads are supported.
  */
 
 /** Structural shape of `ThreadDraft`, kept loose so this module stays pure. */
@@ -44,14 +44,26 @@ function isRecordLink(uri: string): boolean {
 export function assertPostSupported(thread: ThreadDraftLike) {
   for (const post of thread.posts) {
     const {media, quote, link} = post.embed
-    if (media) {
-      if (media.type === 'video') {
-        throw new UnsupportedFeatureError('video', {
-          message: t`Video isn't supported yet. Try posting without the video.`,
-        })
-      }
-      throw new UnsupportedFeatureError('images', {
-        message: t`Images and GIFs aren't supported yet. Try posting without them.`,
+    if (media?.type === 'video') {
+      throw new UnsupportedFeatureError('video', {
+        message: t`Video isn't supported yet. Try posting without the video.`,
+      })
+    }
+    if (media?.type === 'gif') {
+      // A GIF arrives as an animated video, so it needs the same missing path.
+      throw new UnsupportedFeatureError('gif', {
+        message: t`GIFs aren't supported yet. Try posting without the GIF.`,
+      })
+    }
+    if (media?.type === 'gallery') {
+      /*
+       * The gallery embed (`app.bsky.embed.gallery`) is a different lexicon from
+       * `app.bsky.embed.images`, and the engine only stores and renders the
+       * latter. Refusing it here keeps a post from being saved with media that
+       * would silently not render.
+       */
+      throw new UnsupportedFeatureError('galleries', {
+        message: t`Galleries aren't supported yet. Post up to four images instead.`,
       })
     }
     if (quote) {

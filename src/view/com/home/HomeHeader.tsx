@@ -4,6 +4,7 @@ import {useNavigation} from '@react-navigation/native'
 
 import {TIMELINE_SAVED_FEED} from '#/lib/constants'
 import {type NavigationProp} from '#/lib/routes/types'
+import {isChapchapSurfaceEnabled} from '#/lib/chapchap-surfaces'
 import {getLocalizedFeedName} from '#/lib/strings/feed-names'
 import {type FeedSourceInfo} from '#/state/queries/feed'
 import {useSession} from '#/state/session'
@@ -33,7 +34,8 @@ export function HomeHeader(
 
   const items = useMemo(() => {
     const pinnedNames = feeds.map(f => getLocalizedFeedName(f, i18n))
-    if (!hasPinnedCustom) {
+    // The "Feeds ✨" tab opens the feed marketplace, which this build hides.
+    if (!hasPinnedCustom && isChapchapSurfaceEnabled('feeds')) {
       return pinnedNames.concat(l`Feeds ✨`)
     }
     return pinnedNames

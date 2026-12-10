@@ -24,6 +24,7 @@ import {useAnalytics} from '#/analytics'
 import {IS_WEB} from '#/env'
 import {useFeedItemFeedback} from '#/features/feedFeedback'
 import {type app} from '#/lexicons'
+import {isChapchapSurfaceEnabled} from '#/lib/chapchap-surfaces'
 import {usePostBookmark} from '../BookmarkButton'
 
 /**
@@ -189,16 +190,18 @@ export function PostMenuControlItems({
             position="right"
           />
         </Menu.Item>
-        <Menu.Item
-          testID="postDropdownBookmarkBtn"
-          label={bookmarkLabel}
-          onPress={() => requireAuth(() => void onBookmark())}>
-          <Menu.ItemText>{bookmarkLabel}</Menu.ItemText>
-          <Menu.ItemIcon
-            icon={isBookmarked ? BookmarkFilledIcon : BookmarkIcon}
-            position="right"
-          />
-        </Menu.Item>
+        {isChapchapSurfaceEnabled('bookmarks') && (
+          <Menu.Item
+            testID="postDropdownBookmarkBtn"
+            label={bookmarkLabel}
+            onPress={() => requireAuth(() => void onBookmark())}>
+            <Menu.ItemText>{bookmarkLabel}</Menu.ItemText>
+            <Menu.ItemIcon
+              icon={isBookmarked ? BookmarkFilledIcon : BookmarkIcon}
+              position="right"
+            />
+          </Menu.Item>
+        )}
       </Menu.Group>
       <Menu.Divider />
     </>

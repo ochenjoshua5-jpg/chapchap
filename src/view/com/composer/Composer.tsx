@@ -98,6 +98,7 @@ import {
 } from '#/state/session'
 import {useComposerControls} from '#/state/shell/composer'
 import {type ComposerOpts, type OnPostSuccessData} from '#/state/shell/composer'
+import {isChapchapSurfaceEnabled} from '#/lib/chapchap-surfaces'
 import {CharProgress} from '#/view/com/composer/char-progress/CharProgress'
 import {ComposerReplyTo} from '#/view/com/composer/ComposerReplyTo'
 import {DraftsButton} from '#/view/com/composer/drafts/DraftsButton'
@@ -1929,7 +1930,7 @@ function ComposerTopBar({
           </>
         ) : (
           <>
-            {!isReply && (
+            {!isReply && isChapchapSurfaceEnabled('drafts') && (
               <DraftsButton
                 onSelectDraft={onSelectDraft}
                 onSaveDraft={onSaveDraft}
@@ -2150,7 +2151,7 @@ function ComposerPills({
         bounces={false}
         keyboardShouldPersistTaps="always"
         showsHorizontalScrollIndicator={false}>
-        {isReply ? null : (
+        {isReply || !isChapchapSurfaceEnabled('replySettings') ? null : (
           <ThreadgateBtn
             postgate={thread.postgate}
             onChangePostgate={nextPostgate => {

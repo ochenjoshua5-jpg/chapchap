@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useMemo, useState} from 'react'
-import {UnsupportedFeatureScreen} from '#/components/UnsupportedFeature'
+import {DeferredFeatureNotFound} from '#/components/UnsupportedFeature'
 import {useAnimatedRef} from 'react-native-reanimated'
 import {useLingui} from '@lingui/react/macro'
 import {useIsFocused} from '@react-navigation/native'
@@ -111,7 +111,7 @@ function CustomFeedScreenIntermediate({
   // The query rejects with UnsupportedFeatureError; show that state instead of
   // a skeleton that never resolves (or, worse, a crash screen).
   if (error) {
-    return <UnsupportedFeatureScreen feature="customFeeds" />
+    return <DeferredFeatureNotFound />
   }
 
   if (!preferences || !info) {

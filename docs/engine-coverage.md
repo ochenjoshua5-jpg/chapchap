@@ -1,0 +1,145 @@
+# Engine coverage: what ChapChap's backend actually serves
+
+`src/chapchap-engine` is a client-side XRPC surface: the app talks to
+`app.bsky.*` / `com.atproto.*` exactly as it always has, and `ChapChapSession`
+answers those calls from Supabase (`src/chapchap-engine/data.ts`) instead of
+bluesky's AppView. Anything it does not answer returns
+`501 MethodNotImplemented` and logs one warning per method.
+
+That 501 is a build-time statement, not a runtime wish: every surface whose
+methods are missing is **hidden** in this build through
+`CHAPCHAP_DEFERRED_FEATURES_OFF` (`src/lib/chapchap-surfaces.ts`), and no screen
+shows a "not available yet" placeholder. This document is the map: what is
+implemented, what backs it, and what a future round has to add.
+
+## 1. The core loop
+
+Sign up / sign in → school feed → text or image post → like, reply, follow →
+view and edit my profile → notifications → search people in my school → sign out.
+
+| Step | XRPC call | Engine | Backed by |
+| --- | --- | --- | --- |
+| Sign up / in | `createAuthRouter` (`/auth/v1/*` via supabase-js) | yes | Supabase GoTrue |
+| Home feed | `app.bsky.feed.getTimeline` | yes | `chapchap_posts` joined to `chapchap_profiles`, scoped to the caller's network |
+| School feed (Explore) | `app.bsky.feed.getTimeline` | yes | same timeline, from the top |
+| Compose text | `com.atproto.repo.createRecord` (`app.bsky.feed.post`) | yes | `chapchap_posts` (`record` keeps text, facets, reply refs, image embeds) |
+| Compose images | `com.atproto.repo.uploadBlob` + image embed | yes | `chapchap_blobs`; rendered back as `app.bsky.embed.images#view` |
+| Like / unlike | `createRecord` / `deleteRecord` (`app.bsky.feed.like`) | yes | `chapchap_post_likes`, counters maintained by trigger |
+| Repost / unrepost | `createRecord` / `deleteRecord` (`app.bsky.feed.repost`) | yes | `chapchap_post_reposts`, counters by trigger |
+| Reply | `createRecord` with `reply` | yes | `chapchap_posts.root_id` / `reply_to_id`, reply count by trigger |
+| Follow / unfollow | `createRecord` / `deleteRecord` (`app.bsky.graph.follow`) | yes | `chapchap_follows` |
+| Thread view | `app.bsky.feed.getPostThread` | yes | `chapchap_posts` |
+| Who liked / reposted | `app.bsky.feed.getLikes`, `getRepostedBy` | yes | `chapchap_post_likes`, `chapchap_post_reposts` |
+| Profile view | `app.bsky.actor.getProfile`, `getProfiles` | yes | `chapchap_profiles` + school badge labels + avatar |
+| Followers / following lists | `app.bsky.graph.getFollowers`, `getFollows` | yes | `chapchap_follows` |
+| Edit profile | `com.atproto.repo.getRecord` / `putRecord` (`app.bsky.actor.profile`) | yes | `chapchap_profiles.display_name` / `description` / `avatar_path` |
+| Notifications | `app.bsky.notification.listNotifications`, `getUnreadCount`, `updateSeen` | yes | `chapchap_notifications` |
+| Search people in my school | `app.bsky.actor.searchActors`, `searchActorsTypeahead` | yes | `chapchap_profiles`, filtered to the caller's `school_id` |
+| Sign out | `logout` (session layer) | yes | client only |
+| Preferences | `app.bsky.actor.getPreferences` / `putPreferences` | yes | `chapchap_preferences` |
+
+Media is served inline: `chapchap_blobs` rows are turned into `data:` URLs
+(`blobDataUrl`) because there is no Supabase Storage bucket in this project and
+this round had no credentials to create one. PostgREST serialises `bytea` as a
+hex string, so `byteaToBase64` converts it (no `Buffer` — Hermes has none).
+
+**Migration path to Storage.** Create a private `chapchap-media` bucket, write
+`<owner>/<sha256>.<ext>` objects on upload, store the object path in the same
+`chapchap_blobs.path` column, and serve short-lived signed URLs from a server
+function keyed to the same `read_network_blob` rule. `blobUrlsByPath` is the one
+place that would change; views already carry `{thumb, fullsize}` from there.
+
+## 2. Implemented methods (complete list)
+
+Authenticated XRPC, implemented in `data.ts` and routed in
+`ChapChapSession.fetchHandler`:
+
+`app.bsky.actor.getProfile`, `getProfiles`, `searchActors`,
+`searchActorsTypeahead`, `getPreferences`, `putPreferences`;
+`app.bsky.feed.getTimeline`, `getFeed`, `getAuthorFeed`, `getPosts`,
+`getPostThread`, `getLikes`, `getRepostedBy`, `getFeedGenerators`;
+`app.bsky.graph.getFollows`, `getFollowers`;
+`app.bsky.notification.listNotifications`, `getUnreadCount`, `updateSeen`;
+`com.atproto.repo.createRecord`, `putRecord`, `deleteRecord`, `applyWrites`,
+`getRecord`, `uploadBlob`;
+`app.chapchap.schools.listSchools` (school picker).
+
+Auth: `createAuthRouter` owns `/auth/v1/*` (sign up with a school access code,
+sign in, refresh, sign out, anonymous sign-in for guests).
+
+Record collections accepted: `app.bsky.feed.post`, `app.bsky.feed.like`,
+`app.bsky.feed.repost`, `app.bsky.graph.follow`, `app.bsky.actor.profile`.
+
+## 3. Deliberately not implemented (hidden in this build)
+
+| Area | Missing methods | Hidden by |
+| --- | --- | --- |
+| Direct messages | whole `chat.bsky.*` namespace | `messages` surface: bottom bar tab, desktop Chat item, navigation gate |
+| Feed marketplace | `app.bsky.unspecced.getPopularFeedGenerators`, `getFeedGenerator`, saved feeds UI | `feeds` surface: desktop Feeds item, composer topic chips |
+| Lists | `app.bsky.graph.getList*`, list CRUD | `lists` surface: desktop Lists item, "add to list" menu items |
+| Starter packs | `app.bsky.graph.getStarterPack*` | `starterPacks` surface |
+| Verification | `app.bsky.graph.verification.*` | `verification` surface |
+| Video | `app.bsky.video.*`, `app.bsky.embed.video` | `video` surface; `assertPostSupported` refuses a video draft |
+| GIF | animated-video path | `gif` surface; `assertPostSupported` refuses a GIF draft |
+| Live | `app.bsky.actor.status` live items | `live` surface |
+| Trending widget | `app.bsky.unspecced.getTrendingTopics`, `getTrendingPosts` | `trending` surface: home feed interstitials |
+| Bookmarks | client-side saved posts, `app.bsky.bookmark.*` | `bookmarks` surface: post menu item, desktop Saved item |
+| Drafts | local storage only | `drafts` surface: composer drafts button |
+| Atmosphere screen | personal-data server API | `atmosphere` surface: desktop item |
+| Post search | `app.bsky.feed.searchPosts` | Search tab is a people search instead |
+| Reply settings / embed controls | `app.bsky.feed.threadgate` / `postgate` records | `replySettings` surface; `assertPostSupported` refuses non-default gates |
+| Quote posts, galleries, record links | `app.bsky.embed.record`, `app.bsky.embed.gallery` | `assertPostSupported` refuses the draft with an explanation |
+
+## 4. Database
+
+| Migration | What it does |
+| --- | --- |
+| `001`–`009` | base schema, RLS, school/network scoping, invites |
+| `010`–`012` | handle uniqueness, universal access code, signup trigger |
+| `013_chapchap_core_loop.sql` | column grants so the engine can insert posts; trigger-maintained like/repost/reply counters; `chapchap_profiles.description` + `avatar_path`; a network-scoped blob read policy |
+
+Migration `013` fixed four root causes:
+
+1. `chapchap_posts` inserts were denied for `authenticated` because the engine
+   writes `id`, `text`, `record`, `created_at` beyond `001`'s column grants.
+2. Like/repost/reply counters were written by the client, had no grant, and were
+   wrong under concurrency — they are now maintained by `after insert/delete`
+   triggers and are not client-writable.
+3. `chapchap_profiles` had no `description` or `avatar_path` column, so a profile
+   edit had nowhere to land.
+4. `read_own_blob` (008) made uploaded media visible to the uploader only, so
+   nobody could see anyone else's avatar or post image.
+
+`013` is not idempotent for policies (it does not `drop policy if exists` before
+`create policy`); it is written to be applied once, in order, like the rest.
+
+### Applying 013 to the live project
+
+The branch that added `013` had no route to the live database: this sandbox
+cannot reach `*.supabase.co`, and the connected Supabase account does not list
+the ChapChap project. `013` was therefore verified against a **fresh Postgres**
+(the repo's PGlite harness, `node scripts/supabase-verify.mjs`, 38/38 checks
+including the new `supabase/tests/009_core_loop.test.mjs`), not applied live.
+
+Apply it once, before testing the build, with either:
+
+```bash
+supabase link --project-ref <project-ref>
+supabase db push          # applies supabase/migrations/013_chapchap_core_loop.sql
+```
+
+or by pasting `supabase/migrations/013_chapchap_core_loop.sql` into the SQL
+editor. Until it is applied, post inserts are rejected by the column grants and
+the feed stays empty — that is the exact symptom of the missing migration, not a
+client bug.
+
+## 5. Tests
+
+- `src/chapchap-engine/core-loop.test.ts` — school-scoped search, profile record
+  read/write, avatar upload → stored path, image post → `images#view`, follow
+  lists, like/repost lists, blob helpers. 19 tests.
+- `src/chapchap-engine/data.test.ts` — pre-existing coverage of posts, likes,
+  reposts, follows, preferences, guests.
+- `src/lib/api/post-support.test.ts` — which composer drafts the engine accepts.
+
+Manual verification of the whole loop: `docs/qa-checklist.md`.
