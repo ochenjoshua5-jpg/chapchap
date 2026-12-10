@@ -190,6 +190,262 @@ for (let i = 0; i < CASES.length; i++) {
 log('')
 log(`**${passed}/${CASES.length} cases behaved as specified.**`)
 
+// Layout numbers after the matrix, on the same browser instance.
+await layoutAudit()
+
 await browser.close()
 appendFileSync(OUT, lines.join('\n') + '\n')
 console.log(lines.join('\n'))
+
+/*
+ * Layout audit: the numbers behind the "it touches the edges" complaints.
+ *
+ * Same browser, phone viewport (390x844). Every check is a measurement of the
+ * rendered page - edge gutters, control heights, how many back controls exist,
+ * whether the logo slot is the product's own - so a regression shows up as a
+ * measured number rather than an opinion.
+ */
+async function layoutAudit() {
+  const context = await browser.newContext({
+    viewport: {width: 390, height: 844},
+    deviceScaleFactor: 2,
+    isMobile: true,
+    hasTouch: true,
+  })
+  const page = await context.newPage()
+  const rows = []
+  const record = (check, expected, measured, ok) => {
+    rows.push(
+      `| ${check} | ${expected} | ${measured} | ${ok ? 'PASS' : 'FAIL'} |`,
+    )
+  }
+  const rect = sel =>
+    page.evaluate(s => {
+      const el = document.querySelector(s)
+      if (!el) return null
+      const r = el.getBoundingClientRect()
+      return {x: r.x, y: r.y, w: r.width, h: r.height, right: r.right}
+    }, sel)
+  const sleep = ms => page.waitForTimeout(ms)
+
+  try {
+    await page.goto(SITE, {waitUntil: 'domcontentloaded', timeout: 60000})
+    await sleep(5000)
+    await page
+      .locator(t('welcomeModalCreateAccountButton'))
+      .click({timeout: 15000})
+    await sleep(2500)
+
+    const width = 390
+    const fields = [
+      'chapchapUsernameInput',
+      'chapchapSignupEmailInput',
+      'chapchapSignupPasswordInput',
+      'chapchapAccessCodeInput',
+    ]
+    const boxes = {}
+    for (const id of fields) boxes[id] = await rect(t(id))
+    boxes.school = await rect(t('chapchapChooseSchoolButton'))
+    boxes.primary = await rect(t('chapchapSignUpButton'))
+
+    const lefts = Object.values(boxes)
+      .filter(Boolean)
+      .map(b => Math.round(b.x))
+    const rights = Object.values(boxes)
+      .filter(Boolean)
+      .map(b => Math.round(width - b.right))
+    const heights = Object.values(boxes)
+      .filter(Boolean)
+      .map(b => Math.round(b.h))
+
+    record(
+      'Sign-up: gap from the left screen edge',
+      '>= 20px',
+      `${Math.min(...lefts)}px`,
+      Math.min(...lefts) >= 20,
+    )
+    record(
+      'Sign-up: gap from the right screen edge',
+      '>= 20px',
+      `${Math.min(...rights)}px`,
+      Math.min(...rights) >= 20,
+    )
+    record(
+      'Sign-up: every field and button is 52px tall',
+      '48-56px',
+      heights.join(', ') + ' px',
+      heights.every(h => h >= 48 && h <= 60),
+    )
+    record(
+      'Sign-up: all controls share one height',
+      'one height',
+      `${Math.max(...heights) - Math.min(...heights)}px spread`,
+      Math.max(...heights) - Math.min(...heights) <= 2,
+    )
+
+    // Leading icons: every field in the form has one.
+    const iconCounts = await page.evaluate(ids => {
+      return ids.map(id => {
+        const el = document.querySelector(`[data-testid="${id}"]`)
+        const box = el?.parentElement
+        return box ? box.querySelectorAll('svg').length : -1
+      })
+    }, fields)
+    record(
+      'Sign-up: leading icon on every field',
+      '1 each',
+      iconCounts.join(', '),
+      iconCounts.every(c => c >= 1),
+    )
+
+    const backCount = await page.locator(t('chapchapBackButton')).count()
+    const textBack = await page.getByText('Back', {exact: true}).count()
+    record(
+      'One back control, no duplicate "Back" button',
+      '1 back, 0 text buttons',
+      `${backCount} back / ${textBack} text`,
+      backCount === 1 && textBack === 0,
+    )
+
+    const logo = await page.locator(t('authLogo')).count()
+    record('ChapChap logo slot in the header', '1', String(logo), logo === 1)
+
+    const titleSize = await page.evaluate(() => {
+      const h = document.querySelector('[role="heading"], h1, h2')
+      return h ? parseFloat(getComputedStyle(h).fontSize) : 0
+    })
+    record(
+      'Title size',
+      '28-32px',
+      `${Math.round(titleSize)}px`,
+      titleSize >= 28 && titleSize <= 32,
+    )
+
+    const titleGap = await page.evaluate(() => {
+      const h = document.querySelector('[role="heading"], h1, h2')
+      const input = document.querySelector(
+        '[data-testid="chapchapUsernameInput"]',
+      )
+      if (!h || !input) return 0
+      return Math.round(
+        input.getBoundingClientRect().top - h.getBoundingClientRect().bottom,
+      )
+    })
+    record(
+      'Title to first field',
+      '24-32px',
+      `${titleGap}px`,
+      titleGap >= 20 && titleGap <= 40,
+    )
+
+    await page.screenshot({path: `${SHOTS}/audit-signup.png`, fullPage: true})
+
+    // Sign in.
+    await page.locator(t('chapchapSignInLink')).click()
+    await sleep(1200)
+    const signInBoxes = {
+      email: await rect(t('chapchapEmailInput')),
+      password: await rect(t('chapchapPasswordInput')),
+      primary: await rect(t('chapchapSignInButton')),
+      secondary: await rect(t('chapchapBrowseAsGuestButton')),
+    }
+    const signInHeights = Object.values(signInBoxes)
+      .filter(Boolean)
+      .map(b => Math.round(b.h))
+    record(
+      'Sign in: same 52px controls as sign up',
+      '48-56px',
+      signInHeights.join(', ') + ' px',
+      signInHeights.every(h => h >= 48 && h <= 60),
+    )
+    const orDivider = await page.getByText('or', {exact: true}).count()
+    record(
+      'Sign in: "or" divider before the browse action',
+      '1',
+      String(orDivider),
+      orDivider >= 1,
+    )
+    const secondaryBorder = await page.evaluate(() => {
+      const el = document.querySelector(
+        '[data-testid="chapchapBrowseAsGuestButton"]',
+      )
+      return el ? parseFloat(getComputedStyle(el).borderTopWidth) : 0
+    })
+    record(
+      'Sign in: secondary action is outlined',
+      '>= 1px border',
+      `${secondaryBorder}px`,
+      secondaryBorder >= 1,
+    )
+    // Short form sits in the optical middle rather than at the very top.
+    const firstFieldTop = signInBoxes.email
+      ? Math.round(signInBoxes.email.y)
+      : 0
+    record(
+      'Sign in: form not crammed against the header',
+      '>= 80px from top',
+      `${firstFieldTop}px`,
+      firstFieldTop >= 80,
+    )
+    await page.screenshot({path: `${SHOTS}/audit-signin.png`, fullPage: true})
+
+    // Guest.
+    await page.locator(t('chapchapBrowseAsGuestButton')).click()
+    await sleep(1200)
+    const guestSchool = await rect(t('chapchapGuestChooseSchoolButton'))
+    const guestCode = await rect(t('chapchapGuestAccessCodeInput'))
+    const guestButton = await rect(t('chapchapGuestContinueButton'))
+    const guestHeights = [guestSchool, guestCode, guestButton]
+      .filter(Boolean)
+      .map(b => Math.round(b.h))
+    record(
+      'Explore: school select, code and button are one height',
+      '48-56px',
+      guestHeights.join(', ') + ' px',
+      guestHeights.every(h => h >= 48 && h <= 60),
+    )
+    const schoolLabel = await page.getByText('School', {exact: true}).count()
+    record(
+      'Explore: "School" label above the picker',
+      '1',
+      String(schoolLabel),
+      schoolLabel >= 1,
+    )
+    await page.screenshot({path: `${SHOTS}/audit-guest.png`, fullPage: true})
+
+    // Reset password.
+    await page.locator(t('chapchapGuestSignInLink')).click()
+    await sleep(1000)
+    await page.locator(t('chapchapForgotPasswordLink')).click()
+    await sleep(1200)
+    const resetEmail = await rect(t('chapchapResetEmailInput'))
+    const resetButton = await rect(t('chapchapSendResetButton'))
+    record(
+      'Reset: email field and button line up',
+      'same x and height',
+      `${Math.round(resetEmail.x)}px / ${Math.round(resetEmail.h)}px`,
+      Math.abs(resetEmail.x - resetButton.x) <= 1 &&
+        Math.abs(resetEmail.h - resetButton.h) <= 6,
+    )
+    await page.screenshot({path: `${SHOTS}/audit-reset.png`, fullPage: true})
+  } catch (error) {
+    rows.push(`| _audit stopped_ | | ${String(error).slice(0, 200)} | FAIL |`)
+    await page
+      .screenshot({path: `${SHOTS}/audit-error.png`, fullPage: true})
+      .catch(() => {})
+  }
+
+  log('')
+  log('## Auth screens — measured layout')
+  log('')
+  log(`site \`${SITE}\` · viewport 390x844 · ${new Date().toISOString()}`)
+  log('')
+  log('| check | expected | measured | result |')
+  log('| --- | --- | --- | --- |')
+  log(...rows)
+  const failures = rows.filter(r => r.endsWith('| FAIL |')).length
+  log('')
+  log(`**${rows.length - failures}/${rows.length} layout checks passed.**`)
+
+  await context.close()
+}

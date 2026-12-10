@@ -1,0 +1,100 @@
+import {ScrollView, View} from 'react-native'
+import {useSafeAreaInsets} from 'react-native-safe-area-context'
+
+import {atoms as a, useTheme} from '#/alf'
+import {Text} from '#/components/Typography'
+import {authTokens} from './tokens'
+
+/**
+ * The one container every auth screen sits in.
+ *
+ * It does four things, once, so no screen has to remember them:
+ *
+ * 1. Keeps content 24px off both edges on phones (`screenPaddingX`) - nothing
+ *    ever touches the screen edge, which is what made the old screens feel
+ *    broken.
+ * 2. Caps the column at 480px and centres it, so tablets and the web build do
+ *    not stretch a login form across the whole window.
+ * 3. Scrolls with the keyboard up (`keyboardShouldPersistTaps`), so the submit
+ *    button is reachable instead of hidden behind the keyboard.
+ * 4. Renders the title and subtitle in one place, with one gap to the fields,
+ *    instead of each screen inventing its own heading spacing.
+ *
+ * `centerContent` is for short forms (sign in): the card sits in the optical
+ * middle of the screen rather than clinging to the top. Long forms (create
+ * account) start at the top and scroll.
+ */
+export function AuthScreen({
+  testID,
+  title,
+  subtitle,
+  children,
+  centerContent = false,
+  footer,
+}: {
+  testID?: string
+  title?: React.ReactNode
+  subtitle?: React.ReactNode
+  children: React.ReactNode
+  centerContent?: boolean
+  footer?: React.ReactNode
+}) {
+  const t = useTheme()
+  const insets = useSafeAreaInsets()
+  const hasHeading = Boolean(title || subtitle)
+
+  return (
+    <ScrollView
+      testID={testID}
+      style={a.flex_1}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
+      /*
+       * The header already sits inside the top inset; the bottom inset is the
+       * gesture bar, which the last button has to clear.
+       */
+      contentContainerStyle={[
+        a.flex_grow,
+        {
+          paddingTop: authTokens.screenPaddingTop + (insets.top > 0 ? 0 : 8),
+          paddingBottom: authTokens.screenPaddingBottom + insets.bottom,
+          paddingLeft: authTokens.screenPaddingX + insets.left,
+          paddingRight: authTokens.screenPaddingX + insets.right,
+        },
+      ]}>
+      <View
+        style={[
+          a.w_full,
+          a.self_center,
+          a.flex_grow,
+          {maxWidth: authTokens.maxContentWidth},
+          centerContent && a.justify_center,
+        ]}>
+        {hasHeading ? (
+          <View
+            style={{
+              gap: authTokens.labelGap,
+              marginBottom: authTokens.titleToFields,
+            }}>
+            {title ? (
+              <Text
+                accessibilityRole="header"
+                style={[authTokens.title, t.atoms.text]}>
+                {title}
+              </Text>
+            ) : null}
+            {subtitle ? (
+              <Text style={[authTokens.subtitle, t.atoms.text_contrast_medium]}>
+                {subtitle}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
+        <View style={{gap: authTokens.fieldGap}}>{children}</View>
+        {footer ? (
+          <View style={{marginTop: authTokens.sectionGap}}>{footer}</View>
+        ) : null}
+      </View>
+    </ScrollView>
+  )
+}

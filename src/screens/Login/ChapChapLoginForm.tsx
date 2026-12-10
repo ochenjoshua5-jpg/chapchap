@@ -1,5 +1,5 @@
 import {useCallback, useRef, useState} from 'react'
-import {Keyboard, ScrollView, TextInput, View} from 'react-native'
+import {Keyboard, TextInput, View} from 'react-native'
 import {Trans, useLingui} from '@lingui/react/macro'
 
 import {requestPasswordReset, signUp} from '#/chapchap-engine/auth-client'
@@ -7,18 +7,26 @@ import {
   ACCESS_CODE_REQUIRED_MESSAGE,
   normalizeAccessCode,
 } from '#/lib/accessCode'
-import {AccessCodeField} from '#/components/forms/AccessCodeField'
+import {
+  AuthField,
+  AuthPasswordField,
+  AuthScreen,
+  AuthSelectField,
+  OrDivider,
+  PrimaryButton,
+  SecondaryButton,
+  TextLink,
+  authTokens,
+} from '#/components/auth'
 import {SchoolPickerDialog} from './components/SchoolPickerDialog'
 import {atoms as a, useTheme} from '#/alf'
 import {CHAPCHAP_SERVICE} from '#/lib/constants'
 import {useSessionApi} from '#/state/session'
 import {useDialogControl} from '#/components/Dialog'
-import * as Dialog from '#/components/Dialog'
-import {Button, ButtonIcon, ButtonText} from '#/components/Button'
-import * as TextField from '#/components/forms/TextField'
-import {PasswordField} from '#/components/forms/PasswordField'
+import {At_Stroke2_Corner0_Rounded as AtIcon} from '#/components/icons/At'
+import {Envelope_Stroke2_Corner0_Rounded as EnvelopeIcon} from '#/components/icons/Envelope'
+import {Key_Stroke2_Corner2_Rounded as KeyIcon} from '#/components/icons/Key'
 import {Text} from '#/components/Typography'
-import {Loader} from '#/components/Loader'
 
 type Mode = 'signin' | 'signup' | 'guest' | 'reset'
 
@@ -28,30 +36,29 @@ type Mode = 'signin' | 'signup' | 'guest' | 'reset'
  */
 const MIN_PASSWORD_LENGTH = 8
 
-/*
- * `palette.primary_500` is the button fill, not a text colour: as 13px text on
- * the dark surface it measured 3.97:1. The dark themes invert the primary ramp,
- * so the readable end is the high numbers there: `primary_600` is 6.2:1 on
- * white and `primary_700` is 7.5:1 on the dark surface.
- */
-function linkColor(t: ReturnType<typeof useTheme>) {
-  return t.scheme === 'light' ? t.palette.primary_600 : t.palette.primary_700
-}
-
 /** ChapChap usernames: letters, numbers and underscores; the school supplies the suffix. */
 const USERNAME_PATTERN = /^[A-Za-z0-9_]+$/
+/** Deliberately loose: enough to catch a typo, not a spec lecture. */
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+type FieldErrors = Partial<
+  Record<'username' | 'email' | 'password' | 'school' | 'code', string>
+>
 
 /**
- * ChapChap login form. Replaces the hosting-provider flow with a school picker
- * and access-code field for sign-up, and email/password for sign in. It talks
- * only to the configured Supabase project. Data and text only; layout follows
- * the existing LoginForm/FormContainer patterns.
+ * ChapChap login form.
+ *
+ * Layout lives in the shared auth components (`AuthScreen`, `AuthField`,
+ * `AuthSelectField`, `PrimaryButton`, ...), so this file only decides *what* is
+ * on each of the four screens and *when* something is wrong. Spacing, control
+ * heights, radii and colours are not set here - they are set once, in
+ * `src/components/auth`.
  */
 export function ChapChapLoginForm({
-  onPressBack,
   onAuthSuccess,
   initialMode = 'signin',
 }: {
+  /** Kept for compatibility: the header's back arrow is the one way back. */
   onPressBack: () => void
   onAuthSuccess: () => void
   /** The logged-out "Create account" entry point opens straight into signup. */
@@ -62,6 +69,7 @@ export function ChapChapLoginForm({
   const [mode, setMode] = useState<Mode>(initialMode)
   const [processing, setProcessing] = useState(false)
   const [error, setError] = useState('')
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [username, setUsername] = useState('')
@@ -84,10 +92,13 @@ export function ChapChapLoginForm({
   const schoolInputControl = useDialogControl()
   const emailRef = useRef<React.ComponentRef<typeof TextInput>>(null)
   const passwordRef = useRef<React.ComponentRef<typeof TextInput>>(null)
+  const usernameRef = useRef<React.ComponentRef<typeof TextInput>>(null)
+  const codeRef = useRef<React.ComponentRef<typeof TextInput>>(null)
 
   const onSelectSchool = useCallback(
     (school: {id: string; name: string; handle_suffix: string}) => {
       setSelectedSchool(school)
+      setFieldErrors(prev => ({...prev, school: undefined}))
     },
     [],
   )
@@ -103,6 +114,11 @@ export function ChapChapLoginForm({
    * the signed-in shell, and what makes the session survive a reload.
    */
   const {login, loginAsGuest} = useSessionApi()
+
+  const clearError = useCallback((field: keyof FieldErrors) => {
+    setFieldErrors(prev => (prev[field] ? {...prev, [field]: undefined} : prev))
+    setError('')
+  }, [])
 
   const attempt = useCallback(
     async (work: () => Promise<void>) => {
@@ -127,15 +143,39 @@ export function ChapChapLoginForm({
     [l, onAuthSuccess],
   )
 
+  /*
+   * Inline validation. Every rule returns the sentence a student needs, in the
+   * field it belongs to, instead of one banner at the bottom of the form that
+   * does not say which box is wrong.
+   */
+  const validateEmail = useCallback(
+    (value: string, required: string): string | undefined => {
+      const trimmed = value.trim()
+      if (!trimmed) return required
+      if (!EMAIL_PATTERN.test(trimmed)) return l`Enter a valid email address.`
+      return undefined
+    },
+    [l],
+  )
+
   const onPressSignIn = useCallback(() => {
     const identifier = email.trim()
+    const next: FieldErrors = {}
+    const emailError = identifier ? undefined : l`Enter your email address.`
+    if (emailError) next.email = emailError
+    if (!password) next.password = l`Enter your password.`
+    if (next.email || next.password) {
+      setFieldErrors(next)
+      ;(next.email ? emailRef : passwordRef).current?.focus()
+      return
+    }
     void attempt(async () => {
       await login(
         {service: CHAPCHAP_SERVICE, identifier, password},
         'LoginForm',
       )
     })
-  }, [attempt, email, password, login])
+  }, [attempt, email, password, login, l])
 
   /*
    * Guest entry: an anonymous session scoped by a school access code. The
@@ -143,18 +183,20 @@ export function ChapChapLoginForm({
    * `signInAsGuest` throws and no session is kept.
    */
   const onPressGuest = useCallback(() => {
-    if (!selectedSchool) {
-      setError(l`Choose your school`)
-      return
-    }
+    const next: FieldErrors = {}
+    if (!selectedSchool) next.school = l`Choose your school.`
     if (!normalizeAccessCode(accessCode)) {
-      setError(ACCESS_CODE_REQUIRED_MESSAGE)
+      next.code = ACCESS_CODE_REQUIRED_MESSAGE
+    }
+    if (next.school || next.code) {
+      setFieldErrors(next)
+      if (next.code) codeRef.current?.focus()
       return
     }
     void attempt(async () => {
       // Untouched: the engine normalises it on the way to the grant RPC.
       await loginAsGuest(
-        {schoolId: selectedSchool.id, code: accessCode},
+        {schoolId: selectedSchool!.id, code: accessCode},
         'LoginForm',
       )
     })
@@ -162,8 +204,13 @@ export function ChapChapLoginForm({
 
   const onPressSendReset = useCallback(() => {
     const identifier = email.trim()
-    if (!identifier) {
-      setError(l`Enter your email address.`)
+    const emailError = validateEmail(
+      email,
+      l`Enter the email you signed up with.`,
+    )
+    if (emailError) {
+      setFieldErrors({email: emailError})
+      emailRef.current?.focus()
       return
     }
     void attempt(async () => {
@@ -171,30 +218,40 @@ export function ChapChapLoginForm({
       setProcessing(false)
       setResetEmailSentTo(identifier)
     })
-  }, [attempt, email, l])
+  }, [attempt, email, validateEmail, l])
 
   const onPressSignUp = useCallback(() => {
     const usernamePart = username.trim()
-    if (!selectedSchool) {
-      setError(l`Choose your school`)
-      return
-    }
+    const next: FieldErrors = {}
+    const usernameError = !usernamePart
+      ? l`Choose a username.`
+      : !USERNAME_PATTERN.test(usernamePart)
+        ? l`Usernames can use letters, numbers and underscores only.`
+        : undefined
+    if (usernameError) next.username = usernameError
+    next.email = validateEmail(email, l`Enter your email address.`)
+    const passwordError = !password
+      ? l`Choose a password.`
+      : password.length < MIN_PASSWORD_LENGTH
+        ? l`Use at least ${MIN_PASSWORD_LENGTH} characters.`
+        : undefined
+    if (passwordError) next.password = passwordError
+    if (!selectedSchool) next.school = l`Choose your school.`
     if (!normalizeAccessCode(accessCode)) {
-      setError(ACCESS_CODE_REQUIRED_MESSAGE)
-      return
+      next.code = ACCESS_CODE_REQUIRED_MESSAGE
     }
-    if (!usernamePart || !email || !password) {
-      setError(l`Username, email and password are required`)
-      return
-    }
-    if (password.length < MIN_PASSWORD_LENGTH) {
-      setError(
-        l`Your password must be at least ${MIN_PASSWORD_LENGTH} characters long.`,
-      )
-      return
-    }
-    if (!USERNAME_PATTERN.test(usernamePart)) {
-      setError(l`Usernames can use letters, numbers and underscores only.`)
+    if (
+      next.username ||
+      next.email ||
+      next.password ||
+      next.school ||
+      next.code
+    ) {
+      setFieldErrors(next)
+      if (next.username) usernameRef.current?.focus()
+      else if (next.email) emailRef.current?.focus()
+      else if (next.password) passwordRef.current?.focus()
+      else if (next.code) codeRef.current?.focus()
       return
     }
     const identifier = email.trim()
@@ -205,7 +262,7 @@ export function ChapChapLoginForm({
       const result = await signUp({
         email: identifier,
         password,
-        schoolId: selectedSchool.id,
+        schoolId: selectedSchool!.id,
         username: usernamePart,
         // Untouched: signUp normalises it once, on the way out.
         inviteCode: accessCode,
@@ -222,17 +279,22 @@ export function ChapChapLoginForm({
         'LoginForm',
       )
     })
-  }, [attempt, selectedSchool, accessCode, username, email, password, login, l])
+  }, [
+    attempt,
+    selectedSchool,
+    accessCode,
+    username,
+    email,
+    password,
+    login,
+    validateEmail,
+    l,
+  ])
 
   const usernamePart = username.trim()
-  const usernameIsValid =
-    usernamePart.length > 0 && USERNAME_PATTERN.test(usernamePart)
   const handle = selectedSchool
     ? `${usernamePart || l`username`}${selectedSchool.handle_suffix}`
     : ''
-  const chooseSchoolLabel = selectedSchool
-    ? l`School: ${selectedSchool.name}`
-    : l`Choose school`
 
   /*
    * Supabase created the account but will not issue a session until the email
@@ -241,34 +303,21 @@ export function ChapChapLoginForm({
    */
   if (confirmEmailSentTo) {
     return (
-      <ScrollView
+      <AuthScreen
         testID="chapchapCheckEmailScreen"
-        style={a.flex_1}
-        contentContainerStyle={[a.gap_md, a.py_lg]}>
-        <Text style={[a.text_3xl, a.font_semi_bold]}>
-          <Trans>Check your email</Trans>
-        </Text>
-        <Text style={[t.atoms.text_contrast_medium, a.text_md]}>
-          <Trans>
-            We sent a confirmation link to {confirmEmailSentTo}. Confirm your
-            email, then sign in.
-          </Trans>
-        </Text>
-        <Button
+        title={l`Check your email`}
+        subtitle={l`We sent a confirmation link to ${confirmEmailSentTo}. Open it, then sign in.`}>
+        <PrimaryButton
           testID="chapchapCheckEmailSignInButton"
-          color="primary"
-          size="large"
+          label={l`Back to sign in`}
           onPress={() => {
             setConfirmEmailSentTo(null)
             setPassword('')
             setMode('signin')
-          }}
-          label={l`Back to sign in`}>
-          <ButtonText>
-            <Trans>Back to sign in</Trans>
-          </ButtonText>
-        </Button>
-      </ScrollView>
+          }}>
+          <Trans>Back to sign in</Trans>
+        </PrimaryButton>
+      </AuthScreen>
     )
   }
 
@@ -278,381 +327,386 @@ export function ChapChapLoginForm({
    */
   if (resetEmailSentTo) {
     return (
-      <ScrollView
+      <AuthScreen
         testID="chapchapResetSentScreen"
-        style={a.flex_1}
-        contentContainerStyle={[a.gap_md, a.py_lg]}>
-        <Text style={[a.text_3xl, a.font_semi_bold]}>
-          <Trans>Check your email</Trans>
-        </Text>
-        <Text style={[t.atoms.text_contrast_medium, a.text_md]}>
-          <Trans>
-            We sent a password reset link to {resetEmailSentTo}. Open it to
-            choose a new password.
-          </Trans>
-        </Text>
-        <Button
+        title={l`Check your email`}
+        subtitle={l`We sent a password reset link to ${resetEmailSentTo}. Open it to choose a new password.`}>
+        <PrimaryButton
           testID="chapchapResetSentBackButton"
-          color="secondary"
-          size="large"
+          label={l`Back to sign in`}
           onPress={() => {
             setResetEmailSentTo(null)
             setPassword('')
             setMode('signin')
-          }}
-          label={l`Back to sign in`}>
-          <ButtonText>
-            <Trans>Back to sign in</Trans>
-          </ButtonText>
-        </Button>
-      </ScrollView>
+          }}>
+          <Trans>Back to sign in</Trans>
+        </PrimaryButton>
+      </AuthScreen>
     )
   }
 
   return (
-    <ScrollView
-      testID="chapchapLoginForm"
-      style={a.flex_1}
-      contentContainerStyle={a.gap_md}>
+    <>
       <SchoolPickerDialog
         control={schoolInputControl}
         currentSchool={selectedSchool}
         onSelect={onSelectSchool}
       />
-      <View style={[a.gap_md, a.w_full]}>
-        {mode === 'signin' ? (
-          <>
-            <Text style={[a.text_3xl, a.font_semi_bold]}>
-              <Trans>Sign in to ChapChap</Trans>
-            </Text>
-            <Text style={[t.atoms.text_contrast_medium, a.text_md]}>
-              <Trans>Enter your ChapChap email and password.</Trans>
-            </Text>
+      {mode === 'signin' ? (
+        <AuthScreen
+          testID="chapchapLoginForm"
+          centerContent
+          title={l`Welcome back`}
+          subtitle={l`Sign in to ChapChap with your school account.`}>
+          <AuthField
+            testID="chapchapEmailInput"
+            inputRef={emailRef}
+            label={l`Email`}
+            icon={EnvelopeIcon}
+            placeholder="you@example.com"
+            autoCapitalize="none"
+            autoComplete="email"
+            autoCorrect={false}
+            keyboardType="email-address"
+            returnKeyType="next"
+            value={email}
+            error={fieldErrors.email}
+            onChangeText={value => {
+              setEmail(value)
+              clearError('email')
+            }}
+            onSubmitEditing={() => passwordRef.current?.focus()}
+            blurOnSubmit={false}
+            editable={!processing}
+          />
+          <AuthPasswordField
+            label={l`Password`}
+            testID="chapchapPasswordInput"
+            inputRef={passwordRef}
+            value={password}
+            error={fieldErrors.password}
+            onChangeText={value => {
+              setPassword(value)
+              clearError('password')
+            }}
+            onSubmitEditing={onPressSignIn}
+            blurOnSubmit={false}
+            editable={!processing}
+          />
+          <View style={[{alignItems: 'flex-end'}, {marginTop: -4}]}>
+            <TextLink
+              testID="chapchapForgotPasswordLink"
+              label={l`Forgot password`}
+              onPress={() => {
+                setError('')
+                setFieldErrors({})
+                setMode('reset')
+              }}>
+              <Trans>Forgot password?</Trans>
+            </TextLink>
+          </View>
 
-            <TextField.LabelText>
-              <Trans>Email</Trans>
-            </TextField.LabelText>
-            <TextField.Root>
-              <TextField.Input
-                testID="chapchapEmailInput"
-                inputRef={emailRef}
-                autoCapitalize="none"
-                autoComplete="email"
-                autoCorrect={false}
-                keyboardType="email-address"
-                label="Email address"
-                returnKeyType="next"
-                value={email}
-                onChangeText={setEmail}
-                onSubmitEditing={() => passwordRef.current?.focus()}
-                blurOnSubmit={false}
-                editable={!processing}
-              />
-            </TextField.Root>
+          {error ? <FormError message={error} /> : null}
 
-            <TextField.LabelText>
-              <Trans>Password</Trans>
-            </TextField.LabelText>
-            <PasswordField
-              label={l`Password`}
-              testID="chapchapPasswordInput"
-              inputRef={passwordRef}
-              value={password}
-              onChangeText={setPassword}
-              onSubmitEditing={onPressSignIn}
-              blurOnSubmit={false}
-              editable={!processing}
-            />
+          <PrimaryButton
+            testID="chapchapSignInButton"
+            label={l`Sign in`}
+            loading={processing}
+            disabled={processing}
+            onPress={onPressSignIn}>
+            <Trans>Sign in</Trans>
+          </PrimaryButton>
 
-            <Text style={[a.text_sm, t.atoms.text_contrast_medium]}>
-              <Text
-                testID="chapchapForgotPasswordLink"
-                onPress={() => {
-                  setError('')
-                  setMode('reset')
-                }}
-                style={[a.text_sm, {color: linkColor(t)}]}>
-                <Trans>Forgot password?</Trans>
-              </Text>
-            </Text>
+          <OrDivider label={l`or`} />
 
-            <Button
-              testID="chapchapSignInButton"
-              color="primary"
-              size="large"
-              disabled={processing}
-              onPress={onPressSignIn}
-              label={processing ? l`Signing in…` : l`Sign in`}>
-              <ButtonText>
-                <Trans>Sign in</Trans>
-              </ButtonText>
-              {processing && <ButtonIcon icon={Loader} />}
-            </Button>
-
-            <Text style={[a.text_sm, t.atoms.text_contrast_medium, a.mt_md]}>
-              <Trans>New to ChapChap?</Trans>{' '}
-              <Text
-                onPress={() => setMode('signup')}
-                style={[a.text_sm, {color: linkColor(t)}]}>
-                <Trans>Create account</Trans>
-              </Text>
-            </Text>
-
-            <Button
+          <View style={{gap: 12}}>
+            <SecondaryButton
               testID="chapchapBrowseAsGuestButton"
-              color="secondary"
-              size="large"
+              label={l`Explore with school code`}
               disabled={processing}
               onPress={() => {
                 setError('')
+                setFieldErrors({})
                 setPassword('')
                 setMode('guest')
-              }}
-              label={l`Explore with school code`}>
-              <ButtonText>
-                <Trans>Explore with school code</Trans>
-              </ButtonText>
-            </Button>
-          </>
-        ) : mode === 'reset' ? (
-          <>
-            <Text style={[a.text_3xl, a.font_semi_bold]}>
-              <Trans>Reset your password</Trans>
-            </Text>
-            <Text style={[t.atoms.text_contrast_medium, a.text_md]}>
-              <Trans>
-                Enter the email you signed up with and we'll send you a link to
-                choose a new password.
-              </Trans>
-            </Text>
-
-            <TextField.LabelText>
-              <Trans>Email</Trans>
-            </TextField.LabelText>
-            <TextField.Root>
-              <TextField.Input
-                testID="chapchapResetEmailInput"
-                autoCapitalize="none"
-                autoComplete="email"
-                autoCorrect={false}
-                keyboardType="email-address"
-                label="Email address"
-                value={email}
-                onChangeText={setEmail}
-                onSubmitEditing={onPressSendReset}
-                editable={!processing}
-              />
-            </TextField.Root>
-
-            <Button
-              testID="chapchapSendResetButton"
-              color="primary"
-              size="large"
-              disabled={processing}
-              onPress={onPressSendReset}
-              label={processing ? l`Sending…` : l`Send reset link`}>
-              <ButtonText>
-                <Trans>Send reset link</Trans>
-              </ButtonText>
-              {processing && <ButtonIcon icon={Loader} />}
-            </Button>
-
-            <Text style={[a.text_sm, t.atoms.text_contrast_medium, a.mt_md]}>
-              <Text
-                testID="chapchapResetBackToSignInLink"
-                onPress={() => {
-                  setError('')
-                  setMode('signin')
-                }}
-                style={[a.text_sm, {color: linkColor(t)}]}>
-                <Trans>Back to sign in</Trans>
-              </Text>
-            </Text>
-          </>
-        ) : mode === 'signup' ? (
-          <>
-            <Text style={[a.text_3xl, a.font_semi_bold]}>
-              <Trans>Create your ChapChap account</Trans>
-            </Text>
-            {selectedSchool && (
-              <Text style={[t.atoms.text_contrast_medium, a.text_md]}>
-                <Trans>Your handle will be</Trans> <Text>@{handle}</Text>
-              </Text>
-            )}
-
-            <TextField.LabelText>
-              <Trans>Username</Trans>
-            </TextField.LabelText>
-            <TextField.Root
-              isInvalid={usernamePart.length > 0 && !usernameIsValid}>
-              <TextField.Input
-                testID="chapchapUsernameInput"
-                autoCapitalize="none"
-                autoCorrect={false}
-                label="username"
-                value={username}
-                onChangeText={setUsername}
-                editable={!processing}
-              />
-              {selectedSchool && (
-                <TextField.SuffixText label={selectedSchool.handle_suffix}>
-                  {selectedSchool.handle_suffix}
-                </TextField.SuffixText>
-              )}
-            </TextField.Root>
-            <Text style={[t.atoms.text_contrast_medium, a.text_xs]}>
-              <Trans>Letters, numbers and underscores only.</Trans>
-            </Text>
-
-            <TextField.LabelText>
-              <Trans>Email</Trans>
-            </TextField.LabelText>
-            <TextField.Root>
-              <TextField.Input
-                testID="chapchapSignupEmailInput"
-                autoCapitalize="none"
-                autoComplete="email"
-                autoCorrect={false}
-                keyboardType="email-address"
-                label="Email address"
-                value={email}
-                onChangeText={setEmail}
-                editable={!processing}
-              />
-            </TextField.Root>
-
-            <TextField.LabelText>
-              <Trans>Password</Trans>
-            </TextField.LabelText>
-            <PasswordField
-              label={l`Password`}
-              testID="chapchapSignupPasswordInput"
-              value={password}
-              onChangeText={setPassword}
-              editable={!processing}
-            />
-
-            <Button
-              testID="chapchapChooseSchoolButton"
-              color="secondary"
-              size="large"
-              disabled={processing}
-              onPress={openSchoolPicker}
-              label={chooseSchoolLabel}>
-              <ButtonText>{chooseSchoolLabel}</ButtonText>
-            </Button>
-
-            <AccessCodeField
-              testID="chapchapAccessCodeInput"
-              value={accessCode}
-              onChangeText={setAccessCode}
-              disabled={processing}
-              onSubmitEditing={onPressSignUp}
-            />
-
-            <Button
-              testID="chapchapSignUpButton"
-              color="primary"
-              size="large"
-              disabled={processing}
-              onPress={onPressSignUp}
-              label={processing ? l`Creating account…` : l`Create account`}>
-              <ButtonText>
-                <Trans>Create account</Trans>
-              </ButtonText>
-              {processing && <ButtonIcon icon={Loader} />}
-            </Button>
-
-            <Text style={[a.text_sm, t.atoms.text_contrast_medium, a.mt_md]}>
-              <Trans>Already have an account?</Trans>{' '}
-              <Text
-                onPress={() => setMode('signin')}
-                style={[a.text_sm, {color: linkColor(t)}]}>
-                <Trans>Sign in</Trans>
-              </Text>
-            </Text>
-          </>
-        ) : (
-          <>
-            <Text style={[a.text_3xl, a.font_semi_bold]}>
+              }}>
               <Trans>Explore with school code</Trans>
-            </Text>
-            <Text style={[t.atoms.text_contrast_medium, a.text_md]}>
-              <Trans>
-                Read your school's feed without an account. You can create one
-                whenever you want to post, reply or follow.
-              </Trans>
-            </Text>
-
-            <Button
-              testID="chapchapGuestChooseSchoolButton"
-              color="secondary"
-              size="large"
-              disabled={processing}
-              onPress={openSchoolPicker}
-              label={chooseSchoolLabel}>
-              <ButtonText>{chooseSchoolLabel}</ButtonText>
-            </Button>
-
-            <AccessCodeField
-              testID="chapchapGuestAccessCodeInput"
-              value={accessCode}
-              onChangeText={setAccessCode}
-              disabled={processing}
-              onSubmitEditing={onPressGuest}
-            />
-
-            <Button
-              testID="chapchapGuestContinueButton"
-              color="primary"
-              size="large"
-              disabled={processing}
-              onPress={onPressGuest}
-              label={processing ? l`Opening…` : l`Continue as guest`}>
-              <ButtonText>
-                <Trans>Continue as guest</Trans>
-              </ButtonText>
-              {processing && <ButtonIcon icon={Loader} />}
-            </Button>
-
-            <Text style={[a.text_sm, t.atoms.text_contrast_medium, a.mt_md]}>
-              <Trans>Already have an account?</Trans>{' '}
-              <Text
+            </SecondaryButton>
+            <View
+              style={[a.flex_row, a.justify_center, a.align_center, {gap: 6}]}>
+              <Text style={[authTokens.label, t.atoms.text_contrast_medium]}>
+                <Trans>New to ChapChap?</Trans>
+              </Text>
+              <TextLink
+                testID="chapchapCreateAccountLink"
+                label={l`Create account`}
                 onPress={() => {
                   setError('')
-                  setMode('signin')
-                }}
-                style={[a.text_sm, {color: linkColor(t)}]}>
-                <Trans>Sign in</Trans>
-              </Text>
-            </Text>
-          </>
-        )}
-
-        {error && (
-          <View style={a.mt_sm}>
-            <Text
-              style={[
-                a.text_sm,
-                a.leading_snug,
-                {color: t.palette.negative_500},
-              ]}>
-              {error}
-            </Text>
+                  setFieldErrors({})
+                  setMode('signup')
+                }}>
+                <Trans>Create account</Trans>
+              </TextLink>
+            </View>
           </View>
-        )}
+        </AuthScreen>
+      ) : mode === 'reset' ? (
+        <AuthScreen
+          testID="chapchapResetScreen"
+          title={l`Reset your password`}
+          subtitle={l`Enter the email you signed up with and we'll send you a link to choose a new password.`}>
+          <AuthField
+            testID="chapchapResetEmailInput"
+            inputRef={emailRef}
+            label={l`Email`}
+            icon={EnvelopeIcon}
+            placeholder="you@example.com"
+            autoCapitalize="none"
+            autoComplete="email"
+            autoCorrect={false}
+            keyboardType="email-address"
+            value={email}
+            error={fieldErrors.email}
+            onChangeText={value => {
+              setEmail(value)
+              clearError('email')
+            }}
+            onSubmitEditing={onPressSendReset}
+            editable={!processing}
+          />
 
-        <Button
-          testID="chapchapBackButton"
-          color="secondary"
-          size="small"
-          onPress={onPressBack}
-          label={l`Back`}>
-          <ButtonText>
-            <Trans>Back</Trans>
-          </ButtonText>
-        </Button>
-      </View>
-    </ScrollView>
+          {error ? <FormError message={error} /> : null}
+
+          <PrimaryButton
+            testID="chapchapSendResetButton"
+            label={l`Send reset link`}
+            loading={processing}
+            disabled={processing}
+            onPress={onPressSendReset}>
+            <Trans>Send reset link</Trans>
+          </PrimaryButton>
+
+          <View style={[{alignItems: 'center'}, a.mt_md]}>
+            <TextLink
+              testID="chapchapResetBackToSignInLink"
+              label={l`Back to sign in`}
+              onPress={() => {
+                setError('')
+                setFieldErrors({})
+                setMode('signin')
+              }}>
+              <Trans>Back to sign in</Trans>
+            </TextLink>
+          </View>
+        </AuthScreen>
+      ) : mode === 'signup' ? (
+        <AuthScreen
+          testID="chapchapLoginForm"
+          title={l`Create your account`}
+          subtitle={l`Join your school's feed. It takes a minute.`}>
+          <AuthField
+            testID="chapchapUsernameInput"
+            inputRef={usernameRef}
+            label={l`Username`}
+            icon={AtIcon}
+            placeholder="e.g. joshua"
+            autoCapitalize="none"
+            autoCorrect={false}
+            value={username}
+            error={fieldErrors.username}
+            hint={
+              selectedSchool
+                ? l`You'll be @${handle}`
+                : l`Letters, numbers and underscores only.`
+            }
+            onChangeText={value => {
+              setUsername(value)
+              clearError('username')
+            }}
+            editable={!processing}
+          />
+          <AuthField
+            testID="chapchapSignupEmailInput"
+            inputRef={emailRef}
+            label={l`Email`}
+            icon={EnvelopeIcon}
+            placeholder="you@example.com"
+            autoCapitalize="none"
+            autoComplete="email"
+            autoCorrect={false}
+            keyboardType="email-address"
+            value={email}
+            error={fieldErrors.email}
+            onChangeText={value => {
+              setEmail(value)
+              clearError('email')
+            }}
+            editable={!processing}
+          />
+          <AuthPasswordField
+            label={l`Password`}
+            testID="chapchapSignupPasswordInput"
+            inputRef={passwordRef}
+            value={password}
+            error={fieldErrors.password}
+            hint={l`At least ${MIN_PASSWORD_LENGTH} characters.`}
+            onChangeText={value => {
+              setPassword(value)
+              clearError('password')
+            }}
+            editable={!processing}
+          />
+
+          <View style={{marginTop: authTokens.fieldGap - 8}}>
+            <AuthSelectField
+              testID="chapchapChooseSchoolButton"
+              label={l`School`}
+              value={selectedSchool?.name}
+              placeholder={l`Choose your school`}
+              error={fieldErrors.school}
+              disabled={processing}
+              onPress={openSchoolPicker}
+            />
+          </View>
+
+          <AuthField
+            testID="chapchapAccessCodeInput"
+            inputRef={codeRef}
+            label={l`Access code`}
+            icon={KeyIcon}
+            revealable
+            value={accessCode}
+            error={fieldErrors.code}
+            hint={l`Ask your school for your code.`}
+            autoCapitalize="none"
+            autoCorrect={false}
+            onChangeText={value => {
+              setAccessCode(value)
+              clearError('code')
+            }}
+            onSubmitEditing={onPressSignUp}
+            editable={!processing}
+          />
+
+          {error ? <FormError message={error} /> : null}
+
+          <PrimaryButton
+            testID="chapchapSignUpButton"
+            label={l`Create account`}
+            loading={processing}
+            disabled={processing}
+            onPress={onPressSignUp}>
+            <Trans>Create account</Trans>
+          </PrimaryButton>
+
+          <View
+            style={[a.flex_row, a.justify_center, a.align_center, {gap: 6}]}>
+            <Text style={[authTokens.label, t.atoms.text_contrast_medium]}>
+              <Trans>Already have an account?</Trans>
+            </Text>
+            <TextLink
+              testID="chapchapSignInLink"
+              label={l`Sign in`}
+              onPress={() => {
+                setError('')
+                setFieldErrors({})
+                setMode('signin')
+              }}>
+              <Trans>Sign in</Trans>
+            </TextLink>
+          </View>
+        </AuthScreen>
+      ) : (
+        <AuthScreen
+          testID="chapchapGuestScreen"
+          title={l`Explore your school`}
+          subtitle={l`Read your school's feed without an account. Create one whenever you want to post, reply or follow.`}>
+          <AuthSelectField
+            testID="chapchapGuestChooseSchoolButton"
+            label={l`School`}
+            value={selectedSchool?.name}
+            placeholder={l`Choose your school`}
+            error={fieldErrors.school}
+            disabled={processing}
+            onPress={openSchoolPicker}
+          />
+
+          <AuthField
+            testID="chapchapGuestAccessCodeInput"
+            inputRef={codeRef}
+            label={l`Access code`}
+            icon={KeyIcon}
+            revealable
+            value={accessCode}
+            error={fieldErrors.code}
+            hint={l`Ask your school for your code.`}
+            autoCapitalize="none"
+            autoCorrect={false}
+            onChangeText={value => {
+              setAccessCode(value)
+              clearError('code')
+            }}
+            onSubmitEditing={onPressGuest}
+            editable={!processing}
+          />
+
+          {error ? <FormError message={error} /> : null}
+
+          <PrimaryButton
+            testID="chapchapGuestContinueButton"
+            label={l`Continue as guest`}
+            loading={processing}
+            disabled={processing}
+            onPress={onPressGuest}>
+            <Trans>Continue as guest</Trans>
+          </PrimaryButton>
+
+          <View
+            style={[a.flex_row, a.justify_center, a.align_center, {gap: 6}]}>
+            <Text style={[authTokens.label, t.atoms.text_contrast_medium]}>
+              <Trans>Already have an account?</Trans>
+            </Text>
+            <TextLink
+              testID="chapchapGuestSignInLink"
+              label={l`Sign in`}
+              onPress={() => {
+                setError('')
+                setFieldErrors({})
+                setMode('signin')
+              }}>
+              <Trans>Sign in</Trans>
+            </TextLink>
+          </View>
+        </AuthScreen>
+      )}
+    </>
+  )
+}
+
+/**
+ * Server-side failures (wrong password, refused access code, no connection).
+ * One box, above the action that failed, announced to screen readers.
+ */
+function FormError({message}: {message: string}) {
+  const t = useTheme()
+
+  return (
+    <View
+      accessibilityRole="alert"
+      accessibilityLiveRegion="assertive"
+      style={[
+        a.flex_row,
+        a.align_start,
+        {gap: 8, padding: 12, borderRadius: authTokens.controlRadius},
+        {
+          backgroundColor: t.palette.negative_25,
+          borderWidth: 1,
+          borderColor: t.palette.negative_200,
+        },
+      ]}>
+      <Text style={[authTokens.hint, {flex: 1, color: t.palette.negative_500}]}>
+        {message}
+      </Text>
+    </View>
   )
 }

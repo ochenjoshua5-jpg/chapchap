@@ -8,7 +8,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context'
 import {useLingui} from '@lingui/react/macro'
 
 import {HITSLOP_30} from '#/lib/constants'
-import {Logomark} from '#/view/icons/Logomark'
+import {AuthLogo} from '#/components/auth/AuthLogo'
 import {
   atoms as a,
   BreakpointWidthContext,
@@ -91,10 +91,17 @@ export function Content({children}: {children?: React.ReactNode}) {
   )
 }
 
+/**
+ * The product mark at the top of every auth screen. It used to be the Bluesky
+ * butterfly; `AuthLogo` is the ChapChap placeholder slot, so there is exactly
+ * one place to drop the real artwork in.
+ */
 export function Logo() {
-  const t = useTheme()
-
-  return <Logomark fill={t.palette.primary_500} style={[a.mx_auto]} />
+  return (
+    <View style={[a.mx_auto]}>
+      <AuthLogo size={30} />
+    </View>
+  )
 }
 
 export function BackButton({onPress, style, ...props}: Partial<ButtonProps>) {
@@ -118,6 +125,9 @@ export function BackButton({onPress, style, ...props}: Partial<ButtonProps>) {
         shape="round"
         hitSlop={HITSLOP_30}
         style={[
+          // 44x44 minimum tap target (Material 3 / Apple HIG), independent of
+          // how small the arrow itself is drawn.
+          {width: 44, height: 44},
           {marginLeft: -BUTTON_VISUAL_ALIGNMENT_OFFSET},
           a.bg_transparent,
           style,
