@@ -12,6 +12,7 @@ import {getCurrentRoute, isTab} from '#/lib/routes/helpers'
 import {makeProfileLink} from '#/lib/routes/links'
 import {type CommonNavigatorParams} from '#/lib/routes/types'
 import {useHomeBadge} from '#/state/home-badge'
+import {isChapchapSurfaceEnabled} from '#/lib/chapchap-surfaces'
 import {useUnreadMessageCount} from '#/state/queries/messages/list-conversations'
 import {useUnreadNotifications} from '#/state/queries/notifications/unread'
 import {useProfileQuery} from '#/state/queries/profile'
@@ -135,35 +136,38 @@ export function BottomBarWeb() {
 
             {hasSession && (
               <>
-                {!aa.flags.chatDisabled && (
-                  <NavItem
-                    routeName="Messages"
-                    href="/messages"
-                    navItem="chat"
-                    notificationCount={
-                      aa.flags.chatDisabled
-                        ? undefined
-                        : unreadMessageCount.numUnread
-                    }
-                    hasNew={
-                      aa.flags.chatDisabled ? false : unreadMessageCount.hasNew
-                    }>
-                    {({isActive}) => {
-                      const Icon = isActive ? MessageFilled : Message
-                      return (
-                        <Icon
-                          aria-hidden={true}
-                          width={iconWidth - 1}
-                          style={[
-                            styles.ctrlIcon,
-                            t.atoms.text,
-                            styles.messagesIcon,
-                          ]}
-                        />
-                      )
-                    }}
-                  </NavItem>
-                )}
+                {!aa.flags.chatDisabled &&
+                  isChapchapSurfaceEnabled('messages') && (
+                    <NavItem
+                      routeName="Messages"
+                      href="/messages"
+                      navItem="chat"
+                      notificationCount={
+                        aa.flags.chatDisabled
+                          ? undefined
+                          : unreadMessageCount.numUnread
+                      }
+                      hasNew={
+                        aa.flags.chatDisabled
+                          ? false
+                          : unreadMessageCount.hasNew
+                      }>
+                      {({isActive}) => {
+                        const Icon = isActive ? MessageFilled : Message
+                        return (
+                          <Icon
+                            aria-hidden={true}
+                            width={iconWidth - 1}
+                            style={[
+                              styles.ctrlIcon,
+                              t.atoms.text,
+                              styles.messagesIcon,
+                            ]}
+                          />
+                        )
+                      }}
+                    </NavItem>
+                  )}
                 <NavItem
                   routeName="Notifications"
                   href="/notifications"
