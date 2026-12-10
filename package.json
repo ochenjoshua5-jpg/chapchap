@@ -115,6 +115,8 @@
     "icons:generate": "node ./scripts/icons/generate.mts",
     "icons:check": "node ./scripts/icons/generate.mts --check",
     "icons:test": "node --test ./scripts/icons/lib.test.mts",
+    "supabase:verify": "node scripts/supabase-verify.mjs",
+    "auth:smoke": "node scripts/auth-smoke.mts",
     "prettier": "prettier --check .",
     "check:no-bluesky-backend": "bash scripts/check-no-bluesky-backend.sh"
   },

@@ -1,0 +1,71 @@
+name: Auth smoke test
+
+# Proves the Supabase side end to end against a real project: settings, school
+# catalog, sign-in, the user reading their own profile under RLS, token refresh,
+# sign-out, and a throwaway signup with the universal access code. Nothing in
+# the app can fix a backend where the signup trigger or RLS is missing - it just
+# shows "Account is not enrolled in a school" - so it is checked from a runner,
+# which can reach *.supabase.co.
+on:
+  workflow_dispatch:
+    inputs:
+      skip_signup:
+        description: 'Skip the throwaway signup stage (read-only check)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: auth-smoke
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: '.nvmrc'
+
+      # Values are passed through the environment, never echoed. The script
+      # prints results only; it never prints keys, passwords or access codes.
+      - name: Run auth smoke test
+        env:
+          EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL || vars.EXPO_PUBLIC_SUPABASE_URL }}
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY || vars.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+          CHAPCHAP_SMOKE_EMAIL: ${{ secrets.CHAPCHAP_SMOKE_EMAIL }}
+          CHAPCHAP_SMOKE_PASSWORD: ${{ secrets.CHAPCHAP_SMOKE_PASSWORD }}
+          CHAPCHAP_SMOKE_SCHOOL_CODE: ${{ secrets.CHAPCHAP_SMOKE_SCHOOL_CODE }}
+          CHAPCHAP_SMOKE_SKIP_SIGNUP: ${{ inputs.skip_signup && '1' || '0' }}
+        run: |
+          set -o pipefail
+          node scripts/auth-smoke.mts 2>&1 | tee auth-smoke.log
+
+      - name: Write report
+        if: always()
+        run: |
+          {
+            echo '## Auth smoke test'
+            echo ''
+            echo '```'
+            cat auth-smoke.log 2>/dev/null || echo 'no output captured'
+            echo '```'
+            echo ''
+            echo "Workflow run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: auth-smoke-report
+          path: auth-smoke.log
+          if-no-files-found: warn

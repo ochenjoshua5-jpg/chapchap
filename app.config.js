@@ -40,9 +40,20 @@ module.exports = function (_config) {
    * EXPO_PUBLIC_ENV is also an EAS environment secret, which wins over a build
    * profile's env, so profiles opt out of OTA updates with their own flag. A
    * dev client with updates on rejects unsigned manifests from a local Metro.
+   *
+   * `updates.url` still points at TODO_CREATE_NEW_EAS_PROJECT: no EAS Update
+   * project exists yet, so any bundle that trusted it would be asking a
+   * placeholder host for a manifest and could be served nothing - or, worse,
+   * an old bundle - forever. Updates therefore also require a real URL, and a
+   * build without one (preview APK, dev client, e2e) runs the JS that shipped
+   * inside it. Set EXPO_PUBLIC_UPDATES_URL after creating the EAS project.
    */
+  const UPDATES_URL = process.env.EXPO_PUBLIC_UPDATES_URL
+  const UPDATES_CONFIGURED = Boolean(UPDATES_URL && !UPDATES_URL.includes('TODO'))
   const UPDATES_ENABLED =
-    (IS_TESTFLIGHT || IS_PRODUCTION) && !process.env.DISABLE_UPDATES
+    (IS_TESTFLIGHT || IS_PRODUCTION) &&
+    UPDATES_CONFIGURED &&
+    !process.env.DISABLE_UPDATES
 
   const USE_SENTRY = Boolean(process.env.SENTRY_AUTH_TOKEN)
 
@@ -245,7 +256,9 @@ module.exports = function (_config) {
         favicon: './assets/favicon.png',
       },
       updates: {
-        url: 'https://u.expo.dev/TODO_CREATE_NEW_EAS_PROJECT',
+        url: UPDATES_CONFIGURED
+          ? UPDATES_URL
+          : 'https://u.expo.dev/TODO_CREATE_NEW_EAS_PROJECT',
         enabled: UPDATES_ENABLED,
         fallbackToCacheTimeout: 30000,
         codeSigningCertificate: UPDATES_ENABLED

@@ -2,6 +2,7 @@ import {ScrollView, View} from 'react-native'
 import {useSafeAreaInsets} from 'react-native-safe-area-context'
 
 import {atoms as a, useTheme} from '#/alf'
+import {BUILD_STAMP, IS_PRODUCTION_BUILD} from '#/lib/buildInfo'
 import {Text} from '#/components/Typography'
 import {authTokens} from './tokens'
 
@@ -93,6 +94,24 @@ export function AuthScreen({
         <View style={{gap: authTokens.fieldGap}}>{children}</View>
         {footer ? (
           <View style={{marginTop: authTokens.sectionGap}}>{footer}</View>
+        ) : null}
+        {/*
+          Which bundle this is, printed small under every auth screen - but only
+          on builds someone installs by hand (preview APK, dev client, e2e).
+          If a phone shows old copy, this line says whether the phone is running
+          the commit that was just built.
+        */}
+        {!IS_PRODUCTION_BUILD ? (
+          <Text
+            testID="buildStamp"
+            style={[
+              authTokens.hint,
+              a.text_center,
+              {marginTop: authTokens.sectionGap},
+              t.atoms.text_contrast_low,
+            ]}>
+            {BUILD_STAMP}
+          </Text>
         ) : null}
       </View>
     </ScrollView>
