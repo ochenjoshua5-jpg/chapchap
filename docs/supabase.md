@@ -158,13 +158,20 @@ The stages, in order, and what each one proves:
 
 | Stage | Call | Proves |
 | ----- | ---- | ------ |
-| `settings` | `GET /auth/v1/settings` | project reachable; prints whether email, autoconfirm and anonymous sign-ins are on |
+| `settings` | `GET /auth/v1/settings` | project reachable; prints the providers that are actually on. Fails when the email provider is off, anonymous sign-ins are off (guests cannot sign in), or email confirmation is on (signup returns no session) |
 | `catalog` | `GET /rest/v1/chapchap_schools` | the `school_catalog` RLS policy lets anon read schools; the seed data exists |
-| `signin` | `POST /auth/v1/token?grant_type=password` | email sign-in works *(skipped unless `CHAPCHAP_SMOKE_EMAIL`/`PASSWORD` are set)* |
-| `RLS: read own profile` | `GET /rest/v1/chapchap_profiles?id=eq.<uid>` | the signed-in user sees exactly one profile — the row the app needs to leave the "not enrolled" screen |
-| `refresh` | `POST /auth/v1/token?grant_type=refresh_token` | refresh tokens work and rotate |
-| `signout` | `POST /auth/v1/logout` | the token is revoked and stops working |
-| `signup (universal access code)` | `POST /auth/v1/signup` | the trigger creates the profile for a fresh throwaway account, which then reads its own profile. Uses `123abc` (universal, needs migration 012) unless `CHAPCHAP_SMOKE_SCHOOL_CODE` is set |
+| `signin` + `RLS: read own profile` + `refresh` + `signout` | password grant, `GET /rest/v1/chapchap_profiles?id=eq.<uid>`, refresh grant, `POST /auth/v1/logout` | the whole chain works for the configured account *(skipped unless `CHAPCHAP_SMOKE_EMAIL`/`PASSWORD` are set)*. The profile read must return exactly one row — that row is what the app needs to leave the "not enrolled" screen |
+| `signup (universal access code)` | `POST /auth/v1/signup` | the trigger creates the profile for a fresh throwaway account (it reads its own profile), and that account can then sign in, read its profile, refresh and sign out — so the chain above is proven even with no test account configured. Uses `123abc` (universal, needs migration 012) unless `CHAPCHAP_SMOKE_SCHOOL_CODE` is set |
+
+Two things the stage names mean precisely:
+
+- **Signed out** means the *refresh token* is refused afterwards. The access
+  token stays valid until it expires — that is how JWTs work, and Supabase has
+  no revocation list for them — so a smoke test that waited for it to fail
+  would be testing a promise the backend never made.
+- **The signup stage creates a real account.** That is intentional (it is the
+  only way to prove the trigger from outside), which is why it is skippable
+  with `CHAPCHAP_SMOKE_SKIP_SIGNUP=1`.
 
 Exit code is 0 only if every stage that ran passed; `2` means the environment
 was not configured. Nothing secret is printed: the script prints stage names and
