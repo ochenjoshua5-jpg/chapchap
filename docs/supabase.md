@@ -222,12 +222,25 @@ Consequences, stated plainly:
 - **Every migration and every SQL test ran** against a real Postgres in WASM
   (`scripts/supabase-verify.mjs`, 36 checks) — the schema is proven, the live
   project is not.
-- **Whether migration 012 is applied to `ttvlxrordwzsfuekxtpm` is unverified.**
-  Notes from the previous round say 011 was applied and 012 was not. If the smoke test's
-  signup stage fails with `Invalid school or access code` while
-  `CHAPCHAP_SMOKE_SCHOOL_CODE` is unset, that is the reason: run
-  `012_chapchap_universal_access_code.sql` in the SQL editor. Sign-in, profile
-  read, refresh and sign-out do not depend on 012.
+- **Migration 012 *is* applied to `ttvlxrordwzsfuekxtpm`, and the auth chain
+  works live.** The `Auth smoke test` workflow (run
+  [48597760152](https://github.com/ochenjoshua5-jpg/chapchap/actions/runs/48597760152))
+  passed 8/8 stages from a runner:
+
+  ```
+  PASS  settings — providers on: anonymous_users, email; email on, anonymous on, autoconfirm on
+  PASS  catalog — 5 school(s), e.g. Naalya SS Namugongo
+  PASS  signup (universal access code) — user created on Naalya SS Namugongo
+  PASS  RLS: read own profile (new account) — handle smokemxhsmso7i73u.naalyass.ug
+  PASS  signin (new account) — password grant returned a session
+  PASS  refresh — rotated access token
+  PASS  signout — refresh token revoked
+  8/8 stages passed
+  ```
+
+  That is the whole chain a student walks, on the real project: the signup
+  trigger creates the profile under the universal code and RLS lets the new
+  account read it.
 - **Whether `ochenjosh@gmail.com` has a profile is unverified.** Run section 4 of
   `supabase/checks/profile-audit.sql`; if it has no profile row, run
   `repair-profile.sql`. `docs/release.md` covers getting the fixed build onto a
