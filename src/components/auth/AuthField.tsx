@@ -55,7 +55,7 @@ export function AuthField({
   const masked = Boolean(secureTextEntry) && !revealed
 
   return (
-    <View>
+    <View testID={inputProps.testID ? `${inputProps.testID}Field` : undefined}>
       <Text
         testID={inputProps.testID ? `${inputProps.testID}Label` : undefined}
         style={[authTokens.label, t.atoms.text_contrast_medium, a.mb_sm]}>
