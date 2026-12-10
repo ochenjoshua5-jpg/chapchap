@@ -4,6 +4,7 @@ import {type Client} from '@atproto/lex'
 import {DISCOVER_FEED_URI} from '#/lib/constants'
 import {CustomFeedAPI as FollowingV2CustomFeedAPI} from '#/features/followingV2/home/api/custom'
 import {CustomFeedAPI as LegacyCustomFeedAPI} from './custom'
+import {jsonResponse} from '#/chapchap-engine/http'
 
 jest.mock('#/state/preferences/languages', () => ({
   getAppLanguageAsContentLanguage: () => '',
@@ -108,8 +109,8 @@ describe.each([
     'preserves the cursor and gates feed headers on both logged-out attempts: %s',
     async feed => {
       fetchMock
-        .mockResolvedValueOnce(Response.json({feed: []}))
-        .mockResolvedValueOnce(Response.json({feed: [], cursor: 'next'}))
+        .mockResolvedValueOnce(jsonResponse({feed: []}))
+        .mockResolvedValueOnce(jsonResponse({feed: [], cursor: 'next'}))
       const api = new CustomFeedAPI({
         client: {did: undefined} as unknown as Client,
         feedParams: {feed},

@@ -5,6 +5,7 @@ import {
   ACCESS_CODE_REJECTED_MESSAGE,
 } from '#/lib/accessCode'
 import {createAuthRouter, describeAuthFailure, didForUser} from './auth'
+import {jsonResponse} from './http'
 
 type User = {id: string; email: string; handle: string; password: string}
 
@@ -12,7 +13,7 @@ function mockSupabase() {
   const users: User[] = []
   const hosts: string[] = []
   let serial = 0
-  const json = (value: unknown, status = 200) => Response.json(value, {status})
+  const json = (value: unknown, status = 200) => jsonResponse(value, status)
   const fetcher: typeof fetch = async (input, init) => {
     const u = new URL(String(input))
     hosts.push(u.origin)
@@ -162,7 +163,7 @@ describe('friendly auth failures', () => {
     const route = createAuthRouter({
       url: 'https://project.supabase.co',
       anonKey: 'anon',
-      fetch: async () => Response.json(body, {status}),
+      fetch: async () => jsonResponse(body, status),
     })
     return await route(`/xrpc/${nsid}`, {
       method: 'POST',
@@ -256,21 +257,21 @@ describe('friendly auth failures', () => {
       if (u.pathname === '/auth/v1/user') {
         // Two authenticated users with no profile row: one anonymous (guest),
         // one a password account that never finished enrolling.
-        return Response.json(
+        return jsonResponse(
           token === 'guest-token'
             ? {id: guestId, is_anonymous: true}
             : {id: '55555555-5555-4555-8555-555555555555'},
         )
       }
-      if (u.pathname === '/rest/v1/chapchap_profiles') return Response.json([])
+      if (u.pathname === '/rest/v1/chapchap_profiles') return jsonResponse([])
       if (u.pathname === '/auth/v1/token') {
-        return Response.json({
+        return jsonResponse({
           access_token: 'guest-token',
           refresh_token: 'guest-refresh',
           user: {id: guestId, is_anonymous: true},
         })
       }
-      return Response.json({}, {status: 404})
+      return jsonResponse({}, 404)
     }
     const route = createAuthRouter({
       url: 'https://project.supabase.co',
