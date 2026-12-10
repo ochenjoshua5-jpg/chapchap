@@ -41,7 +41,7 @@ Assets are scoped by directory wherever possible, so that adding a file to a car
 
 ## ChapChap-owned brand assets
 
-**`assets/chapchap/`** contains ChapChap's product icon, splash icon, and splash artwork, referenced from `app.config.js`. These identify the ChapChap app and are distinct from the inherited Bluesky marks listed below. They are not covered by the upstream MIT license. ChapChap retains these assets and does not grant permission to reuse the brand identity merely by including them in this repository.
+**`assets/chapchap/`** contains ChapChap's product icon, launcher-icon master artwork, and splash icon, referenced from `app.config.js`. These identify the ChapChap app and are distinct from the inherited Bluesky marks listed below. They are not covered by the upstream MIT license. ChapChap retains these assets and does not grant permission to reuse the brand identity merely by including them in this repository.
 
 ChapChap's launcher icon artwork derived from `assets/chapchap/app-icon-master.png` is also ChapChap-owned and ships in the following files: `assets/icon-android-foreground.png`, `assets/icon-android-monochrome.png`, `assets/app-icons/ios_icon_default_next.png`, the artwork inside `assets/app-icons/ios_icon_default.icon` and `assets/app-icons/ios_icon_testflight.icon`, and `modules/BlueskyClip/Images.xcassets/AppIcon.appiconset/`.
 
