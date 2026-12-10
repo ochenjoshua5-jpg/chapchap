@@ -126,25 +126,25 @@ function sessionFrom(json: Json | null): Session | null {
 }
 
 /** RLS: a signed-in user must be able to read exactly their own profile. */
-async function readOwnProfile(session: Session): Promise<void> {
+async function readOwnProfile(session: Session, label = ''): Promise<void> {
   const response = await call(
     `/rest/v1/chapchap_profiles?select=id,handle,school_id,role&id=eq.${session.userId}`,
     {token: session.accessToken},
   )
   if (response.status !== 200) {
-    fail('RLS: read own profile', describe(response.status, response.body))
+    fail(`RLS: read own profile${label}`, describe(response.status, response.body))
     return
   }
   const rows = Array.isArray(response.json) ? response.json : []
   if (rows.length !== 1) {
     fail(
-      'RLS: read own profile',
+      `RLS: read own profile${label}`,
       `${rows.length} row(s) for the signed-in user — the signup trigger did not create chapchap_profiles (the app shows "Account is not enrolled in a school")`,
     )
     return
   }
   const row = rows[0] as Json
-  pass('RLS: read own profile', `handle ${String(row.handle)}`)
+  pass(`RLS: read own profile${label}`, `handle ${String(row.handle)}`)
 }
 
 async function stageSettings() {
@@ -162,7 +162,11 @@ async function stageSettings() {
   const external = (settings.external ?? {}) as Json
   const enabled = Object.keys(external).filter(key => external[key] === true)
   const emailOn = external.email === true
-  const anonymousOn = external.anonymous === true || external.anon === true
+  // GoTrue has shipped this key as anonymous, anon and anonymous_users.
+  const anonymousOn =
+    external.anonymous === true ||
+    external.anon === true ||
+    external.anonymous_users === true
   const autoconfirm = settings.mailer_autoconfirm === true
 
   pass(
@@ -213,18 +217,22 @@ async function stageCatalog(): Promise<{id: string; name: string} | null> {
  * one created by the signup stage, so the whole chain is proven even when no
  * test account is configured.
  */
-async function exerciseSession(email: string, password: string): Promise<Session | null> {
+async function exerciseSession(
+  email: string,
+  password: string,
+  label = '',
+): Promise<Session | null> {
   const response = await call('/auth/v1/token?grant_type=password', {
     method: 'POST',
     body: JSON.stringify({email, password}),
   })
   const session = response.status === 200 ? sessionFrom(response.json) : null
   if (!session) {
-    fail('signin', describe(response.status, response.body))
+    fail(`signin${label}`, describe(response.status, response.body))
     return null
   }
-  pass('signin', 'password grant returned a session')
-  await readOwnProfile(session)
+  pass(`signin${label}`, 'password grant returned a session')
+  await readOwnProfile(session, label)
   const refreshed = await stageRefresh(session)
   await stageSignOut(refreshed)
   return session
@@ -347,9 +355,9 @@ async function stageSignUp(school: {id: string; name: string} | null) {
   const session = sessionFrom(response.json)
   if (session) {
     pass('signup (universal access code)', `user created on ${school.name}`)
-    await readOwnProfile(session)
+    await readOwnProfile(session, ' (new account)')
     // Now prove the account is usable, not just created.
-    await exerciseSession(email, password)
+    await exerciseSession(email, password, ' (new account)')
   } else {
     // Email confirmation is on: the user exists but has no session yet. The
     // trigger still must have created the profile, and that is what this stage
