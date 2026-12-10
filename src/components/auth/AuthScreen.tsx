@@ -1,9 +1,11 @@
 import {ScrollView, View} from 'react-native'
 import {useSafeAreaInsets} from 'react-native-safe-area-context'
 
-import {atoms as a, useTheme} from '#/alf'
+import {atoms as a, useTheme, web} from '#/alf'
 import {BUILD_STAMP, IS_PRODUCTION_BUILD} from '#/lib/buildInfo'
+import {useWebMediaQueries} from '#/lib/hooks/useWebMediaQueries'
 import {Text} from '#/components/Typography'
+import {IS_WEB} from '#/env'
 import {authTokens} from './tokens'
 
 /**
@@ -42,23 +44,26 @@ export function AuthScreen({
 }) {
   const t = useTheme()
   const insets = useSafeAreaInsets()
+  const {isMobile} = useWebMediaQueries()
   const hasHeading = Boolean(title || subtitle)
 
   return (
     <ScrollView
       testID={testID}
-      style={a.flex_1}
+      style={[a.flex_1, a.w_full]}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
       /*
-       * The header already sits inside the top inset; the bottom inset is the
-       * gesture bar, which the last button has to clear.
+       * The logged-out shell already applies the top/bottom safe-area insets, so
+       * we only add the content padding here (plus horizontal insets for
+       * landscape/notch). Horizontal padding is always 24px on phones so content
+       * never touches the edges.
        */
       contentContainerStyle={[
         a.flex_grow,
         {
-          paddingTop: authTokens.screenPaddingTop + (insets.top > 0 ? 0 : 8),
-          paddingBottom: authTokens.screenPaddingBottom + insets.bottom,
+          paddingTop: authTokens.screenPaddingTop,
+          paddingBottom: authTokens.screenPaddingBottom,
           paddingLeft: authTokens.screenPaddingX + insets.left,
           paddingRight: authTokens.screenPaddingX + insets.right,
         },
@@ -70,6 +75,9 @@ export function AuthScreen({
           a.flex_grow,
           {maxWidth: authTokens.maxContentWidth},
           centerContent && a.justify_center,
+          /* On web desktop the side panel already frames the form; give the
+           * content a small top nudge so it doesn't sit flush. */
+          web(!isMobile && {paddingTop: 8}),
         ]}>
         {hasHeading ? (
           <View

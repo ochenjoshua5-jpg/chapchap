@@ -76,6 +76,11 @@ export const Login = ({
   const [screenTransitionDirection, setScreenTransitionDirection] = useState<
     'Forward' | 'Backward'
   >('Forward')
+  // Mirrors ChapChapLoginForm's internal mode so the web desktop side panel
+  // stays in sync when the user moves to "Forgot password?" / guest / etc.
+  const [loginMode, setLoginMode] = useState<
+    'signin' | 'signup' | 'guest' | 'reset'
+  >(initialMode)
 
   const ax = useAnalytics()
   const {
@@ -147,22 +152,35 @@ export const Login = ({
   switch (currentForm) {
     case Forms.Login:
       title =
-        initialMode === 'signup'
-          ? l`Create account`
-          : initialMode === 'guest'
-            ? l`Explore with school code`
-            : l`Sign in`
+        loginMode === 'signup'
+          ? l`Create your account`
+          : loginMode === 'guest'
+            ? l`Explore your school`
+            : loginMode === 'reset'
+              ? l`Reset your password`
+              : l`Welcome back`
       description =
-        initialMode === 'signup'
-          ? l`Pick your school, then choose a username and access code`
-          : initialMode === 'guest'
-            ? l`Pick your school and enter its access code`
-            : l`Enter your username and password`
-      goBack = () =>
-        accounts.length ? gotoForm(Forms.ChooseAccount) : handlePressBack()
+        loginMode === 'signup'
+          ? l`Join your school's feed. It takes a minute.`
+          : loginMode === 'guest'
+            ? l`Read your school's feed without an account. Create one whenever you want to post, reply or follow.`
+            : loginMode === 'reset'
+              ? l`Enter the email you signed up with and we'll send you a reset link.`
+              : l`Sign in to ChapChap with your school account.`
+      goBack = () => {
+        // If the user moved to a sub-screen inside the form (forgot password,
+        // guest, or switched between sign-in/create), the back arrow returns to
+        // the form's starting mode instead of leaving the whole screen.
+        if (loginMode !== initialMode) {
+          setLoginMode(initialMode)
+          return
+        }
+        return accounts.length ? gotoForm(Forms.ChooseAccount) : handlePressBack()
+      }
       content = (
         <LoginForm
           initialMode={initialMode}
+          mode={loginMode}
           error={error}
           serviceUrl={serviceUrl}
           serviceDescription={serviceDescription}
@@ -175,6 +193,7 @@ export const Login = ({
           onPressForgotPassword={onPressForgotPassword}
           onPressRetryConnect={() => void refetchService()}
           onPressCreateAccount={onPressCreateAccount}
+          onAuthModeChange={setLoginMode}
         />
       )
       break

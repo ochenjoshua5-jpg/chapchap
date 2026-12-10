@@ -21,8 +21,7 @@ import {useShellLayout} from '#/state/shell/shell-layout'
 import {useCloseAllActiveElements} from '#/state/util'
 import {Link} from '#/view/com/util/Link'
 import {UserAvatar} from '#/view/com/util/UserAvatar'
-import {Logo} from '#/view/icons/Logo'
-import {Logotype} from '#/view/icons/Logotype'
+import {AuthLogo} from '#/components/auth/AuthLogo'
 import {atoms as a, useTheme} from '#/alf'
 import {Button, ButtonText} from '#/components/Button'
 import {useDialogControl} from '#/components/Dialog'
@@ -239,11 +238,17 @@ export function BottomBarWeb() {
                   paddingRight: 6,
                 },
               ]}>
-              <View style={[a.flex_row, a.align_center, a.gap_md]}>
-                <Logo allowVariants={false} width={32} />
-                <View style={{paddingTop: 4}}>
-                  <Logotype width={80} fill={t.atoms.text.color} />
-                </View>
+              <View style={[a.flex_row, a.align_center, a.gap_sm]}>
+                <AuthLogo size={32} />
+                <Text
+                  style={[
+                    a.text_lg,
+                    a.font_bold,
+                    t.atoms.text,
+                    {letterSpacing: -0.3},
+                  ]}>
+                  ChapChap
+                </Text>
               </View>
 
               <View style={[a.flex_row, a.flex_wrap, a.gap_sm]}>

@@ -6,15 +6,13 @@ import {Trans} from '@lingui/react/macro'
 
 import {useWebMediaQueries} from '#/lib/hooks/useWebMediaQueries'
 import {ErrorBoundary} from '#/view/com/util/ErrorBoundary'
-import {Logo} from '#/view/icons/Logo'
-import {Logotype} from '#/view/icons/Logotype'
-import {useLogoVariant} from '#/view/icons/useLogoVariant'
 import {
   AppClipOverlay,
   postAppClipMessage,
 } from '#/screens/StarterPack/StarterPackLandingScreen'
 import {atoms as a, useTheme} from '#/alf'
 import {AppLanguageDropdown} from '#/components/AppLanguageDropdown'
+import {AuthLogo} from '#/components/auth/AuthLogo'
 import {Button, ButtonText} from '#/components/Button'
 import {TimesLarge_Stroke2_Corner0_Rounded as TimesIcon} from '#/components/icons/Times'
 import * as Layout from '#/components/Layout'
@@ -46,14 +44,12 @@ export const SplashScreen = ({
     }
   }, [])
 
-  const logoVariant = useLogoVariant()
-  const kawaii = logoVariant === 'kawaii'
-
   return (
     <>
       {onDismiss && (
         <Pressable
           accessibilityRole="button"
+          accessibilityLabel={_(msg`Go back`)}
           style={{
             position: 'absolute',
             top: 20,
@@ -80,22 +76,25 @@ export const SplashScreen = ({
             a.flex_1,
           ]}>
           <ErrorBoundary>
-            <View style={[a.justify_center, a.align_center]}>
-              <Logo width={kawaii ? 300 : 92} fill="sky" />
-
-              {!kawaii && (
-                <View style={[a.pb_sm, a.pt_5xl]}>
-                  <Logotype width={161} fill={t.atoms.text.color} />
-                </View>
-              )}
-
+            <View style={[a.justify_center, a.align_center, a.gap_md]}>
+              <AuthLogo size={72} />
+              <Text
+                style={[
+                  a.text_4xl,
+                  a.font_bold,
+                  t.atoms.text,
+                  {letterSpacing: -0.5},
+                ]}>
+                ChapChap
+              </Text>
               <Text
                 style={[
                   a.text_md,
-                  a.font_semi_bold,
                   t.atoms.text_contrast_medium,
+                  a.text_center,
+                  {lineHeight: 22},
                 ]}>
-                <Trans>What's up?</Trans>
+                <Trans>Your school, connected.</Trans>
               </Text>
             </View>
 

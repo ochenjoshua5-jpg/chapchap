@@ -1,5 +1,5 @@
 import {useEffect, useState} from 'react'
-import {View} from 'react-native'
+import {ActivityIndicator, View} from 'react-native'
 import {Trans, useLingui} from '@lingui/react/macro'
 
 import {listSchools} from '#/chapchap-engine/auth-client'
@@ -50,6 +50,7 @@ function DialogInner({
     currentSchool ?? null,
   )
   const [error, setError] = useState('')
+  const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     let mounted = true
@@ -62,6 +63,10 @@ function DialogInner({
       .catch(err => {
         if (!mounted) return
         setError(err instanceof Error ? err.message : String(err))
+      })
+      .finally(() => {
+        if (!mounted) return
+        setLoading(false)
       })
     return () => {
       mounted = false
@@ -105,27 +110,39 @@ function DialogInner({
           nativeID="dialog-description"
           style={[t.atoms.text_contrast_medium, a.text_sm, a.leading_snug]}>
           <Trans>
-            Pick your school. Your username will use its handle suffix, and you
-            enter the access code on the next screen.
+            Pick your school. Your username will use its handle suffix. Your
+            school can give you the access code.
           </Trans>
         </Text>
 
         <TextField.LabelText nativeID="school-list-label">
           <Trans>School</Trans>
         </TextField.LabelText>
-        <View style={a.gap_xs}>
-          {schools.map(school => (
-            <Button
-              key={school.id}
-              testID={`schoolButton_${school.name}`}
-              variant={selectedSchool?.id === school.id ? 'solid' : 'ghost'}
-              color={selectedSchool?.id === school.id ? 'primary' : 'secondary'}
-              size="small"
-              onPress={() => setSelectedSchool(school)}
-              label={school.name}>
-              <ButtonText>{school.name}</ButtonText>
-            </Button>
-          ))}
+        <View style={[a.gap_xs, {minHeight: 56}]}>
+          {loading ? (
+            <View style={[a.py_lg, a.align_center]}>
+              <ActivityIndicator color={t.palette.primary_500} />
+            </View>
+          ) : schools.length === 0 ? (
+            <Text style={[a.text_sm, t.atoms.text_contrast_medium, a.py_md]}>
+              <Trans>No schools are available right now. Try again later.</Trans>
+            </Text>
+          ) : (
+            schools.map(school => (
+              <Button
+                key={school.id}
+                testID={`schoolButton_${school.name}`}
+                variant={selectedSchool?.id === school.id ? 'solid' : 'ghost'}
+                color={
+                  selectedSchool?.id === school.id ? 'primary' : 'secondary'
+                }
+                size="small"
+                onPress={() => setSelectedSchool(school)}
+                label={school.name}>
+                <ButtonText>{school.name}</ButtonText>
+              </Button>
+            ))
+          )}
         </View>
 
         <View style={a.py_xs}>

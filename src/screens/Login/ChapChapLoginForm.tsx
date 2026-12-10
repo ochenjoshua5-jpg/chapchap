@@ -1,4 +1,4 @@
-import {useCallback, useRef, useState} from 'react'
+import {useCallback, useEffect, useRef, useState} from 'react'
 import {Keyboard, TextInput, View} from 'react-native'
 import {Trans, useLingui} from '@lingui/react/macro'
 
@@ -57,16 +57,23 @@ type FieldErrors = Partial<
 export function ChapChapLoginForm({
   onAuthSuccess,
   initialMode = 'signin',
+  mode: controlledMode,
+  onModeChange,
 }: {
   /** Kept for compatibility: the header's back arrow is the one way back. */
   onPressBack: () => void
   onAuthSuccess: () => void
   /** The logged-out "Create account" entry point opens straight into signup. */
   initialMode?: Mode
+  /** Controlled mode (used by the login shell so the back arrow can return). */
+  mode?: Mode
+  /** Lets the shell keep its side-panel title in sync with internal mode. */
+  onModeChange?: (mode: Mode) => void
 }) {
   const t = useTheme()
   const {t: l} = useLingui()
-  const [mode, setMode] = useState<Mode>(initialMode)
+  const [internalMode, setInternalMode] = useState<Mode>(initialMode)
+  const mode = controlledMode ?? internalMode
   const [processing, setProcessing] = useState(false)
   const [error, setError] = useState('')
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
@@ -78,6 +85,24 @@ export function ChapChapLoginForm({
     name: string
     handle_suffix: string
   } | null>(null)
+  const goToMode = useCallback(
+    (next: Mode) => {
+      setInternalMode(next)
+      onModeChange?.(next)
+    },
+    [onModeChange],
+  )
+
+  // When the shell's top back arrow returns the form to its starting mode,
+  // clear any "check your email" confirmation screen so it doesn't trap the user.
+  useEffect(() => {
+    if (controlledMode === initialMode) {
+      setConfirmEmailSentTo(null)
+      setResetEmailSentTo(null)
+      setError('')
+      setFieldErrors({})
+    }
+  }, [controlledMode, initialMode])
   /*
    * Stored exactly as typed; `normalizeAccessCode` is the only place that
    * trims or lowercases, and it runs where the code leaves the app.
@@ -305,6 +330,7 @@ export function ChapChapLoginForm({
     return (
       <AuthScreen
         testID="chapchapCheckEmailScreen"
+        centerContent
         title={l`Check your email`}
         subtitle={l`We sent a confirmation link to ${confirmEmailSentTo}. Open it, then sign in.`}>
         <PrimaryButton
@@ -313,7 +339,7 @@ export function ChapChapLoginForm({
           onPress={() => {
             setConfirmEmailSentTo(null)
             setPassword('')
-            setMode('signin')
+            goToMode('signin')
           }}>
           <Trans>Back to sign in</Trans>
         </PrimaryButton>
@@ -329,6 +355,7 @@ export function ChapChapLoginForm({
     return (
       <AuthScreen
         testID="chapchapResetSentScreen"
+        centerContent
         title={l`Check your email`}
         subtitle={l`We sent a password reset link to ${resetEmailSentTo}. Open it to choose a new password.`}>
         <PrimaryButton
@@ -337,7 +364,7 @@ export function ChapChapLoginForm({
           onPress={() => {
             setResetEmailSentTo(null)
             setPassword('')
-            setMode('signin')
+            goToMode('signin')
           }}>
           <Trans>Back to sign in</Trans>
         </PrimaryButton>
@@ -379,31 +406,35 @@ export function ChapChapLoginForm({
             blurOnSubmit={false}
             editable={!processing}
           />
-          <AuthPasswordField
-            label={l`Password`}
-            testID="chapchapPasswordInput"
-            inputRef={passwordRef}
-            value={password}
-            error={fieldErrors.password}
-            onChangeText={value => {
-              setPassword(value)
-              clearError('password')
-            }}
-            onSubmitEditing={onPressSignIn}
-            blurOnSubmit={false}
-            editable={!processing}
-          />
-          <View style={[{alignItems: 'flex-end'}, {marginTop: -4}]}>
-            <TextLink
-              testID="chapchapForgotPasswordLink"
-              label={l`Forgot password`}
-              onPress={() => {
-                setError('')
-                setFieldErrors({})
-                setMode('reset')
-              }}>
-              <Trans>Forgot password?</Trans>
-            </TextLink>
+          <View style={{gap: 8}}>
+            <AuthPasswordField
+              label={l`Password`}
+              testID="chapchapPasswordInput"
+              inputRef={passwordRef}
+              value={password}
+              autoComplete="current-password"
+              returnKeyType="done"
+              error={fieldErrors.password}
+              onChangeText={value => {
+                setPassword(value)
+                clearError('password')
+              }}
+              onSubmitEditing={onPressSignIn}
+              blurOnSubmit={false}
+              editable={!processing}
+            />
+            <View style={[a.flex_row, a.justify_end]}>
+              <TextLink
+                testID="chapchapForgotPasswordLink"
+                label={l`Forgot password`}
+                onPress={() => {
+                  setError('')
+                  setFieldErrors({})
+                  goToMode('reset')
+                }}>
+                <Trans>Forgot password?</Trans>
+              </TextLink>
+            </View>
           </View>
 
           {error ? <FormError message={error} /> : null}
@@ -417,9 +448,8 @@ export function ChapChapLoginForm({
             <Trans>Sign in</Trans>
           </PrimaryButton>
 
-          <OrDivider label={l`or`} />
-
-          <View style={{gap: 12}}>
+          <View style={{gap: 16, marginTop: 4}}>
+            <OrDivider label={l`or`} />
             <SecondaryButton
               testID="chapchapBrowseAsGuestButton"
               label={l`Explore with school code`}
@@ -428,7 +458,7 @@ export function ChapChapLoginForm({
                 setError('')
                 setFieldErrors({})
                 setPassword('')
-                setMode('guest')
+                goToMode('guest')
               }}>
               <Trans>Explore with school code</Trans>
             </SecondaryButton>
@@ -443,7 +473,7 @@ export function ChapChapLoginForm({
                 onPress={() => {
                   setError('')
                   setFieldErrors({})
-                  setMode('signup')
+                  goToMode('signup')
                 }}>
                 <Trans>Create account</Trans>
               </TextLink>
@@ -453,6 +483,7 @@ export function ChapChapLoginForm({
       ) : mode === 'reset' ? (
         <AuthScreen
           testID="chapchapResetScreen"
+          centerContent
           title={l`Reset your password`}
           subtitle={l`Enter the email you signed up with and we'll send you a link to choose a new password.`}>
           <AuthField
@@ -485,19 +516,6 @@ export function ChapChapLoginForm({
             onPress={onPressSendReset}>
             <Trans>Send reset link</Trans>
           </PrimaryButton>
-
-          <View style={[{alignItems: 'center'}, a.mt_md]}>
-            <TextLink
-              testID="chapchapResetBackToSignInLink"
-              label={l`Back to sign in`}
-              onPress={() => {
-                setError('')
-                setFieldErrors({})
-                setMode('signin')
-              }}>
-              <Trans>Back to sign in</Trans>
-            </TextLink>
-          </View>
         </AuthScreen>
       ) : mode === 'signup' ? (
         <AuthScreen
@@ -512,6 +530,7 @@ export function ChapChapLoginForm({
             placeholder="e.g. joshua"
             autoCapitalize="none"
             autoCorrect={false}
+            returnKeyType="next"
             value={username}
             error={fieldErrors.username}
             hint={
@@ -523,6 +542,8 @@ export function ChapChapLoginForm({
               setUsername(value)
               clearError('username')
             }}
+            onSubmitEditing={() => emailRef.current?.focus()}
+            blurOnSubmit={false}
             editable={!processing}
           />
           <AuthField
@@ -535,12 +556,15 @@ export function ChapChapLoginForm({
             autoComplete="email"
             autoCorrect={false}
             keyboardType="email-address"
+            returnKeyType="next"
             value={email}
             error={fieldErrors.email}
             onChangeText={value => {
               setEmail(value)
               clearError('email')
             }}
+            onSubmitEditing={() => passwordRef.current?.focus()}
+            blurOnSubmit={false}
             editable={!processing}
           />
           <AuthPasswordField
@@ -548,12 +572,16 @@ export function ChapChapLoginForm({
             testID="chapchapSignupPasswordInput"
             inputRef={passwordRef}
             value={password}
+            autoComplete="new-password"
+            returnKeyType="next"
             error={fieldErrors.password}
             hint={l`At least ${MIN_PASSWORD_LENGTH} characters.`}
             onChangeText={value => {
               setPassword(value)
               clearError('password')
             }}
+            onSubmitEditing={() => codeRef.current?.focus()}
+            blurOnSubmit={false}
             editable={!processing}
           />
 
@@ -578,6 +606,7 @@ export function ChapChapLoginForm({
             hint={l`Ask your school for your code.`}
             autoCapitalize="none"
             autoCorrect={false}
+            returnKeyType="done"
             onChangeText={value => {
               setAccessCode(value)
               clearError('code')
@@ -608,7 +637,7 @@ export function ChapChapLoginForm({
               onPress={() => {
                 setError('')
                 setFieldErrors({})
-                setMode('signin')
+                goToMode('signin')
               }}>
               <Trans>Sign in</Trans>
             </TextLink>
@@ -617,6 +646,7 @@ export function ChapChapLoginForm({
       ) : (
         <AuthScreen
           testID="chapchapGuestScreen"
+          centerContent
           title={l`Explore your school`}
           subtitle={l`Read your school's feed without an account. Create one whenever you want to post, reply or follow.`}>
           <AuthSelectField
@@ -640,6 +670,7 @@ export function ChapChapLoginForm({
             hint={l`Ask your school for your code.`}
             autoCapitalize="none"
             autoCorrect={false}
+            returnKeyType="done"
             onChangeText={value => {
               setAccessCode(value)
               clearError('code')
@@ -670,7 +701,7 @@ export function ChapChapLoginForm({
               onPress={() => {
                 setError('')
                 setFieldErrors({})
-                setMode('signin')
+                goToMode('signin')
               }}>
               <Trans>Sign in</Trans>
             </TextLink>

@@ -1,10 +1,6 @@
-import {View} from 'react-native'
 import {Trans, useLingui} from '@lingui/react/macro'
 
-import {atoms as a, useBreakpoints, web} from '#/alf'
-import {Button, ButtonText} from '#/components/Button'
-import {Text} from '#/components/Typography'
-import {FormContainer} from './FormContainer'
+import {AuthScreen, PrimaryButton} from '#/components/auth'
 
 export const PasswordUpdatedForm = ({
   onPressNext,
@@ -12,30 +8,19 @@ export const PasswordUpdatedForm = ({
   onPressNext: () => void
 }) => {
   const {t: l} = useLingui()
-  const {gtMobile} = useBreakpoints()
 
   return (
-    <FormContainer
+    <AuthScreen
       testID="passwordUpdatedForm"
-      style={[a.gap_2xl, !gtMobile && a.mt_5xl]}>
-      <Text style={[a.text_3xl, a.font_bold, a.text_center]}>
-        <Trans>Password updated!</Trans>
-      </Text>
-      <Text style={[a.text_center, a.mx_auto, {maxWidth: '80%'}]}>
-        <Trans>You can now sign in with your new password.</Trans>
-      </Text>
-      <View style={web([a.flex_row, a.justify_center])}>
-        <Button
-          onPress={onPressNext}
-          label={l`Close alert`}
-          accessibilityHint={l`Closes password update alert`}
-          color="primary"
-          size="large">
-          <ButtonText>
-            <Trans>Okay</Trans>
-          </ButtonText>
-        </Button>
-      </View>
-    </FormContainer>
+      centerContent
+      title={<Trans>Password updated!</Trans>}
+      subtitle={<Trans>You can now sign in with your new password.</Trans>}>
+      <PrimaryButton
+        testID="passwordUpdatedOkayButton"
+        onPress={onPressNext}
+        label={l`Okay`}>
+        <Trans>Okay</Trans>
+      </PrimaryButton>
+    </AuthScreen>
   )
 }
