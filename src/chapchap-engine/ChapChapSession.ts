@@ -1,6 +1,6 @@
 import type {
-  SessionData,
   PasswordSessionOptions,
+  SessionData,
 } from '@atproto/lex-password-session'
 import {type DidString} from '@atproto/syntax'
 
