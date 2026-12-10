@@ -227,6 +227,13 @@ async function layoutAudit() {
       return {x: r.x, y: r.y, w: r.width, h: r.height, right: r.right}
     }, sel)
   const sleep = ms => page.waitForTimeout(ms)
+  /* Screen transitions animate in; measure once the element has stopped moving. */
+  const settle = async sel => {
+    const el = page.locator(sel)
+    await el.waitFor({state: 'visible', timeout: 15000}).catch(() => {})
+    await sleep(900)
+    return rect(sel)
+  }
 
   try {
     await page.goto(SITE, {waitUntil: 'domcontentloaded', timeout: 60000})
@@ -244,7 +251,7 @@ async function layoutAudit() {
       'chapchapAccessCodeInput',
     ]
     const boxes = {}
-    for (const id of fields) boxes[id] = await rect(t(id))
+    for (const id of fields) boxes[id] = await settle(t(id))
     boxes.school = await rect(t('chapchapChooseSchoolButton'))
     boxes.primary = await rect(t('chapchapSignUpButton'))
 
@@ -291,11 +298,15 @@ async function layoutAudit() {
         return box ? box.querySelectorAll('svg').length : -1
       })
     }, fields)
+    // Password and access code carry a second icon: the reveal toggle.
     record(
-      'Sign-up: leading icon on every field',
-      '1 each',
+      'Sign-up: leading icon on every field (revealable ones add the eye)',
+      '1,1,2,2',
       iconCounts.join(', '),
-      iconCounts.every(c => c >= 1),
+      iconCounts[0] === 1 &&
+        iconCounts[1] === 1 &&
+        iconCounts[2] === 2 &&
+        iconCounts[3] === 2,
     )
 
     const backCount = await page.locator(t('chapchapBackButton')).count()
@@ -344,10 +355,10 @@ async function layoutAudit() {
     await page.locator(t('chapchapSignInLink')).click()
     await sleep(1200)
     const signInBoxes = {
-      email: await rect(t('chapchapEmailInput')),
-      password: await rect(t('chapchapPasswordInput')),
-      primary: await rect(t('chapchapSignInButton')),
-      secondary: await rect(t('chapchapBrowseAsGuestButton')),
+      email: await settle(t('chapchapEmailInput')),
+      password: await settle(t('chapchapPasswordInput')),
+      primary: await settle(t('chapchapSignInButton')),
+      secondary: await settle(t('chapchapBrowseAsGuestButton')),
     }
     const signInHeights = Object.values(signInBoxes)
       .filter(Boolean)
@@ -392,9 +403,9 @@ async function layoutAudit() {
     // Guest.
     await page.locator(t('chapchapBrowseAsGuestButton')).click()
     await sleep(1200)
-    const guestSchool = await rect(t('chapchapGuestChooseSchoolButton'))
-    const guestCode = await rect(t('chapchapGuestAccessCodeInput'))
-    const guestButton = await rect(t('chapchapGuestContinueButton'))
+    const guestSchool = await settle(t('chapchapGuestChooseSchoolButton'))
+    const guestCode = await settle(t('chapchapGuestAccessCodeInput'))
+    const guestButton = await settle(t('chapchapGuestContinueButton'))
     const guestHeights = [guestSchool, guestCode, guestButton]
       .filter(Boolean)
       .map(b => Math.round(b.h))
@@ -418,14 +429,14 @@ async function layoutAudit() {
     await sleep(1000)
     await page.locator(t('chapchapForgotPasswordLink')).click()
     await sleep(1200)
-    const resetEmail = await rect(t('chapchapResetEmailInput'))
-    const resetButton = await rect(t('chapchapSendResetButton'))
+    const resetEmail = await settle(t('chapchapResetEmailInput'))
+    const resetButton = await settle(t('chapchapSendResetButton'))
     record(
       'Reset: email field and button line up',
       'same x and height',
-      `${Math.round(resetEmail.x)}px / ${Math.round(resetEmail.h)}px`,
+      `x ${Math.round(resetEmail.x)}/${Math.round(resetButton.x)}, h ${Math.round(resetEmail.h)}/${Math.round(resetButton.h)}`,
       Math.abs(resetEmail.x - resetButton.x) <= 1 &&
-        Math.abs(resetEmail.h - resetButton.h) <= 6,
+        Math.abs(resetEmail.h - resetButton.h) <= 1,
     )
     await page.screenshot({path: `${SHOTS}/audit-reset.png`, fullPage: true})
   } catch (error) {

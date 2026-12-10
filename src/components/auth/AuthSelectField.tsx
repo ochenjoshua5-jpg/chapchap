@@ -39,7 +39,9 @@ export function AuthSelectField({
 
   return (
     <View>
-      <Text style={[authTokens.label, t.atoms.text_contrast_medium, a.mb_sm]}>
+      <Text
+        testID={testID ? `${testID}Label` : undefined}
+        style={[authTokens.label, t.atoms.text_contrast_medium, a.mb_sm]}>
         {label}
       </Text>
       <Pressable

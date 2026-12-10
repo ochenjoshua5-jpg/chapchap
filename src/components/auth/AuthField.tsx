@@ -56,7 +56,9 @@ export function AuthField({
 
   return (
     <View>
-      <Text style={[authTokens.label, t.atoms.text_contrast_medium, a.mb_sm]}>
+      <Text
+        testID={inputProps.testID ? `${inputProps.testID}Label` : undefined}
+        style={[authTokens.label, t.atoms.text_contrast_medium, a.mb_sm]}>
         {label}
       </Text>
       <TextField.Root
@@ -73,7 +75,7 @@ export function AuthField({
           label={label}
           isInvalid={Boolean(error)}
           secureTextEntry={masked}
-          style={[{paddingTop: 15, paddingBottom: 15}, style]}
+          style={[{paddingTop: 17, paddingBottom: 17}, style]}
         />
         {revealable ? (
           <RevealButton

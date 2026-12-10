@@ -144,6 +144,7 @@ export function OrDivider({label}: {label: string}) {
 
   return (
     <View
+      testID="authOrDivider"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
       style={[a.flex_row, a.align_center, {gap: 12}]}>

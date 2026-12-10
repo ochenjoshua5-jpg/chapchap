@@ -557,17 +557,15 @@ export function ChapChapLoginForm({
             editable={!processing}
           />
 
-          <View style={{marginTop: authTokens.fieldGap - 8}}>
-            <AuthSelectField
-              testID="chapchapChooseSchoolButton"
-              label={l`School`}
-              value={selectedSchool?.name}
-              placeholder={l`Choose your school`}
-              error={fieldErrors.school}
-              disabled={processing}
-              onPress={openSchoolPicker}
-            />
-          </View>
+          <AuthSelectField
+            testID="chapchapChooseSchoolButton"
+            label={l`School`}
+            value={selectedSchool?.name}
+            placeholder={l`Choose your school`}
+            error={fieldErrors.school}
+            disabled={processing}
+            onPress={openSchoolPicker}
+          />
 
           <AuthField
             testID="chapchapAccessCodeInput"
