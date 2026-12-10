@@ -1308,7 +1308,6 @@ export function createChapchapData(
         matched.map(row => row.id),
         accessToken,
       )
-      const empty = new Set<string>()
       return {
         actors: matched.map(row =>
           profileViewFor(
