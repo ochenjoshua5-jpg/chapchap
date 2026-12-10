@@ -8,6 +8,7 @@ import {
 } from '#/lib/accessCode'
 import {assertSupabaseConfig} from '#/lib/supabaseConfig'
 import {NETWORK_DID} from './feeds'
+import {jsonResponse, markUserFacing} from './http'
 import {GUEST_HANDLE} from './guest'
 
 type Fetcher = typeof fetch
@@ -52,12 +53,17 @@ export function didForUser(id: string): `did:plc:${string}` {
 }
 
 class AuthError extends Error {
-  constructor(
-    readonly code: string,
-    message: string,
-    readonly status = 400,
-  ) {
+  readonly code: string
+  readonly status: number
+
+  constructor(code: string, message: string, status = 400) {
     super(message)
+    this.name = 'AuthError'
+    this.code = code
+    this.status = status
+    // The message is already a sentence for a student, so the session stages
+    // show it verbatim instead of replacing it with a generic failure.
+    markUserFacing(this)
   }
 }
 
@@ -270,7 +276,7 @@ export function createAuthRouter(config: AuthConfig) {
     if (!result.access_token || !result.refresh_token || !result.user?.id) {
       throw new AuthError(
         'EmailConfirmationRequired',
-        'Account created; confirm your email before signing in',
+        'Please confirm your email, then sign in.',
       )
     }
     const profile = await profileOrGuest(result.user, result.access_token)
@@ -454,15 +460,15 @@ export function createAuthRouter(config: AuthConfig) {
             501,
           )
       }
-      return Response.json(output)
+      return jsonResponse(output)
     } catch (error) {
       const safe =
         error instanceof AuthError
           ? error
           : new AuthError('InternalError', 'Authentication failed', 500)
-      return Response.json(
+      return jsonResponse(
         {error: safe.code, message: safe.message},
-        {status: safe.status},
+        safe.status,
       )
     }
   }

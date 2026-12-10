@@ -7,6 +7,7 @@ import {
 } from '#/lib/accessCode'
 import {assertSupabaseConfig} from '#/lib/supabaseConfig'
 import {describeAuthFailure, didForUser, NETWORK_ERROR_MESSAGE} from './auth'
+import {userFacingError} from './http'
 import {GUEST_HANDLE} from './guest'
 
 export type ChapchapSchool = {id: string; name: string; handle_suffix: string}
@@ -55,12 +56,12 @@ async function request<T>(
     res = await fetch(`${origin}${path}`, {...init, headers})
   } catch (error) {
     if (error instanceof Error && error.name === 'AbortError') throw error
-    throw new Error(NETWORK_ERROR_MESSAGE)
+    throw userFacingError(NETWORK_ERROR_MESSAGE)
   }
   if (!res.ok) {
     // Same wording as the auth router so both paths read the same to students.
     const body = await res.json().catch(() => ({}))
-    throw new Error(describeAuthFailure(res.status, body).message)
+    throw userFacingError(describeAuthFailure(res.status, body).message)
   }
   if (res.status === 204) return undefined as T
   // GoTrue answers some calls (password recovery, for one) with 200 and no
@@ -88,7 +89,7 @@ function requireTokens(result: AuthTokens): {
   refreshToken: string
 } {
   if (!result.access_token || !result.refresh_token || !result.user?.id) {
-    throw new Error('Malformed Supabase auth response')
+    throw userFacingError('Malformed Supabase auth response')
   }
   return {accessToken: result.access_token, refreshToken: result.refresh_token}
 }
@@ -107,7 +108,7 @@ async function sessionFromTokens(
   refreshToken: string,
 ): Promise<ChapchapSession> {
   const user = await request<AuthUser>('/auth/v1/user', {}, accessToken)
-  if (!user?.id) throw new Error('Unable to load session profile')
+  if (!user?.id) throw userFacingError('Unable to load session profile')
   if (user.is_anonymous) {
     return {
       accessToken,
@@ -124,7 +125,7 @@ async function sessionFromTokens(
     accessToken,
   )
   const profile = profiles[0]
-  if (!profile) throw new Error('Account is not enrolled in a school')
+  if (!profile) throw userFacingError('Account is not enrolled in a school')
   return {
     accessToken,
     refreshToken,
@@ -160,7 +161,7 @@ async function createAnonymousUser(): Promise<{
     })
   } catch (error) {
     if (error instanceof Error && /anonymous/i.test(error.message)) {
-      throw new Error(
+      throw userFacingError(
         'Guest access is not available right now. Sign in or create an account.',
       )
     }
@@ -169,7 +170,7 @@ async function createAnonymousUser(): Promise<{
   if (!result.user?.is_anonymous) {
     // Anonymous sign-ins are disabled project-wide, or a stray account was
     // created with an email: either way this is not a guest session.
-    throw new Error(
+    throw userFacingError(
       'Guest access is not available right now. Sign in or create an account.',
     )
   }
@@ -216,10 +217,10 @@ async function redeemGuestGrant(
     // the fifth. No rows at all is a plain rejection.
     const answer = Array.isArray(granted) ? granted[0] : undefined
     if (!answer) {
-      throw new Error(ACCESS_CODE_REJECTED_MESSAGE)
+      throw userFacingError(ACCESS_CODE_REJECTED_MESSAGE)
     }
     if (answer.locked) {
-      throw new Error(ACCESS_CODE_LOCKED_MESSAGE)
+      throw userFacingError(ACCESS_CODE_LOCKED_MESSAGE)
     }
     // Migration 011 answers with an explicit `granted` flag; the revision before
     // it answered with the granted row itself, so a non-null `school_id` is just
@@ -228,11 +229,11 @@ async function redeemGuestGrant(
       answer.granted === true ||
       (answer.granted === undefined && Boolean(answer.school_id))
     if (!accepted) {
-      throw new Error(ACCESS_CODE_REJECTED_MESSAGE)
+      throw userFacingError(ACCESS_CODE_REJECTED_MESSAGE)
     }
   } catch (error) {
     if (error instanceof Error && /access code/i.test(error.message)) {
-      throw new Error(ACCESS_CODE_REJECTED_MESSAGE)
+      throw userFacingError(ACCESS_CODE_REJECTED_MESSAGE)
     }
     throw error
   }
@@ -388,7 +389,7 @@ export async function signUp(params: {
         'universal_code_trial_only',
         error,
       )
-      throw new Error(ACCESS_CODE_TRIAL_ONLY_MESSAGE)
+      throw userFacingError(ACCESS_CODE_TRIAL_ONLY_MESSAGE)
     }
     throw error
   }
@@ -455,7 +456,7 @@ export async function resolveHandle(
     {},
     accessToken,
   )
-  if (!profiles[0]) throw new Error('Handle not found')
+  if (!profiles[0]) throw userFacingError('Handle not found')
   return didForUser(profiles[0].id)
 }
 

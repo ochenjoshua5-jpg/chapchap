@@ -3,6 +3,7 @@ import {type Agent, type Client} from '@atproto/lex'
 import {createLexClient} from '#/lib/lexClient'
 import {assertSupabaseConfig} from '#/lib/supabaseConfig'
 import {createAuthRouter} from '#/chapchap-engine/auth'
+import {jsonResponse} from '#/chapchap-engine/http'
 import {networkAwareFetch} from './network'
 
 /**
@@ -52,9 +53,9 @@ export const SIGNED_OUT_MESSAGE = 'Sign in to continue'
  * signed-out screen never fires a request it cannot satisfy.
  */
 function signedOutResponse(): Response {
-  return Response.json(
+  return jsonResponse(
     {error: 'AuthenticationRequired', message: SIGNED_OUT_MESSAGE},
-    {status: 401},
+    401,
   )
 }
 

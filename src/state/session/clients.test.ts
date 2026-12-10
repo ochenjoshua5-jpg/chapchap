@@ -3,6 +3,7 @@ import {i18n} from '@lingui/core'
 import {cleanError} from '#/lib/strings/errors'
 import {getPublicAppviewClient} from './clients'
 import {networkAwareFetch} from './network'
+import {jsonResponse} from '#/chapchap-engine/http'
 
 jest.mock('#/lib/supabaseConfig', () => ({
   assertSupabaseConfig: () => ({
@@ -26,7 +27,7 @@ const fetchMock = networkAwareFetch as jest.MockedFunction<
 describe('the logged-out client', () => {
   beforeEach(() => {
     fetchMock.mockReset()
-    fetchMock.mockResolvedValue(Response.json([{handle_suffix: 'naalya.ug'}]))
+    fetchMock.mockResolvedValue(jsonResponse([{handle_suffix: 'naalya.ug'}]))
     global.fetch = jest.fn(() => {
       throw new Error('global fetch must not be used')
     }) as unknown as typeof fetch

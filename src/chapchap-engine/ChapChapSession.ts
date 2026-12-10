@@ -13,6 +13,7 @@ import {
 } from './data'
 import {createAuthRouter} from './auth'
 import {signInAsGuest} from './auth-client'
+import {jsonResponse} from './http'
 import {GUEST_READ_ONLY_MESSAGE} from './guest'
 
 // Fake JWT so `isSignupQueued` (jwt-decode based) returns false without
@@ -607,11 +608,4 @@ function parseXrpcParams(
     }
   }
   return {nsid, params}
-}
-
-function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: {'Content-Type': 'application/json'},
-  })
 }

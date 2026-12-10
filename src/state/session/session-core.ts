@@ -10,6 +10,7 @@ import {logger} from '#/logger'
 import {prefetchAgeAssuranceServerData} from '#/ageAssurance/data'
 import {features} from '#/analytics'
 import {ChapChapSession} from '#/chapchap-engine/ChapChapSession'
+import {isUserFacingError} from '#/chapchap-engine/http'
 import {
   buildAppviewClient,
   buildChatClient,
@@ -269,6 +270,64 @@ export async function finishPreparation<T>(
 }
 
 /**
+ * Where a sign-in attempt got to. Every stage of the login and guest login
+ * flows is tagged, so a stack trace in the log says which step failed instead
+ * of just "undefined is not a function".
+ */
+export type LoginStage =
+  'router' | 'bundle' | 'moderation' | 'gates' | 'age-assurance' | 'prepare'
+
+/** What a student sees when a stage fails for a reason we did not plan for. */
+export const LOGIN_FAILED_MESSAGE =
+  'We could not finish signing you in. Check your connection and try again.'
+
+/** Marks errors that already carry a `[login:<stage>]` prefix. */
+const STAGED = 'staged'
+type StagedError = Error & {[STAGED]?: true}
+
+function isStaged(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    (error as Record<string, unknown>)[STAGED] === true
+  )
+}
+
+/**
+ * Run one stage of a sign-in.
+ *
+ * - Errors whose message is already written for a student (wrong password,
+ *   unconfirmed email, no connection, a refused access code) pass through
+ *   untouched: they are the answer, not a bug.
+ * - Anything else is an internal failure. Its message and stack go to the
+ *   logger - never a password, token or access code, which are not part of any
+ *   message - and the caller gets a `[login:<stage>]` message in development or
+ *   a plain sentence in production.
+ */
+async function runStage<T>(
+  stage: LoginStage,
+  run: () => T | Promise<T>,
+): Promise<T> {
+  try {
+    return await run()
+  } catch (error) {
+    if (isUserFacingError(error) || isStaged(error)) throw error
+    logger.error('Sign-in stage failed', {
+      stage,
+      error: error instanceof Error ? error.message : String(error),
+      stack: error instanceof Error ? error.stack : undefined,
+    })
+    const detail =
+      error instanceof Error ? error.message : String(error) || 'unknown error'
+    const wrapped: StagedError = new Error(
+      __DEV__ ? `[login:${stage}] ${detail}` : LOGIN_FAILED_MESSAGE,
+    )
+    wrapped[STAGED] = true
+    throw wrapped
+  }
+}
+
+/**
  * Resume a stored account into a {@link SessionBundle}. Expired sessions take a
  * network resume; still-valid stored tokens take a synchronous no-network fast
  * path. Hooks are armed only after the prepare tail resolves.
@@ -353,12 +412,16 @@ export async function createSessionBundleAndLogin(
   })
 
   let session: EngineSession
-  session = await ChapChapSession.login(
-    {service, identifier, password, authFactorToken},
-    hooks,
+  // 1. The credential check itself (auth router -> Supabase).
+  session = await runStage('router', () =>
+    ChapChapSession.login(
+      {service, identifier, password, authFactorToken},
+      hooks,
+    ),
   )
 
-  bundle = buildBundle(session)
+  // 2. Wrap it in the clients everything else talks through.
+  bundle = await runStage('bundle', () => buildBundle(session))
   registerBundleKillSwitch(bundle, () => {
     hooks.kill()
     session.dispose?.()
@@ -367,18 +430,25 @@ export async function createSessionBundleAndLogin(
   const earlyAccount = sessionDataToSessionAccountOrThrow(session)
   accountDid = earlyAccount.did
 
-  const gates = features.refresh({strategy: 'prefer-fresh-gates'})
-  configureModerationForAccount(bundle, earlyAccount)
-  const aa = prefetchAgeAssuranceServerData({
-    appviewClient: bundle.appviewClient,
-    accountClient: bundle.pdsClient,
-  })
+  // 3. Everything the signed-in app expects to be ready before it renders.
+  const gates = runStage('gates', () =>
+    features.refresh({strategy: 'prefer-fresh-gates'}),
+  )
+  await runStage('moderation', () =>
+    configureModerationForAccount(bundle, earlyAccount),
+  )
+  const aa = runStage('age-assurance', () =>
+    prefetchAgeAssuranceServerData({
+      appviewClient: bundle.appviewClient,
+      accountClient: bundle.pdsClient,
+    }),
+  )
 
   // Preparation may auto-refresh the session while hooks are still disarmed.
-  const account = await finishPreparation(
-    bundle,
-    Promise.all([gates, aa]),
-    () => sessionDataToSessionAccountOrThrow(session),
+  const account = await runStage('prepare', () =>
+    finishPreparation(bundle, Promise.all([gates, aa]), () =>
+      sessionDataToSessionAccountOrThrow(session),
+    ),
   )
   hooks.arm()
   return {account, bundle}
@@ -404,9 +474,12 @@ export async function createSessionBundleAndGuestLogin(
     getDid: () => accountDid,
   })
 
-  const session = await ChapChapSession.guestLogin({schoolId, code}, hooks)
+  // The anonymous sign-in plus the access-code grant (auth router -> Supabase).
+  const session = await runStage('router', () =>
+    ChapChapSession.guestLogin({schoolId, code}, hooks),
+  )
 
-  bundle = buildBundle(session)
+  bundle = await runStage('bundle', () => buildBundle(session))
   registerBundleKillSwitch(bundle, () => {
     hooks.kill()
     session.dispose?.()
@@ -415,11 +488,17 @@ export async function createSessionBundleAndGuestLogin(
   const earlyAccount = sessionDataToSessionAccountOrThrow(session)
   accountDid = earlyAccount.did
 
-  configureModerationForAccount(bundle, earlyAccount)
-  const gates = features.refresh({strategy: 'prefer-fresh-gates'})
+  await runStage('moderation', () =>
+    configureModerationForAccount(bundle, earlyAccount),
+  )
+  const gates = runStage('gates', () =>
+    features.refresh({strategy: 'prefer-fresh-gates'}),
+  )
 
-  const account = await finishPreparation(bundle, gates, () =>
-    sessionDataToSessionAccountOrThrow(session),
+  const account = await runStage('prepare', () =>
+    finishPreparation(bundle, gates, () =>
+      sessionDataToSessionAccountOrThrow(session),
+    ),
   )
   hooks.arm()
   return {account, bundle}
