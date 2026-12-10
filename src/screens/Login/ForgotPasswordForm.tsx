@@ -6,17 +6,12 @@ import * as EmailValidator from 'email-validator'
 import {createServiceClient} from '#/lib/lexClient'
 import {cleanError, isNetworkError} from '#/lib/strings/errors'
 import {logger} from '#/logger'
-import {atoms as a, useTheme, web} from '#/alf'
-import {Admonition} from '#/components/Admonition'
-import {Button, ButtonIcon, ButtonText} from '#/components/Button'
+import {atoms as a, useTheme} from '#/alf'
+import {AuthField, AuthScreen, PrimaryButton, TextLink} from '#/components/auth'
 import {HostingProvider} from '#/components/forms/HostingProvider'
-import * as TextField from '#/components/forms/TextField'
 import {At_Stroke2_Corner0_Rounded as At} from '#/components/icons/At'
-import {Loader} from '#/components/Loader'
 import {Text} from '#/components/Typography'
-import {IS_WEB} from '#/env'
 import {com} from '#/lexicons'
-import {FormContainer} from './FormContainer'
 
 type ServiceDescription = com.atproto.server.describeServer.$OutputBody
 
@@ -26,7 +21,7 @@ export const ForgotPasswordForm = ({
   serviceDescription,
   setError,
   setServiceUrl,
-  onPressBack,
+  onPressBack: _onPressBack,
   onEmailSent,
 }: {
   error: string
@@ -76,109 +71,76 @@ export const ForgotPasswordForm = ({
   }
 
   return (
-    <FormContainer
+    <AuthScreen
       testID="forgotPasswordForm"
-      titleText={<Trans>Reset password</Trans>}>
+      title={<Trans>Reset password</Trans>}
+      subtitle={
+        <Trans>
+          Enter the email you used to create your account. We'll send you a
+          "reset code" so you can set a new password.
+        </Trans>
+      }>
       <View>
-        <TextField.LabelText>
+        <Text
+          style={[
+            {fontSize: 14, lineHeight: 20, fontWeight: '500'},
+            t.atoms.text_contrast_medium,
+            a.mb_sm,
+          ]}>
           <Trans>Hosting provider</Trans>
-        </TextField.LabelText>
+        </Text>
         <HostingProvider
           serviceUrl={serviceUrl}
           onSelectServiceUrl={setServiceUrl}
           onOpenDialog={onPressSelectService}
         />
       </View>
-      <View>
-        <TextField.LabelText>
-          <Trans>Email address</Trans>
-        </TextField.LabelText>
-        <TextField.Root>
-          <TextField.Icon icon={At} />
-          <TextField.Input
-            testID="forgotPasswordEmail"
-            label={l`Enter your email address`}
-            autoCapitalize="none"
-            autoFocus
-            autoCorrect={false}
-            autoComplete="email"
-            value={email}
-            onChangeText={setEmail}
-            editable={!isProcessing}
-            accessibilityHint={l`Sets email for password reset`}
-          />
-        </TextField.Root>
-      </View>
-      <Text style={[t.atoms.text_contrast_high, a.leading_snug]}>
-        <Trans>
-          Enter the email you used to create your account. We'll send you a
-          "reset code" so you can set a new password.
-        </Trans>
-      </Text>
-      {error && <Admonition type="error">{error}</Admonition>}
-      <View style={[web([a.flex_row, a.align_center]), a.pt_md]}>
-        {IS_WEB && (
-          <>
-            <Button
-              label={l`Back`}
-              color="secondary"
-              size="large"
-              onPress={onPressBack}>
-              <ButtonText>
-                <Trans>Back</Trans>
-              </ButtonText>
-            </Button>
-            <View style={a.flex_1} />
-          </>
-        )}
+      <AuthField
+        testID="forgotPasswordEmail"
+        label={l`Email address`}
+        icon={At}
+        placeholder="you@example.com"
+        autoCapitalize="none"
+        autoFocus
+        autoCorrect={false}
+        autoComplete="email"
+        keyboardType="email-address"
+        value={email}
+        onChangeText={setEmail}
+        editable={!isProcessing}
+        accessibilityHint={l`Sets email for password reset`}
+        onSubmitEditing={() => void onPressNext()}
+        returnKeyType="done"
+      />
+      {error ? (
+        <Text
+          accessibilityRole="alert"
+          style={[{fontSize: 13, lineHeight: 18, color: t.palette.negative_500}]}>
+          {error}
+        </Text>
+      ) : null}
+      <PrimaryButton
+        testID="forgotPasswordNextButton"
+        label={
+          !serviceDescription ? l`Connecting to service…` : l`Next`
+        }
+        loading={isProcessing}
+        disabled={isProcessing || !serviceDescription}
+        onPress={() => void onPressNext()}>
         {!serviceDescription ? (
-          <Button
-            label={l`Connecting to service...`}
-            size="large"
-            color="secondary"
-            disabled>
-            <ButtonIcon icon={Loader} />
-            <ButtonText>
-              <Trans>Connecting…</Trans>
-            </ButtonText>
-          </Button>
+          <Trans>Connecting…</Trans>
         ) : (
-          <Button
-            label={l`Next`}
-            accessibilityHint={l`Navigates to the next screen`}
-            color="primary"
-            size="large"
-            onPress={() => void onPressNext()}
-            disabled={isProcessing}>
-            <ButtonText>
-              <Trans>Next</Trans>
-            </ButtonText>
-            {isProcessing && <ButtonIcon icon={Loader} />}
-          </Button>
+          <Trans>Next</Trans>
         )}
-      </View>
-      <View
-        style={[
-          t.atoms.border_contrast_medium,
-          a.border_t,
-          a.pt_xl,
-          a.mt_md,
-          a.flex_row,
-          a.justify_center,
-        ]}>
-        <Button
+      </PrimaryButton>
+      <View style={[a.align_center, {marginTop: 4}]}>
+        <TextLink
           testID="skipSendEmailButton"
-          onPress={onEmailSent}
-          label={l`Go to next`}
-          accessibilityHint={l`Navigates to the next screen`}
-          size="large"
-          variant="ghost"
-          color="secondary">
-          <ButtonText>
-            <Trans>Already have a code?</Trans>
-          </ButtonText>
-        </Button>
+          label={l`Already have a code?`}
+          onPress={onEmailSent}>
+          <Trans>Already have a code?</Trans>
+        </TextLink>
       </View>
-    </FormContainer>
+    </AuthScreen>
   )
 }
