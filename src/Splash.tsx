@@ -17,9 +17,11 @@ import Svg, {Path, type SvgProps} from 'react-native-svg'
 import {scheduleOnRN} from 'react-native-worklets'
 import {Image} from 'expo-image'
 import * as SplashScreen from 'expo-splash-screen'
+import {Trans} from '@lingui/react/macro'
 
 import {Logotype} from '#/view/icons/Logotype'
 import {atoms as a, useBreakpoints} from '#/alf'
+import {Text} from '#/components/Typography'
 // @ts-expect-error
 import splashImagePointer from '../assets/splash/splash.png'
 // @ts-expect-error
@@ -218,7 +220,20 @@ export function Splash(props: React.PropsWithChildren<Props>) {
                 opacity: 0,
               },
             ]}>
-            <Logotype fill="#fff" width={90} />
+            <View style={[a.w_full, a.px_lg, a.align_center, {gap: 4}]}>
+              <Logotype fill="#fff" width={90} />
+              <Text
+                testID="splashTagline"
+                style={[
+                  a.w_full,
+                  a.text_xs,
+                  a.leading_snug,
+                  a.text_center,
+                  {color: '#fff', letterSpacing: 0.2},
+                ]}>
+                <Trans>Beyond technology. Into possibility.</Trans>
+              </Text>
+            </View>
           </Animated.View>
         </Animated.View>
       )}
