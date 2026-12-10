@@ -2,7 +2,6 @@ jest.unmock('multiformats/cid')
 jest.unmock('multiformats/hashes/hasher')
 
 import {type app} from '#/lexicons'
-
 import {didForUser} from './auth'
 import {createChapchapData} from './data'
 import {feedUri} from './feeds'

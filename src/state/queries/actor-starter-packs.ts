@@ -1,8 +1,8 @@
 import {type DidString} from '@atproto/syntax'
 import {type QueryClient, useInfiniteQuery} from '@tanstack/react-query'
 
-import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 import {useAppviewClient} from '#/state/session'
+import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 import {app} from '#/lexicons'
 
 export const RQKEY_ROOT = 'actor-starter-packs'

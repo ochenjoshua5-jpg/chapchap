@@ -1,9 +1,10 @@
-import {app, com} from '#/lexicons'
 import {i18n} from '@lingui/core'
+
 import {cleanError} from '#/lib/strings/errors'
+import {jsonResponse} from '#/chapchap-engine/http'
+import {app, com} from '#/lexicons'
 import {getPublicAppviewClient} from './clients'
 import {networkAwareFetch} from './network'
-import {jsonResponse} from '#/chapchap-engine/http'
 
 jest.mock('#/lib/supabaseConfig', () => ({
   assertSupabaseConfig: () => ({

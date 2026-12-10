@@ -4,7 +4,6 @@ import {useQuery, useQueryClient} from '@tanstack/react-query'
 import {CHAPCHAP_SERVICE} from '#/lib/constants'
 import {useDebouncedValue} from '#/lib/hooks/useDebouncedValue'
 import {isNetworkError} from '#/lib/strings/errors'
-import {logger} from '#/logger'
 import {STALE} from '#/state/queries'
 
 const RQKEY_ROOT = 'pds-detection'

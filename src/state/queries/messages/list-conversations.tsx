@@ -17,12 +17,12 @@ import {
 } from '#/state/queries/join-links'
 import {useChatClient, useSession} from '#/state/session'
 import {chat} from '#/lexicons'
-import {MESSAGES_ENABLED} from './feature-gate'
 import * as bsky from '#/types/bsky'
 import {
   RQKEY as CONVO_KEY,
   RQKEY_ROOT as CONVO_RQKEY_ROOT,
 } from './conversation'
+import {MESSAGES_ENABLED} from './feature-gate'
 import {
   RQKEY_PARTIAL as UNREAD_COUNTS_RQKEY_PARTIAL,
   UNREAD_ACCEPTED_CAP,

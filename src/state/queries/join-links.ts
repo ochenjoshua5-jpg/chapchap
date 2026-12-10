@@ -7,10 +7,10 @@ import {CHAT_SERVICE} from '#/lib/constants'
 import {createLexClient} from '#/lib/lexClient'
 import {logger} from '#/logger'
 import {STALE} from '#/state/queries/index'
+import {MESSAGES_ENABLED} from '#/state/queries/messages/feature-gate'
 import {createQueryKey, type StructuredQueryKey} from '#/state/queries/util'
 import {useChatClient} from '#/state/session'
 import {chat} from '#/lexicons'
-import {MESSAGES_ENABLED} from '#/state/queries/messages/feature-gate'
 import * as bsky from '#/types/bsky'
 
 /**

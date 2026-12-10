@@ -31,7 +31,6 @@ import {useMergeThreadgateHiddenReplies} from '#/state/threadgate-hidden-replies
 import {useBreakpoints} from '#/alf'
 import {IS_WEB} from '#/env'
 import {app} from '#/lexicons'
-import * as bsky from '#/types/bsky'
 import {feedThreadToItems} from './adapt'
 
 export * from '#/state/queries/usePostThread/context'
