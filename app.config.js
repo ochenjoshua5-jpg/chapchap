@@ -222,9 +222,16 @@ module.exports = function (_config) {
       android: {
         icon: './assets/chapchap/icon.png',
         adaptiveIcon: {
+          /*
+           * The ChapChap mark sits on the artwork's own near-black tile, so the
+           * adaptive background is that same tile colour rather than a brand
+           * accent. The foreground is the mark alone (transparent), sized to the
+           * inner 66dp safe circle, and the monochrome layer is the same mark as
+           * a white silhouette so themed icons tint correctly on Android 13+.
+           */
           foregroundImage: './assets/icon-android-foreground.png',
           monochromeImage: './assets/icon-android-monochrome.png',
-          backgroundColor: '#5635B5',
+          backgroundColor: '#0A0915',
         },
         googleServicesFile: './google-services.json',
         package: 'ochenjoshua.company.chapchap',
