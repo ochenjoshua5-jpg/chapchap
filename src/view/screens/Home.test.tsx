@@ -3,6 +3,12 @@ import {fireEvent, render, screen} from '@testing-library/react-native'
 import {type SavedFeedSourceInfo} from '#/state/queries/feed'
 import {HomeScreen} from './Home'
 
+type MockLinguiMessage = string | {message?: string}
+type MockFeedPageProps = {
+  testID?: string
+  feedInfo?: {uri: string}
+}
+
 /*
  * Signed-out Home.
  *
@@ -85,21 +91,32 @@ jest.mock('@react-navigation/native', () => ({useFocusEffect: () => {}}))
 
 // The lingui babel macro rewrites `useLingui` from '@lingui/react/macro' to
 // '@lingui/react', so that is the module to stub.
-jest.mock('@lingui/react', () => ({
-  // The macro turns <Trans> into @lingui/react's Trans - with the source text
-  // in `message` and no children - so the stub has to exist and render it.
-  Trans: ({children, message, id}: any) => children ?? message ?? id ?? null,
-  useLingui: () => ({
-    i18n: {
-      locale: 'en',
-      activate: jest.fn(),
-      _: (message: any) =>
-        typeof message === 'string' ? message : (message?.message ?? ''),
-    },
-    _: (message: any) =>
-      typeof message === 'string' ? message : (message?.message ?? ''),
-  }),
-}))
+jest.mock('@lingui/react', () => {
+  const getMessageText = (message: MockLinguiMessage) =>
+    typeof message === 'string' ? message : (message.message ?? '')
+
+  return {
+    // The macro turns <Trans> into @lingui/react's Trans - with the source text
+    // in `message` and no children - so the stub has to exist and render it.
+    Trans: ({
+      children,
+      message,
+      id,
+    }: {
+      children?: React.ReactNode
+      message?: string
+      id?: string
+    }) => children ?? message ?? id ?? null,
+    useLingui: () => ({
+      i18n: {
+        locale: 'en',
+        activate: jest.fn(),
+        _: getMessageText,
+      },
+      _: getMessageText,
+    }),
+  }
+})
 
 jest.mock('#/view/com/home/HomeHeader', () => ({HomeHeader: () => null}))
 
@@ -109,7 +126,8 @@ jest.mock('@bsky.app/react-native-uitextview', () => {
   const {Text} =
     jest.requireActual<typeof import('react-native')>('react-native')
   return {
-    UITextView: (props: any) => createElement(Text, props, props.children),
+    UITextView: (props: React.ComponentProps<typeof Text>) =>
+      createElement(Text, props, props.children),
     RNUITextViewChildNativeComponent: () => null,
   }
 })
@@ -159,18 +177,20 @@ jest.mock('#/components/Layout', () => {
   return {Screen, Center}
 })
 
-const mockFeedPageProps: any[] = []
+const mockFeedPageProps: MockFeedPageProps[] = []
 jest.mock('#/view/com/feeds/FeedPage', () => {
   const {createElement} = jest.requireActual<typeof import('react')>('react')
   return {
-    FeedPage: (props: any) => {
+    FeedPage: (props: MockFeedPageProps) => {
       mockFeedPageProps.push(props)
       // Mirrors the real component: an undefined info throws here.
       // The real FeedPage dereferences feedInfo; reaching it signed out at all
       // is the bug this test is guarding against.
-      const uri = props.feedInfo.uri
+      if (!props.feedInfo) {
+        throw new Error('FeedPage rendered without feedInfo')
+      }
       return createElement('View', {
-        testID: `feedPage:${props.testID}:${uri}`,
+        testID: `feedPage:${props.testID}:${props.feedInfo.uri}`,
       })
     },
   }
