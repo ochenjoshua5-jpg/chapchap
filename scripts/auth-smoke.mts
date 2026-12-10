@@ -154,12 +154,41 @@ async function stageSettings() {
     return
   }
   const settings = (response.json ?? {}) as Json
+  /*
+   * GoTrue reports providers as an object of booleans and does not promise a
+   * stable set of keys, so print what is actually enabled instead of guessing
+   * at names: "email" and "anonymous"/"anon" are the two that matter here.
+   */
+  const external = (settings.external ?? {}) as Json
+  const enabled = Object.keys(external).filter(key => external[key] === true)
+  const emailOn = external.email === true
+  const anonymousOn = external.anonymous === true || external.anon === true
+  const autoconfirm = settings.mailer_autoconfirm === true
+
   pass(
     'settings',
-    `email ${settings.external_email ? 'on' : 'off'}, ` +
-      `autoconfirm ${settings.mailer_autoconfirm ? 'on' : 'off'}, ` +
-      `anonymous ${settings.external_anonymous_users ? 'on' : 'off'}`,
+    `providers on: ${enabled.join(', ') || 'none'}; ` +
+      `email ${emailOn ? 'on' : 'off'}, anonymous ${anonymousOn ? 'on' : 'off'}, ` +
+      `autoconfirm ${autoconfirm ? 'on' : 'off'}`,
   )
+
+  if (!emailOn) {
+    fail('settings: email provider', 'email sign-in is disabled on this project')
+  }
+  if (!anonymousOn) {
+    // Guests ("Continue as guest") create an anonymous session; with this off
+    // they get "Anonymous sign-ins are disabled".
+    fail(
+      'settings: anonymous sign-ins',
+      'disabled - guests cannot sign in (docs/supabase.md sec. 2)',
+    )
+  }
+  if (!autoconfirm) {
+    fail(
+      'settings: email confirmation',
+      'on - signup returns no session, so students must confirm an email they do not have (docs/supabase.md sec. 2)',
+    )
+  }
 }
 
 async function stageCatalog(): Promise<{id: string; name: string} | null> {
@@ -178,13 +207,13 @@ async function stageCatalog(): Promise<{id: string; name: string} | null> {
   return {id: String(first.id), name: String(first.name)}
 }
 
-async function stageSignIn(): Promise<Session | null> {
-  const email = env('CHAPCHAP_SMOKE_EMAIL')
-  const password = env('CHAPCHAP_SMOKE_PASSWORD')
-  if (!email || !password) {
-    console.log('SKIP  signin — CHAPCHAP_SMOKE_EMAIL / CHAPCHAP_SMOKE_PASSWORD unset')
-    return null
-  }
+/**
+ * The chain a signed-in student walks: password grant -> read own profile ->
+ * refresh -> sign out. Used for the configured account and for the throwaway
+ * one created by the signup stage, so the whole chain is proven even when no
+ * test account is configured.
+ */
+async function exerciseSession(email: string, password: string): Promise<Session | null> {
   const response = await call('/auth/v1/token?grant_type=password', {
     method: 'POST',
     body: JSON.stringify({email, password}),
@@ -196,7 +225,19 @@ async function stageSignIn(): Promise<Session | null> {
   }
   pass('signin', 'password grant returned a session')
   await readOwnProfile(session)
+  const refreshed = await stageRefresh(session)
+  await stageSignOut(refreshed)
   return session
+}
+
+async function stageSignIn(): Promise<Session | null> {
+  const email = env('CHAPCHAP_SMOKE_EMAIL')
+  const password = env('CHAPCHAP_SMOKE_PASSWORD')
+  if (!email || !password) {
+    console.log('SKIP  signin — CHAPCHAP_SMOKE_EMAIL / CHAPCHAP_SMOKE_PASSWORD unset')
+    return null
+  }
+  return exerciseSession(email, password)
 }
 
 async function stageRefresh(session: Session | null): Promise<Session | null> {
@@ -238,15 +279,26 @@ async function stageSignOut(session: Session | null) {
     fail('signout', describe(response.status, response.body))
     return
   }
-  // A revoked token must be refused afterwards; that is what "signed out" means.
-  const after = await call('/rest/v1/chapchap_profiles?select=id&limit=1', {
-    token: session.accessToken,
-  })
-  if (after.status === 200) {
-    fail('signout', 'the access token still works after logout')
+
+  /*
+   * What "signed out" means here: the refresh token stops working. The access
+   * token itself stays valid until it expires - that is how JWTs work, and
+   * Supabase offers no revocation list for them - so asserting on it would be
+   * asserting on something the backend never promised.
+   */
+  if (!session.refreshToken) {
+    pass('signout', 'logout accepted (no refresh token to revoke)')
     return
   }
-  pass('signout', 'token revoked')
+  const replay = await call('/auth/v1/token?grant_type=refresh_token', {
+    method: 'POST',
+    body: JSON.stringify({refresh_token: session.refreshToken}),
+  })
+  if (replay.status === 200) {
+    fail('signout', 'the refresh token still works after logout')
+    return
+  }
+  pass('signout', `refresh token revoked (${describe(replay.status, replay.body)})`)
 }
 
 async function stageSignUp(school: {id: string; name: string} | null) {
@@ -296,7 +348,8 @@ async function stageSignUp(school: {id: string; name: string} | null) {
   if (session) {
     pass('signup (universal access code)', `user created on ${school.name}`)
     await readOwnProfile(session)
-    await stageSignOut(session)
+    // Now prove the account is usable, not just created.
+    await exerciseSession(email, password)
   } else {
     // Email confirmation is on: the user exists but has no session yet. The
     // trigger still must have created the profile, and that is what this stage
@@ -315,9 +368,9 @@ console.log('')
 try {
   await stageSettings()
   const school = await stageCatalog()
-  const session = await stageSignIn()
-  const refreshed = await stageRefresh(session)
-  await stageSignOut(refreshed)
+  // The configured account (if any) walks the chain first; the throwaway
+  // account created by the signup stage walks it again below.
+  await stageSignIn()
   await stageSignUp(school)
 } catch (error) {
   fail('network', error instanceof Error ? error.message : String(error))
