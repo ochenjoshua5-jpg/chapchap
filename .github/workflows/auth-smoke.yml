@@ -16,6 +16,8 @@ on:
 
 permissions:
   contents: read
+  issues: write
+  pull-requests: write
 
 concurrency:
   group: auth-smoke
@@ -61,6 +63,38 @@ jobs:
             echo ''
             echo "Workflow run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # The sandbox that opens these runs cannot reach the log or artifact
+      # hosts, so the report is also written where it can be read: an error
+      # annotation (API-readable) and a comment on the pull request.
+      - name: Annotate failure
+        if: failure()
+        run: |
+          summary=$(grep -E '^(PASS|FAIL|SKIP|network) ' auth-smoke.log 2>/dev/null | tr '\n' ' ')
+          echo "::error title=Auth smoke failed::${summary:-no output captured}"
+          grep -E '^FAIL ' auth-smoke.log 2>/dev/null | while read -r line; do
+            echo "::error title=auth-smoke::${line}"
+          done
+
+      - name: Post the report as a comment
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          {
+            echo '### Auth smoke test'
+            echo ''
+            echo '```'
+            cat auth-smoke.log 2>/dev/null || echo 'no output captured'
+            echo '```'
+            echo ''
+            echo "Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          } > "$RUNNER_TEMP/report.md"
+          head -c 60000 "$RUNNER_TEMP/report.md" > "$RUNNER_TEMP/body.md"
+          jq -Rs '{body: .}' "$RUNNER_TEMP/body.md" > "$RUNNER_TEMP/payload.json"
+          gh api -X POST "repos/${GITHUB_REPOSITORY}/issues/41/comments" \
+            --input "$RUNNER_TEMP/payload.json" > /dev/null
+          echo 'Report posted to pull request #41.'
 
       - name: Upload report
         if: always()
