@@ -37,10 +37,6 @@ describe('createBskyFeedHeaders', () => {
   })
 })
 
-function calendar(timeZone: string | null) {
-  return {calendar: null, uses24hourClock: null, firstWeekday: null, timeZone}
-}
-
 function preferences(
   interests: Pick<
     UsePreferencesQueryResponse['interests'],

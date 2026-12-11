@@ -64,7 +64,7 @@ export async function checkHandleAvailability(
   _serviceDid: string,
   {
     email: _email,
-    birthDate,
+    birthDate: _birthDate,
   }: {
     email?: string
     birthDate?: string

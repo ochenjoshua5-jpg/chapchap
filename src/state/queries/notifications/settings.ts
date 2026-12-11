@@ -6,12 +6,12 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 
+import {UnsupportedFeatureError} from '#/lib/errors'
 import {logger} from '#/logger'
+import {MESSAGES_ENABLED} from '#/state/queries/messages/feature-gate'
 import {useAppviewClient, useChatClient} from '#/state/session'
 import * as Toast from '#/components/Toast'
 import {app, chat} from '#/lexicons'
-import {UnsupportedFeatureError} from '#/lib/errors'
-import {MESSAGES_ENABLED} from '#/state/queries/messages/feature-gate'
 
 const RQKEY_ROOT = 'notification-settings'
 const RQKEY_APP = [RQKEY_ROOT, 'app']
