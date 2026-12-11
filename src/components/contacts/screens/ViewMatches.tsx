@@ -127,10 +127,7 @@ export function ViewMatches({
         })
       }
 
-      const uris = await wait(
-        500,
-        bulkWriteFollows(pdsClient, client, followableDids),
-      )
+      const uris = await wait(500, bulkWriteFollows(pdsClient, followableDids))
 
       for (const did of followableDids) {
         const uri = uris.get(did)

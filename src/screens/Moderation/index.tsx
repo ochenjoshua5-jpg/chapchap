@@ -47,7 +47,7 @@ import {GlobalLabelPreference} from '#/components/moderation/LabelPreference'
 import * as Toast from '#/components/Toast'
 import {Text} from '#/components/Typography'
 import {useAgeAssurance} from '#/ageAssurance'
-import {IS_IOS} from '#/env'
+import {CHAPCHAP_DEFERRED_FEATURES_OFF, IS_IOS} from '#/env'
 
 function ErrorState({error}: {error: string}) {
   const t = useTheme()
@@ -314,21 +314,27 @@ export function ModerationScreenInner({
           a.overflow_hidden,
           t.atoms.bg_contrast_25,
         ]}>
-        <Link
-          label={l`View your default post interaction settings`}
-          testID="interactionSettingsBtn"
-          to="/moderation/interaction-settings">
-          {state => (
-            <SubItem
-              title={l`Interaction settings`}
-              icon={EditBig}
-              style={[
-                (state.hovered || state.pressed) && [t.atoms.bg_contrast_50],
-              ]}
-            />
-          )}
-        </Link>
-        <Divider />
+        {!CHAPCHAP_DEFERRED_FEATURES_OFF && (
+          <>
+            <Link
+              label={l`View your default post interaction settings`}
+              testID="interactionSettingsBtn"
+              to="/moderation/interaction-settings">
+              {state => (
+                <SubItem
+                  title={l`Interaction settings`}
+                  icon={EditBig}
+                  style={[
+                    (state.hovered || state.pressed) && [
+                      t.atoms.bg_contrast_50,
+                    ],
+                  ]}
+                />
+              )}
+            </Link>
+            <Divider />
+          </>
+        )}
         <Button
           testID="mutedWordsBtn"
           label={l`Open muted words and tags settings`}

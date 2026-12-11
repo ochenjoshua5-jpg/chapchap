@@ -4,6 +4,7 @@ import {useInfiniteQuery} from '@tanstack/react-query'
 import {createQueryKey} from '#/state/queries/util'
 import {useChatClient} from '#/state/session'
 import {chat} from '#/lexicons'
+import {MESSAGES_ENABLED} from './feature-gate'
 
 const listMutualGroupsQueryKeyRoot = 'list-mutual-groups'
 
@@ -20,7 +21,7 @@ export function useListMutualGroupsQuery({
   limit?: number
 }) {
   const client = useChatClient()
-  const isEnabled = enabled !== false && !!subject
+  const isEnabled = MESSAGES_ENABLED && enabled !== false && !!subject
 
   return useInfiniteQuery({
     gcTime: 0,

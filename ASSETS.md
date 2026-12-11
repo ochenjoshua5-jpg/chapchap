@@ -18,7 +18,7 @@ For the assets Bluesky itself owns, we are not treating anyone's past use as bad
 |---|---|---|---|
 | [`assets/chapchap/`](#chapchap-owned-brand-assets) | ChapChap project | No — project brand assets | **Keep only with ChapChap permission** |
 | [`assets/illustrations/`](#1-commissioned-artwork--licensed-to-bluesky-only) | Owen D. Pomery, via Brilliant Artists Ltd | No | Replace |
-| Remaining Central glyphs in `bskyembed/assets/` except the Starter Pack mark, and any raw Central artwork in `assets/icons/custom/` | Iconists (David & Storm GbR) | No | Replace or obtain your own license |
+| Remaining Central glyphs in `bskyembed/assets/` except the Starter Pack mark | Iconists (David & Storm GbR) | No | Replace or obtain your own license |
 | [`assets/icons/ui/`](#6-third-party-assets-you-may-redistribute) | Phosphor Icons | Separate — MIT | **Keep, with the notice** |
 | [Bluesky-owned marks](#3-bluesky-trademarks-and-brand-assets) — app icons, logos, favicons, Attie | Bluesky Social PBC | No | Replace |
 | [`assets/kawaii.png`, `assets/kawaii_smol.png`](#4-community-and-contest-artwork--credited-but-not-ours-to-license) | [@sawaratsuki.bsky.social](https://bsky.app/profile/sawaratsuki.bsky.social) | No | Replace or remove |
@@ -61,11 +61,11 @@ See [`assets/illustrations/README.md`](./assets/illustrations/README.md).
 
 ## 2. Remaining Central icon system assets — not ours to pass on
 
-**Remaining Central glyphs in `bskyembed/assets/`, except `bskyembed/assets/starterPack.svg`, and any raw Central artwork in `assets/icons/custom/`**
+**Remaining Central glyphs in `bskyembed/assets/`, except `bskyembed/assets/starterPack.svg`**
 
 **Rights holder: Iconists (David & Storm GbR).** These assets come from their [Central icon system](https://iconists.co/central). Bluesky Social PBC licenses them for use in its own products. **That license is for Bluesky's own use and does not include the right to pass rights to these icons on to you.**
 
-The Central glyphs formerly in `assets/icons/ui/` have been replaced by adapted Phosphor Icons under the MIT license; see [`NOTICE.md`](./NOTICE.md#phosphor-icons). This does not change the status of Central assets remaining in `bskyembed/assets/` or `assets/icons/custom/`.
+The Central glyphs formerly in `assets/icons/ui/` have been replaced by adapted Phosphor Icons under the MIT license; see [`NOTICE.md`](./NOTICE.md#phosphor-icons). This does not change the status of Central assets remaining in `bskyembed/assets/`.
 
 The policy directories keep other exceptions out of this scope. `assets/icons/brands/` and `assets/icons/community/` are described below, and `assets/icons/flags/` is covered by [Section 6](#6-third-party-assets-you-may-redistribute).
 

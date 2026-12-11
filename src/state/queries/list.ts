@@ -11,9 +11,11 @@ import chunk from 'lodash.chunk'
 
 import {uploadBlob} from '#/lib/api'
 import {until} from '#/lib/async/until'
+import {UnsupportedFeatureError} from '#/lib/errors'
 import {type ImageMeta} from '#/state/gallery'
 import {STALE} from '#/state/queries'
 import {useAppviewClient, usePdsClient, useSession} from '#/state/session'
+import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 import {app, com} from '#/lexicons'
 import {FEED_INFO_RQKEY_ROOT} from './feed'
 import {invalidate as invalidateMyLists} from './my-lists'
@@ -21,6 +23,12 @@ import {RQKEY as PROFILE_LISTS_RQKEY} from './profile-lists'
 
 export const RQKEY_ROOT = 'list'
 export const RQKEY = (uri: string) => [RQKEY_ROOT, uri]
+
+function assertListsEnabled(nsid: string) {
+  if (CHAPCHAP_DEFERRED_FEATURES_OFF) {
+    throw new UnsupportedFeatureError('lists', {nsid})
+  }
+}
 
 export function useListQuery(uri?: string) {
   const client = useAppviewClient()
@@ -37,7 +45,7 @@ export function useListQuery(uri?: string) {
       })
       return res.list
     },
-    enabled: !!uri,
+    enabled: !CHAPCHAP_DEFERRED_FEATURES_OFF && !!uri,
   })
 }
 
@@ -64,6 +72,7 @@ export function useReferenceListOptOutMutation({
     {previous?: app.bsky.graph.defs.ListView}
   >({
     mutationFn: async ({referenceListOptOut}) => {
+      assertListsEnabled('com.atproto.repo.createRecord')
       let nextOptOut: AtUriString | undefined
       if (referenceListOptOut) {
         const {rkeySafe: rkey} = new AtUri(referenceListOptOut)
@@ -174,6 +183,7 @@ export function useListCreateMutation() {
         descriptionFacets,
         avatar,
       }) {
+        assertListsEnabled('com.atproto.repo.createRecord')
         if (!currentAccount) {
           throw new Error('Not signed in')
         }
@@ -231,6 +241,7 @@ export function useListMetadataMutation() {
     ListMetadataMutateParams
   >({
     async mutationFn({uri, name, description, descriptionFacets, avatar}) {
+      assertListsEnabled('com.atproto.repo.getRecord')
       const {hostname, rkey} = new AtUri(uri)
       if (!currentAccount) {
         throw new Error('Not signed in')
@@ -293,6 +304,7 @@ export function useListDeleteMutation() {
   const queryClient = useQueryClient()
   return useMutation<void, Error, {uri: string}>({
     mutationFn: async ({uri}) => {
+      assertListsEnabled('com.atproto.repo.listRecords')
       if (!currentAccount) {
         return
       }
@@ -360,6 +372,7 @@ export function useListMuteMutation() {
   const appviewClient = useAppviewClient()
   return useMutation<void, Error, {uri: string; mute: boolean}>({
     mutationFn: async ({uri, mute}) => {
+      assertListsEnabled('app.bsky.graph.muteActorList')
       if (mute) {
         await appviewClient.call(muteActorList, {list: uri as AtUriString})
       } else {
@@ -384,6 +397,7 @@ export function useListBlockMutation() {
   const pdsClient = usePdsClient()
   return useMutation<void, Error, {uri: string; block: boolean}>({
     mutationFn: async ({uri, block}) => {
+      assertListsEnabled('app.bsky.graph.blockActorList')
       if (block) {
         await pdsClient.call(blockActorList, {list: uri as AtUriString})
       } else {

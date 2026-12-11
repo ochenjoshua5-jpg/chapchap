@@ -7,10 +7,7 @@ import {
 import {useLingui} from '@lingui/react/macro'
 import {useFocusEffect} from '@react-navigation/native'
 
-import {
-  DISCOVER_FEED_URI,
-  TIMELINE_SAVED_FEED,
-} from '#/lib/constants'
+import {DISCOVER_FEED_URI, TIMELINE_SAVED_FEED} from '#/lib/constants'
 import {createFollowingFeedSourceInfo} from '#/lib/feed-info'
 import {useNonReactiveCallback} from '#/lib/hooks/useNonReactiveCallback'
 import {useOTAUpdates} from '#/lib/hooks/useOTAUpdates'

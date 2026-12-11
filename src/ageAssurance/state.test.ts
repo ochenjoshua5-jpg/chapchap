@@ -30,6 +30,47 @@ describe('computeAgeAssuranceState', () => {
     })
   })
 
+  it('keeps the shell gated while required account data is loading', () => {
+    expect(
+      computeAgeAssuranceState({
+        hasSession: true,
+        geolocation,
+        config: {regions: []},
+        otherRequiredDataStatus: 'pending',
+      }),
+    ).toEqual({
+      status: AgeAssuranceStatus.Unknown,
+      access: AgeAssuranceAccess.None,
+      isLoading: true,
+    })
+  })
+
+  it('uses the local minimum-age rules when server config is unavailable', () => {
+    expect(
+      computeAgeAssuranceState({
+        hasSession: true,
+        geolocation,
+        metadata: {birthdate: undefined, declaredAge: 12},
+        otherRequiredDataStatus: 'success',
+      }),
+    ).toMatchObject({
+      status: AgeAssuranceStatus.Unknown,
+      access: AgeAssuranceAccess.None,
+    })
+
+    expect(
+      computeAgeAssuranceState({
+        hasSession: true,
+        geolocation,
+        metadata: {birthdate: undefined, declaredAge: 16},
+        otherRequiredDataStatus: 'success',
+      }),
+    ).toMatchObject({
+      status: AgeAssuranceStatus.Unknown,
+      access: AgeAssuranceAccess.Full,
+    })
+  })
+
   it('denies access when required account data fails', () => {
     expect(
       computeAgeAssuranceState({

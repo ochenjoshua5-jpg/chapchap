@@ -4,6 +4,7 @@ import {computeAgeAssuranceRegionAccess} from '@bsky/sdk/utils'
 
 import {getAge} from '#/lib/strings/time'
 import {useSession} from '#/state/session'
+import {FALLBACK_REGION_CONFIG} from '#/ageAssurance/const'
 import {
   getConfigFromCache,
   getDeviceSignalsFromCacheForRegion,
@@ -63,23 +64,15 @@ export function computeAgeAssuranceState({
       access: AgeAssuranceAccess.Safe,
     }
 
-  /**
-   * This can happen if the prefetch fails (such as due to network issues).
-   * The query handler will try it again, but if it continues to fail, of
-   * course we won't have config.
-   *
-   * In this case, fail open to avoid blocking users.
-   */
   if (!config) {
-    logger.warn('useAgeAssuranceState: missing config')
-    return {
-      status: AgeAssuranceStatus.Unknown,
-      access: AgeAssuranceAccess.Safe,
-      error: 'config' as const,
-    }
+    logger.warn(
+      'useAgeAssuranceState: missing config; using minimum-age fallback',
+    )
   }
 
-  const region = getAgeAssuranceRegionConfigWithFallback(config, geolocation)
+  const region = config
+    ? getAgeAssuranceRegionConfigWithFallback(config, geolocation)
+    : FALLBACK_REGION_CONFIG
   const isAARequired = region.countryCode !== '*'
   const isTerminalState =
     state?.status === 'assured' || state?.status === 'blocked'
@@ -93,6 +86,14 @@ export function computeAgeAssuranceState({
       lastInitiatedAt: state.lastInitiatedAt,
       status: parseStatusFromString(state.status),
       access: parseAccessFromString(state.access),
+    }
+  }
+
+  if (otherRequiredDataStatus === 'pending') {
+    return {
+      status: AgeAssuranceStatus.Unknown,
+      access: AgeAssuranceAccess.None,
+      isLoading: true,
     }
   }
 

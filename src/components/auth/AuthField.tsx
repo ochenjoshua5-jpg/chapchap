@@ -6,10 +6,10 @@ import {HITSLOP_20} from '#/lib/constants'
 import {atoms as a, useTheme} from '#/alf'
 import {Button} from '#/components/Button'
 import * as TextField from '#/components/forms/TextField'
+import {type Props as SVGIconProps} from '#/components/icons/common'
 import {Eye_Stroke2_Corner0_Rounded as EyeIcon} from '#/components/icons/Eye'
 import {EyeSlash_Stroke2_Corner0_Rounded as EyeSlashIcon} from '#/components/icons/EyeSlash'
 import {Lock_Stroke2_Corner0_Rounded as LockIcon} from '#/components/icons/Lock'
-import {type Props as SVGIconProps} from '#/components/icons/common'
 import {Text} from '#/components/Typography'
 import {authTokens} from './tokens'
 
@@ -50,7 +50,6 @@ export function AuthField({
   ...inputProps
 }: AuthFieldProps) {
   const t = useTheme()
-  const {t: l} = useLingui()
   const [revealed, setRevealed] = useState(false)
   const masked = Boolean(secureTextEntry) && !revealed
 

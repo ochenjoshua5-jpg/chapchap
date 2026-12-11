@@ -1,6 +1,7 @@
 import {View} from 'react-native'
 import {Trans, useLingui} from '@lingui/react/macro'
 
+import {MESSAGES_ENABLED} from '#/state/queries/messages/feature-gate'
 import {
   isChatPreferenceName,
   type NotificationSettingsPreferenceName,
@@ -79,7 +80,15 @@ function NotificationSettingsDialogInner({
               {subtitleText}
             </Text>
           </View>
-          {isError ? (
+          {isChat && !MESSAGES_ENABLED ? (
+            <View style={[a.mt_md]}>
+              <Admonition type="info">
+                <Trans>
+                  Chat notification settings are unavailable in this build.
+                </Trans>
+              </Admonition>
+            </View>
+          ) : isError ? (
             <View style={[a.mt_md]}>
               <Admonition type="error">
                 <Trans>Failed to load notification settings.</Trans>

@@ -38,9 +38,9 @@ import {type PostFeedRef} from '#/view/com/posts/PostFeed'
 import {ErrorScreen} from '#/view/com/util/error/ErrorScreen'
 import {FAB} from '#/view/com/util/fab/FAB'
 import {type ListRef} from '#/view/com/util/List'
+import {GuestProfile} from '#/screens/Profile/GuestProfile'
 import {ProfileHeader, ProfileHeaderLoading} from '#/screens/Profile/Header'
 import {getProfileBannerSafeAreaCoverHeight} from '#/screens/Profile/Header/layout'
-import {GuestProfile} from '#/screens/Profile/GuestProfile'
 import {ProfileFeedSection} from '#/screens/Profile/Sections/Feed'
 import {ProfileLabelsSection} from '#/screens/Profile/Sections/Labels'
 import {atoms as a, useBreakpoints, useTheme} from '#/alf'
@@ -264,7 +264,9 @@ function ProfileScreenLoaded({
   const showRepliesTab = hasSession || tab === 'replies'
   const showMediaTab = !hasLabeler
   const showVideosTab = !hasLabeler
-  const showLikesTab = isMe
+  // The engine does not implement getActorLikes, so don't expose a route that
+  // can only fail with MethodNotImplemented.
+  const showLikesTab = false
   const feedGenCount = profile.associated?.feedgens || 0
   const showFeedsTab = isMe || feedGenCount > 0
   const starterPackCount = profile.associated?.starterPacks || 0

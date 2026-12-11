@@ -42,13 +42,13 @@ const AgeAssuranceStateContext = createContext<{
   state: {
     lastInitiatedAt: undefined,
     status: AgeAssuranceStatus.Unknown,
-    access: AgeAssuranceAccess.Full,
+    access: AgeAssuranceAccess.Safe,
   },
   flags: {
-    isAgeRestricted: false,
-    adultContentDisabled: false,
+    isAgeRestricted: true,
+    adultContentDisabled: true,
     chatDisabled: true,
-    groupChatDisabled: false,
+    groupChatDisabled: true,
     hasDeclaredAge: false,
     isDeclaredUnderAdultAge: false,
     isOverRegionMinAccessAge: false,
@@ -85,6 +85,7 @@ function InnerProvider({children}: {children: React.ReactNode}) {
 
   const handleAccessUpdate = useCallback(
     (s: AgeAssuranceState) => {
+      if (s.isLoading) return
       const flags = computeAgeAssuranceFlags({
         state: s,
         regionConfig,

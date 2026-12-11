@@ -7,6 +7,7 @@ import {CHAT_SERVICE} from '#/lib/constants'
 import {createLexClient} from '#/lib/lexClient'
 import {logger} from '#/logger'
 import {STALE} from '#/state/queries/index'
+import {MESSAGES_ENABLED} from '#/state/queries/messages/feature-gate'
 import {createQueryKey, type StructuredQueryKey} from '#/state/queries/util'
 import {useChatClient} from '#/state/session'
 import {chat} from '#/lexicons'
@@ -194,6 +195,12 @@ async function fetchJoinLinkPreviews({
   codes: string[]
   hasSession: boolean
 }) {
+  if (!MESSAGES_ENABLED) {
+    return {
+      joinLinkPreviews: [],
+    } as chat.bsky.group.getJoinLinkPreviews.$OutputBody
+  }
+
   return await (hasSession ? client : getPublicChatClient()).call(
     chat.bsky.group.getJoinLinkPreviews,
     {codes},
@@ -228,9 +235,10 @@ export function useJoinLinkPreviewsQuery({
         throw error
       }
     },
-    enabled: codes != null && codes.length > 0,
+    enabled: MESSAGES_ENABLED && codes != null && codes.length > 0,
     staleTime,
-    initialData,
+    initialData:
+      initialData ?? (!MESSAGES_ENABLED ? {joinLinkPreviews: []} : undefined),
   })
 }
 

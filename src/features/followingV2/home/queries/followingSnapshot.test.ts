@@ -12,7 +12,6 @@ import {
 } from '@tanstack/react-query-persist-client'
 
 import {isQueryPersisted} from '#/state/queries/util'
-import {FALLBACK_MARKER_POST} from '#/features/followingV2/home/api/home'
 import {type app} from '#/lexicons'
 import {
   FOLLOWING_SNAPSHOT_MAX_BYTES,
@@ -119,7 +118,7 @@ function fallbackPage(): FeedPageUnselected {
   return {
     cursor: 'd0',
     source: 'discover',
-    feed: [item('last'), FALLBACK_MARKER_POST, item('discover')],
+    feed: [item('last'), item('discover')],
     fetchedAt: NOW,
   }
 }

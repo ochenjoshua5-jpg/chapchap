@@ -10,14 +10,22 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 
+import {UnsupportedFeatureError} from '#/lib/errors'
 import {
   RQKEY as LIST_MEMBERS_RQKEY,
   RQKEY_ALL as LIST_MEMBERS_ALL_RQKEY,
 } from '#/state/queries/list-members'
 import {usePdsClient, useSession} from '#/state/session'
+import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 import {app} from '#/lexicons'
 import type * as bsky from '#/types/bsky'
 import {RQKEY_WITH_MEMBERSHIP as STARTER_PACKS_WITH_MEMBERSHIPS_RKEY} from './actor-starter-packs'
+
+function assertListsEnabled(nsid: string) {
+  if (CHAPCHAP_DEFERRED_FEATURES_OFF) {
+    throw new UnsupportedFeatureError('lists', {nsid})
+  }
+}
 
 export function useListMembershipAddMutation({
   subject,
@@ -40,6 +48,7 @@ export function useListMembershipAddMutation({
     {listUri: string; actorDid: string}
   >({
     mutationFn: async ({listUri, actorDid}) => {
+      assertListsEnabled('com.atproto.repo.createRecord')
       if (!currentAccount) {
         throw new Error('Not signed in')
       }
@@ -140,6 +149,7 @@ export function useListMembershipRemoveMutation({
     {listUri: string; actorDid: string; membershipUri: string}
   >({
     mutationFn: async ({membershipUri}) => {
+      assertListsEnabled('com.atproto.repo.deleteRecord')
       if (!currentAccount) {
         throw new Error('Not signed in')
       }

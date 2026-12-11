@@ -2,31 +2,31 @@ import {useCallback, useEffect, useRef, useState} from 'react'
 import {Keyboard, TextInput, View} from 'react-native'
 import {Trans, useLingui} from '@lingui/react/macro'
 
-import {requestPasswordReset, signUp} from '#/chapchap-engine/auth-client'
 import {
   ACCESS_CODE_REQUIRED_MESSAGE,
   normalizeAccessCode,
 } from '#/lib/accessCode'
+import {CHAPCHAP_SERVICE} from '#/lib/constants'
+import {useSessionApi} from '#/state/session'
+import {atoms as a, useTheme} from '#/alf'
 import {
   AuthField,
   AuthPasswordField,
   AuthScreen,
   AuthSelectField,
+  authTokens,
   OrDivider,
   PrimaryButton,
   SecondaryButton,
   TextLink,
-  authTokens,
 } from '#/components/auth'
-import {SchoolPickerDialog} from './components/SchoolPickerDialog'
-import {atoms as a, useTheme} from '#/alf'
-import {CHAPCHAP_SERVICE} from '#/lib/constants'
-import {useSessionApi} from '#/state/session'
 import {useDialogControl} from '#/components/Dialog'
 import {At_Stroke2_Corner0_Rounded as AtIcon} from '#/components/icons/At'
 import {Envelope_Stroke2_Corner0_Rounded as EnvelopeIcon} from '#/components/icons/Envelope'
 import {Key_Stroke2_Corner2_Rounded as KeyIcon} from '#/components/icons/Key'
 import {Text} from '#/components/Typography'
+import {requestPasswordReset, signUp} from '#/chapchap-engine/auth-client'
+import {SchoolPickerDialog} from './components/SchoolPickerDialog'
 
 type Mode = 'signin' | 'signup' | 'guest' | 'reset'
 
@@ -341,7 +341,9 @@ export function ChapChapLoginForm({
             setPassword('')
             goToMode('signin')
           }}>
-          <Trans>Back to sign in</Trans>
+          <Text>
+            <Trans>Back to sign in</Trans>
+          </Text>
         </PrimaryButton>
       </AuthScreen>
     )
@@ -366,7 +368,9 @@ export function ChapChapLoginForm({
             setPassword('')
             goToMode('signin')
           }}>
-          <Trans>Back to sign in</Trans>
+          <Text>
+            <Trans>Back to sign in</Trans>
+          </Text>
         </PrimaryButton>
       </AuthScreen>
     )
@@ -427,12 +431,15 @@ export function ChapChapLoginForm({
               <TextLink
                 testID="chapchapForgotPasswordLink"
                 label={l`Forgot password`}
+                accessibilityHint={l`Opens password reset options`}
                 onPress={() => {
                   setError('')
                   setFieldErrors({})
                   goToMode('reset')
                 }}>
-                <Trans>Forgot password?</Trans>
+                <Text>
+                  <Trans>Forgot password?</Trans>
+                </Text>
               </TextLink>
             </View>
           </View>
@@ -445,7 +452,9 @@ export function ChapChapLoginForm({
             loading={processing}
             disabled={processing}
             onPress={onPressSignIn}>
-            <Trans>Sign in</Trans>
+            <Text>
+              <Trans>Sign in</Trans>
+            </Text>
           </PrimaryButton>
 
           <View style={{gap: 16, marginTop: 4}}>
@@ -460,7 +469,9 @@ export function ChapChapLoginForm({
                 setPassword('')
                 goToMode('guest')
               }}>
-              <Trans>Explore with school code</Trans>
+              <Text>
+                <Trans>Explore with school code</Trans>
+              </Text>
             </SecondaryButton>
             <View
               style={[a.flex_row, a.justify_center, a.align_center, {gap: 6}]}>
@@ -470,12 +481,15 @@ export function ChapChapLoginForm({
               <TextLink
                 testID="chapchapCreateAccountLink"
                 label={l`Create account`}
+                accessibilityHint={l`Opens the account creation form`}
                 onPress={() => {
                   setError('')
                   setFieldErrors({})
                   goToMode('signup')
                 }}>
-                <Trans>Create account</Trans>
+                <Text>
+                  <Trans>Create account</Trans>
+                </Text>
               </TextLink>
             </View>
           </View>
@@ -514,7 +528,9 @@ export function ChapChapLoginForm({
             loading={processing}
             disabled={processing}
             onPress={onPressSendReset}>
-            <Trans>Send reset link</Trans>
+            <Text>
+              <Trans>Send reset link</Trans>
+            </Text>
           </PrimaryButton>
         </AuthScreen>
       ) : mode === 'signup' ? (
@@ -623,7 +639,9 @@ export function ChapChapLoginForm({
             loading={processing}
             disabled={processing}
             onPress={onPressSignUp}>
-            <Trans>Create account</Trans>
+            <Text>
+              <Trans>Create account</Trans>
+            </Text>
           </PrimaryButton>
 
           <View
@@ -634,12 +652,15 @@ export function ChapChapLoginForm({
             <TextLink
               testID="chapchapSignInLink"
               label={l`Sign in`}
+              accessibilityHint={l`Returns to the sign-in form`}
               onPress={() => {
                 setError('')
                 setFieldErrors({})
                 goToMode('signin')
               }}>
-              <Trans>Sign in</Trans>
+              <Text>
+                <Trans>Sign in</Trans>
+              </Text>
             </TextLink>
           </View>
         </AuthScreen>
@@ -687,7 +708,9 @@ export function ChapChapLoginForm({
             loading={processing}
             disabled={processing}
             onPress={onPressGuest}>
-            <Trans>Continue as guest</Trans>
+            <Text>
+              <Trans>Continue as guest</Trans>
+            </Text>
           </PrimaryButton>
 
           <View
@@ -698,12 +721,15 @@ export function ChapChapLoginForm({
             <TextLink
               testID="chapchapGuestSignInLink"
               label={l`Sign in`}
+              accessibilityHint={l`Returns to the sign-in form`}
               onPress={() => {
                 setError('')
                 setFieldErrors({})
                 goToMode('signin')
               }}>
-              <Trans>Sign in</Trans>
+              <Text>
+                <Trans>Sign in</Trans>
+              </Text>
             </TextLink>
           </View>
         </AuthScreen>

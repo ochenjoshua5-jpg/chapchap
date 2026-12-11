@@ -6,10 +6,8 @@ import {useModerationOpts} from '#/state/preferences/moderation-opts'
 import {useThreadPreferences} from '#/state/queries/preferences/useThreadPreferences'
 import {
   LINEAR_VIEW_BELOW,
-  LINEAR_VIEW_BF,
   TREE_VIEW_BELOW,
   TREE_VIEW_BELOW_DESKTOP,
-  TREE_VIEW_BF,
 } from '#/state/queries/usePostThread/const'
 import {type PostThreadContextType} from '#/state/queries/usePostThread/context'
 import {
@@ -33,7 +31,7 @@ import {useMergeThreadgateHiddenReplies} from '#/state/threadgate-hidden-replies
 import {useBreakpoints} from '#/alf'
 import {IS_WEB} from '#/env'
 import {app} from '#/lexicons'
-import * as bsky from '#/types/bsky'
+import {feedThreadToItems} from './adapt'
 
 export * from '#/state/queries/usePostThread/context'
 export {useUpdatePostThreadThreadgateQueryCache} from '#/state/queries/usePostThread/queryCache'
@@ -73,62 +71,16 @@ export function usePostThread({anchor}: {anchor?: string}) {
   const query = useQuery<UsePostThreadQueryResult>({
     enabled: isThreadPreferencesLoaded && !!anchor && !!moderationOpts,
     queryKey: postThreadQueryKey,
-    async queryFn(ctx) {
-      const placeholder = getThreadPlaceholder(qc, anchor!)
-      const data = await client.call(app.bsky.unspecced.getPostThreadV2, {
-        anchor: anchor! as AtUriString,
-        branchingFactor: view === 'linear' ? LINEAR_VIEW_BF : TREE_VIEW_BF,
-        below,
-        sort: sort,
+    async queryFn() {
+      const data = await client.call(app.bsky.feed.getPostThread, {
+        uri: anchor! as AtUriString,
+        depth: below,
+        parentHeight: 80,
       })
-
-      const cachedKnownLikers =
-        placeholder &&
-        bsky.isType(app.bsky.unspecced.defs.threadItemPost, placeholder.value)
-          ? placeholder.value.post.viewer?.knownLikers
-          : undefined
-      if (cachedKnownLikers?.actors.length) {
-        const anchorItem = data.thread?.find(item => item.uri === anchor)
-        if (
-          anchorItem &&
-          bsky.isType(
-            app.bsky.unspecced.defs.threadItemPost,
-            anchorItem.value,
-          ) &&
-          !anchorItem.value.post.viewer?.knownLikers?.actors.length
-        ) {
-          anchorItem.value.post.viewer = {
-            ...anchorItem.value.post.viewer,
-            knownLikers: cachedKnownLikers,
-          }
-        }
-      }
-
-      /*
-       * Initialize `ctx.meta` to track if we know we have additional replies
-       * we could fetch once we hit the end.
-       */
-      ctx.meta = ctx.meta || {
-        hasOtherReplies: false,
-      }
-
-      /*
-       * If we know we have additional replies, we'll set this to true.
-       */
-      if (data.hasOtherReplies) {
-        ctx.meta.hasOtherReplies = true
-      }
-
-      /*
-       * The generated views type `threadgate.record` as an opaque lex map and
-       * brand at-uris, so the response is asserted to the exported result type
-       * here; the record swap-in below and every downstream consumer of the
-       * thread read that narrower contract.
-       */
       const result = {
-        thread: data.thread || [],
+        thread: feedThreadToItems(data.thread),
         threadgate: data.threadgate,
-        hasOtherReplies: !!ctx.meta.hasOtherReplies,
+        hasOtherReplies: false,
       } as UsePostThreadQueryResult
 
       const record = getThreadgateRecord(result.threadgate)
@@ -192,10 +144,10 @@ export function usePostThread({anchor}: {anchor?: string}) {
   const additionalItemsQuery = useQuery({
     enabled: additionalQueryEnabled,
     queryKey: postThreadOtherQueryKey,
-    async queryFn() {
-      return await client.call(app.bsky.unspecced.getPostThreadOtherV2, {
-        anchor: anchor! as AtUriString,
-      })
+    queryFn() {
+      return {
+        thread: [] as app.bsky.unspecced.getPostThreadOtherV2.ThreadItem[],
+      }
     },
   })
   const serverOtherThreadItems: ThreadItem[] = useMemo(() => {

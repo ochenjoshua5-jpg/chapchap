@@ -11,6 +11,10 @@ import {
 } from '#/state/queries/trending/useGetTrendsQuery'
 import {getPublicAppviewClient} from '#/state/session/clients'
 import {
+  CHAPCHAP_DEFERRED_FEATURES_OFF,
+  CHAPCHAP_OPTIONAL_INTEGRATIONS_OFF,
+} from '#/env'
+import {
   type TrendingWidgetCopy,
   updateTrendingWidgetSnapshot,
 } from '#/features/trendingWidget/Snapshot'
@@ -29,6 +33,10 @@ type BackgroundConfig = {
 }
 
 TaskManager.defineTask(TASK_NAME, async () => {
+  if (CHAPCHAP_DEFERRED_FEATURES_OFF || CHAPCHAP_OPTIONAL_INTEGRATIONS_OFF) {
+    return BackgroundTask.BackgroundTaskResult.Success
+  }
+
   try {
     const isInstalled = await WidgetInfo.isInstalled('TrendingTopicsWidget')
     if (!isInstalled) {

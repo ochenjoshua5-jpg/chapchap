@@ -41,9 +41,8 @@ import Animated, {
 } from 'react-native-reanimated'
 import {useSafeAreaInsets} from 'react-native-safe-area-context'
 import {scheduleOnUI} from 'react-native-worklets'
-import * as FileSystem from 'expo-file-system'
 import {type ImagePickerAsset} from 'expo-image-picker'
-import {type Client, type UriString} from '@atproto/lex'
+import {type UriString} from '@atproto/lex'
 import {AtUri, type AtUriString} from '@atproto/syntax'
 import {BottomSheetPortalProvider} from '@bsky.app/bottom-sheet'
 import {type RichText} from '@bsky/sdk/richtext'
@@ -55,17 +54,14 @@ import {useQueries, useQuery, useQueryClient} from '@tanstack/react-query'
 import * as apilib from '#/lib/api/index'
 import {EmbeddingDisabledError} from '#/lib/api/resolve'
 import {useAppState} from '#/lib/appState'
-import {retry} from '#/lib/async/retry'
-import {until} from '#/lib/async/until'
+import {isChapchapSurfaceEnabled} from '#/lib/chapchap-surfaces'
 import {
   MAX_DRAFT_GRAPHEME_LENGTH,
   MAX_GRAPHEME_LENGTH,
   SUPPORTED_MIME_TYPES,
   type SupportedMimeTypes,
-  VIDEO_MAX_DURATION_MS,
 } from '#/lib/constants'
 import {useNonReactiveCallback} from '#/lib/hooks/useNonReactiveCallback'
-import {createVideoTelemetry} from '#/lib/media/video/telemetry'
 import {mimeToExt} from '#/lib/media/video/util'
 import {useCallOnce} from '#/lib/once'
 import {type NavigationProp} from '#/lib/routes/types'
@@ -90,6 +86,7 @@ import {
 import {usePreferencesQuery} from '#/state/queries/preferences'
 import {useProfileQuery} from '#/state/queries/profile'
 import {resolveLinkQueryOptions} from '#/state/queries/resolve-link'
+import {postViewToThreadPlaceholder} from '#/state/queries/usePostThread/views'
 import {
   useAppviewClient,
   useChatClient,
@@ -98,7 +95,6 @@ import {
 } from '#/state/session'
 import {useComposerControls} from '#/state/shell/composer'
 import {type ComposerOpts, type OnPostSuccessData} from '#/state/shell/composer'
-import {isChapchapSurfaceEnabled} from '#/lib/chapchap-surfaces'
 import {CharProgress} from '#/view/com/composer/char-progress/CharProgress'
 import {ComposerReplyTo} from '#/view/com/composer/ComposerReplyTo'
 import {DraftsButton} from '#/view/com/composer/drafts/DraftsButton'
@@ -135,6 +131,7 @@ import * as Toast from '#/components/Toast'
 import {Text} from '#/components/Typography'
 import {useAnalytics} from '#/analytics'
 import {
+  CHAPCHAP_DEFERRED_FEATURES_OFF,
   IS_ANDROID,
   IS_IOS,
   IS_IPAD,
@@ -173,12 +170,7 @@ import {
   type PostDraft,
   type ThreadDraft,
 } from './state/composer'
-import {
-  NO_VIDEO,
-  type NoVideoState,
-  processVideo,
-  type VideoState,
-} from './state/video'
+import {NO_VIDEO, type NoVideoState, type VideoState} from './state/video'
 import {videoProgressWithinPhase} from './state/videoProgress'
 import {type TextInputRef} from './text-input/TextInput.types'
 import {getVideoMetadata} from './videos/metadata'
@@ -266,7 +258,6 @@ export const ComposePost = ({
 }: Props & {
   cancelRef?: React.RefObject<CancelRef | null>
 }) => {
-  const {currentAccount} = useSession()
   const t = useTheme()
   const ax = useAnalytics()
   const client = useAppviewClient()
@@ -278,9 +269,8 @@ export const ComposePost = ({
    * that seeds the session's PDS routing, so the audience always matches the host
    * the upload actually reaches; a mismatch would 401 the upload.
    */
-  const currentDispatchUrl = currentAccount!.pdsUrl ?? currentAccount!.service
   const {closeComposer} = useComposerControls()
-  const {t: l, i18n} = useLingui()
+  const {t: l} = useLingui()
   const requireAltTextEnabled = useRequireAltTextEnabled()
   const langPrefs = useLanguagePrefs()
   const setLangPrefs = useLanguagePrefsApi()
@@ -443,98 +433,12 @@ export const ComposePost = ({
   )
 
   const selectVideo = useCallback(
-    async (postId: string, asset: ImagePickerAsset) => {
+    (_postId: string, _asset: ImagePickerAsset) => {
       Toast.show(l`Video and GIF uploads are currently unavailable.`, {
         type: 'warning',
       })
-      return
-      /*
-       * Share-extension deeplinks deliver a video URI without duration, so
-       * probe before we decide whether to compress. The picker and web paste
-       * paths already populate duration upstream. GIFs must skip the probe:
-       * they have no video track, so the iOS prober never resolves or rejects
-       * and the await below would hang forever.
-       */
-      if (
-        asset.duration == null &&
-        IS_NATIVE &&
-        asset.mimeType !== 'image/gif'
-      ) {
-        try {
-          const probed = await getVideoMetadata(asset.uri, asset.mimeType)
-          asset = {
-            ...asset,
-            mimeType: probed.mimeType ?? asset.mimeType,
-            width: probed.width ?? asset.width,
-            height: probed.height ?? asset.height,
-            duration: probed.duration,
-          }
-        } catch (e) {
-          logger.warn('selectVideo: duration probe failed', {safeMessage: e})
-        }
-      }
-
-      const abortController = new AbortController()
-      const telemetry = createVideoTelemetry({
-        asset,
-        signal: abortController.signal,
-        metric: ax.metric,
-      })
-      telemetry.picked()
-      composerDispatch({
-        type: 'update_post',
-        postId: postId,
-        postAction: {
-          type: 'embed_add_video',
-          asset,
-          abortController,
-          telemetry,
-        },
-      })
-
-      /*
-       * Fail early on duration so we don't spend time compressing a video the
-       * server would reject anyway.
-       */
-      // A video with no duration fails this check, which is what we want: it
-      // has not been probed yet and the probe below cannot run.
-      const duration = asset.duration ?? 0
-      if (duration > VIDEO_MAX_DURATION_MS) {
-        composerDispatch({
-          type: 'update_post',
-          postId: postId,
-          postAction: {
-            type: 'embed_update_video',
-            videoAction: {
-              type: 'to_error',
-              error: l`Videos must be 10 minutes or less.`,
-              signal: abortController.signal,
-            },
-          },
-        })
-        return
-      }
-
-      void processVideo(
-        asset,
-        videoAction => {
-          composerDispatch({
-            type: 'update_post',
-            postId: postId,
-            postAction: {
-              type: 'embed_update_video',
-              videoAction,
-            },
-          })
-        },
-        pdsClient,
-        currentDispatchUrl,
-        abortController.signal,
-        i18n,
-        telemetry,
-      )
     },
-    [l, i18n, pdsClient, currentDispatchUrl, composerDispatch, ax.metric],
+    [l],
   )
 
   const onInitVideo = useNonReactiveCallback(() => {
@@ -571,147 +475,12 @@ export const ComposePost = ({
   )
 
   const restoreVideo = useCallback(
-    async (postId: string, videoInfo: RestoredVideo) => {
-      try {
-        logger.debug('restoring video from draft', {
-          postId,
-          videoUri: videoInfo.uri,
-          altText: videoInfo.altText,
-          captionCount: videoInfo.captions.length,
-        })
-
-        let asset: ImagePickerAsset
-
-        if (IS_WEB) {
-          // Web: Convert blob URL to a File, then get video metadata (returns data URL)
-          const response = await fetch(videoInfo.uri)
-          const blob = await response.blob()
-          const file = new File([blob], 'restored-video', {
-            type: videoInfo.mimeType,
-          })
-          asset = await getVideoMetadata(file)
-        } else {
-          let uri = videoInfo.uri
-          if (IS_ANDROID) {
-            // Android: expo-file-system double-encodes filenames with special chars.
-            // The native metadata probe can't handle the double-encoded URI, so
-            // copy it to a temp file with a simple name.
-            const sourceFile = new FileSystem.File(videoInfo.uri)
-            const tempFileName = `draft-video-${Date.now()}.${mimeToExt(videoInfo.mimeType)}`
-            const tempFile = new FileSystem.File(
-              FileSystem.Paths.cache,
-              tempFileName,
-            )
-            await sourceFile.copy(tempFile)
-            logger.debug('restoreVideo: copied to temp file', {
-              source: videoInfo.uri,
-              temp: tempFile.uri,
-            })
-            uri = tempFile.uri
-          }
-          asset = await getVideoMetadata(uri, videoInfo.mimeType)
-        }
-
-        // Start video processing using existing flow
-        const abortController = new AbortController()
-        const telemetry = createVideoTelemetry({
-          asset,
-          signal: abortController.signal,
-          metric: ax.metric,
-        })
-        telemetry.picked()
-        composerDispatch({
-          type: 'update_post',
-          postId,
-          postAction: {
-            type: 'embed_add_video',
-            asset,
-            abortController,
-            telemetry,
-          },
-        })
-
-        if (asset.duration != null && asset.duration > VIDEO_MAX_DURATION_MS) {
-          composerDispatch({
-            type: 'update_post',
-            postId,
-            postAction: {
-              type: 'embed_update_video',
-              videoAction: {
-                type: 'to_error',
-                error: l`Videos must be 10 minutes or less.`,
-                signal: abortController.signal,
-              },
-            },
-          })
-          return
-        }
-
-        // Restore alt text immediately
-        if (videoInfo.altText) {
-          composerDispatch({
-            type: 'update_post',
-            postId,
-            postAction: {
-              type: 'embed_update_video',
-              videoAction: {
-                type: 'update_alt_text',
-                altText: videoInfo.altText,
-                signal: abortController.signal,
-              },
-            },
-          })
-        }
-
-        // Restore captions (web only - captions use File objects)
-        if (IS_WEB && videoInfo.captions.length > 0) {
-          const captionTracks = videoInfo.captions.map(c => ({
-            lang: c.lang,
-            file: new File([c.content], `caption-${c.lang}.vtt`, {
-              type: 'text/vtt',
-            }),
-          }))
-          composerDispatch({
-            type: 'update_post',
-            postId,
-            postAction: {
-              type: 'embed_update_video',
-              videoAction: {
-                type: 'update_captions',
-                updater: () => captionTracks,
-                signal: abortController.signal,
-              },
-            },
-          })
-        }
-
-        // Start video compression and upload
-        void processVideo(
-          asset,
-          videoAction => {
-            composerDispatch({
-              type: 'update_post',
-              postId,
-              postAction: {
-                type: 'embed_update_video',
-                videoAction,
-              },
-            })
-          },
-          pdsClient,
-          currentDispatchUrl,
-          abortController.signal,
-          i18n,
-          telemetry,
-        )
-      } catch (e) {
-        logger.error('Failed to restore video from draft', {
-          postId,
-          error: e,
-        })
-      }
+    (_postId: string, _videoInfo: RestoredVideo) => {
+      Toast.show(l`Video and GIF uploads are currently unavailable.`, {
+        type: 'warning',
+      })
     },
-    [l, i18n, pdsClient, currentDispatchUrl, composerDispatch, ax.metric],
+    [l],
   )
 
   const handleSelectDraft = useCallback(
@@ -1117,74 +886,43 @@ export const ComposePost = ({
     let postSuccessData: OnPostSuccessData
     try {
       logger.info(`composer: posting...`)
-      postUri = (
-        await apilib.post(queryClient, {
-          thread: filteredThread,
-          replyTo: replyTo?.uri,
-          onStateChange: setPublishingStage,
-          langs: currentLanguages,
-          appviewClient: client,
-          chatClient,
-          pdsClient,
-        })
-      ).uris[0]
-
-      // Fire published event for every video that made it into the post.
-      // The status guard upstream ensures each video.telemetry is present and
-      // processing has completed by this point.
-      for (const post of filteredThread.posts) {
-        if (post.embed.media?.type === 'video') {
-          post.embed.media.video.telemetry?.published()
-        }
-      }
+      const posted = await apilib.post(queryClient, {
+        thread: filteredThread,
+        replyTo: replyTo?.uri,
+        onStateChange: setPublishingStage,
+        langs: currentLanguages,
+        appviewClient: client,
+        chatClient,
+        pdsClient,
+      })
+      postUri = posted.uris[0]
 
       /*
-       * Wait for app view to have received the post(s). If this fails, it's
-       * ok, because the post _was_ actually published above.
+       * The engine writes directly to Supabase, so read the new posts through
+       * its supported batch route instead of polling an unsupported V2 thread
+       * endpoint. This data is only used for an optimistic reply insertion.
        */
       try {
-        if (postUri) {
-          logger.info(`composer: waiting for app view`)
-
-          const posts = await retry(
-            5,
-            // The ChapChap engine does not serve getPostThreadV2 (it answers
-            // 501 MethodNotImplemented). Retrying that five times just adds
-            // seconds to every publish, so give up immediately - the post was
-            // already written.
-            (e: unknown) => !/MethodNotImplemented|501/.test(String(e)),
-            async () => {
-              const res = await client.call(
-                app.bsky.unspecced.getPostThreadV2,
-                {
-                  anchor: postUri! as AtUriString,
-                  above: false,
-                  below: filteredThread.posts.length - 1,
-                  branchingFactor: 1,
-                },
-              )
-              if (res.thread.length !== filteredThread.posts.length) {
-                throw new Error(`composer: app view is not ready`)
-              }
-              if (
-                !res.thread.every(p =>
-                  bsky.isType(app.bsky.unspecced.defs.threadItemPost, p.value),
-                )
-              ) {
-                throw new Error(`composer: app view returned non-post items`)
-              }
-              return res.thread
-            },
-            1e3,
-          )
+        if (posted.uris.length) {
+          const data = await client.call(app.bsky.feed.getPosts, {
+            uris: posted.uris as AtUriString[],
+          })
+          if (data.posts.length !== posted.uris.length) {
+            throw new Error(
+              'composer: app view has not returned all written posts',
+            )
+          }
           postSuccessData = {
             replyToUri: replyTo?.uri,
-            posts,
+            posts: data.posts.map((post, index) => ({
+              ...postViewToThreadPlaceholder(post),
+              depth: index + (replyTo ? 1 : 0),
+            })),
           }
         }
-      } catch (waitErr) {
-        logger.info(`composer: waiting for app view failed`, {
-          safeMessage: waitErr,
+      } catch (readErr) {
+        logger.info('composer: reading published posts failed', {
+          safeMessage: readErr,
         })
       }
     } catch (e) {
@@ -1274,24 +1012,8 @@ export const ComposePost = ({
       })
     }
     setLangPrefs.savePostLanguageToHistory(fromPostLanguages(currentLanguages))
-    if (initQuote) {
-      // We want to wait for the quote count to update before we call `onPost`, which will refetch data
-      void whenAppViewReady(client, initQuote.uri, res => {
-        const anchor = res?.thread.at(0)
-        if (
-          bsky.isType(app.bsky.unspecced.defs.threadItemPost, anchor?.value) &&
-          anchor.value.post.quoteCount !== initQuote.quoteCount
-        ) {
-          onPost?.(postUri)
-          onPostSuccess?.(postSuccessData)
-          return true
-        }
-        return false
-      })
-    } else {
-      onPost?.(postUri)
-      onPostSuccess?.(postSuccessData)
-    }
+    onPost?.(postUri)
+    onPostSuccess?.(postSuccessData)
     onClose()
     setTimeout(() => {
       Toast.show(
@@ -1586,7 +1308,7 @@ export const ComposePost = ({
           <Prompt.Outer control={discardPromptControl}>
             <Prompt.Content>
               <Prompt.TitleText>
-                {allPostsWithinLimit ? (
+                {!CHAPCHAP_DEFERRED_FEATURES_OFF && allPostsWithinLimit ? (
                   composerState.draftId ? (
                     <Trans>Save changes?</Trans>
                   ) : (
@@ -1597,7 +1319,11 @@ export const ComposePost = ({
                 )}
               </Prompt.TitleText>
               <Prompt.DescriptionText>
-                {allPostsWithinLimit ? (
+                {CHAPCHAP_DEFERRED_FEATURES_OFF ? (
+                  <Trans>
+                    This post will be discarded and cannot be recovered.
+                  </Trans>
+                ) : allPostsWithinLimit ? (
                   composerState.draftId ? (
                     <Trans>
                       You have unsaved changes to this draft, would you like to
@@ -1614,7 +1340,7 @@ export const ComposePost = ({
               </Prompt.DescriptionText>
             </Prompt.Content>
             <Prompt.Actions>
-              {allPostsWithinLimit && (
+              {!CHAPCHAP_DEFERRED_FEATURES_OFF && allPostsWithinLimit && (
                 <Prompt.Action
                   cta={composerState.draftId ? l`Save changes` : l`Save draft`}
                   onPress={() => void handleSaveDraft()}
@@ -2538,28 +2264,6 @@ function useKeyboardVerticalOffset() {
   }
 
   return keyboardVerticalOffset
-}
-
-async function whenAppViewReady(
-  client: Client,
-  uri: string,
-  fn: (
-    res: app.bsky.unspecced.getPostThreadV2.$OutputBody | undefined,
-    err: unknown,
-  ) => boolean,
-) {
-  await until(
-    5, // 5 tries
-    1e3, // 1s delay between tries
-    fn,
-    () =>
-      client.call(app.bsky.unspecced.getPostThreadV2, {
-        anchor: uri as AtUriString,
-        above: false,
-        below: 0,
-        branchingFactor: 0,
-      }),
-  )
 }
 
 function isEmptyPost(post: PostDraft) {

@@ -36,6 +36,27 @@ describe('ChapChapSession stub XRPC handling', () => {
     warn.mockRestore()
   })
 
+  it('fails closed for unknown built-in feed URIs', async () => {
+    const session = createSession()
+    const feed = encodeURIComponent(
+      'at://chapchap.app/app.bsky.feed.generator/unknown-feed',
+    )
+
+    const res = await session.fetchHandler(
+      `/xrpc/app.bsky.feed.getFeed?feed=${feed}`,
+      {
+        method: 'GET',
+        headers: {'content-type': 'application/json'},
+      },
+    )
+
+    expect(res.status).toBe(404)
+    await expect(res.json()).resolves.toEqual({
+      error: 'NotFound',
+      message: 'NotFound',
+    })
+  })
+
   it('answers unimplemented methods with 501 MethodNotImplemented', async () => {
     const session = createSession()
 
@@ -52,12 +73,42 @@ describe('ChapChapSession stub XRPC handling', () => {
   it('identifies the missing method in the response body', async () => {
     const session = createSession()
 
-    // `com.atproto.repo.applyWrites` is implemented now (see
-    // apply-writes.test.ts), so the unimplemented list no longer includes it.
+    // `repo.getRecord` and `repo.applyWrites` are implemented, so they are
+    // intentionally absent from the unimplemented-method list below.
     for (const nsid of [
       'app.bsky.feed.getFeedGenerator',
-      'app.bsky.graph.getStarterPack',
       'app.bsky.graph.getList',
+      'app.bsky.graph.getLists',
+      'app.bsky.graph.getListsWithMembership',
+      'app.bsky.graph.getListMutes',
+      'app.bsky.graph.getListBlocks',
+      'app.bsky.graph.getActorStarterPacks',
+      'app.bsky.graph.getStarterPacksWithMembership',
+      'app.bsky.graph.searchStarterPacksV2',
+      'app.bsky.graph.getStarterPack',
+      'app.bsky.feed.getActorFeeds',
+      'app.bsky.feed.getPostThreadV2',
+      'app.bsky.draft.getDrafts',
+      'app.bsky.draft.createDraft',
+      'app.bsky.draft.updateDraft',
+      'app.bsky.draft.deleteDraft',
+      'app.bsky.labeler.getServices',
+      'app.bsky.notification.getGroupedNotifications',
+      'app.bsky.notification.getPreferences',
+      'app.bsky.notification.putPreferencesV2',
+      'app.bsky.unspecced.getConfig',
+      'app.bsky.unspecced.getPopularFeedGenerators',
+      'app.bsky.unspecced.getSuggestedFeeds',
+      'app.bsky.unspecced.getTrends',
+      'app.bsky.ageassurance.getConfig',
+      'app.bsky.ageassurance.getState',
+      'app.bsky.ageassurance.begin',
+      'chat.bsky.convo.getLog',
+      'chat.bsky.convo.getUnreadCounts',
+      'chat.bsky.group.getJoinLinkPreviews',
+      'com.atproto.repo.listRecords',
+      'com.atproto.server.getServiceAuth',
+      'tools.ozone.inbox.getUnreadCount',
     ]) {
       const res = await callXrpc(session, nsid)
       expect(res.status).toBe(501)

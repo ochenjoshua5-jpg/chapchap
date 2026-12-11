@@ -1,15 +1,15 @@
 import {sha256} from 'js-sha256'
 
-import {logger} from '#/logger'
 import {
   ACCESS_CODE_LOCKED_MESSAGE,
   ACCESS_CODE_REJECTED_MESSAGE,
   normalizeAccessCode,
 } from '#/lib/accessCode'
 import {assertSupabaseConfig} from '#/lib/supabaseConfig'
+import {logger} from '#/logger'
 import {NETWORK_DID} from './feeds'
-import {jsonResponse, markUserFacing} from './http'
 import {GUEST_HANDLE} from './guest'
+import {jsonResponse, markUserFacing} from './http'
 
 type Fetcher = typeof fetch
 type School = {id: string; handle_suffix: string}

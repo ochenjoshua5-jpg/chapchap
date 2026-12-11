@@ -22,6 +22,7 @@ import {
   RQKEY as CONVO_KEY,
   RQKEY_ROOT as CONVO_RQKEY_ROOT,
 } from './conversation'
+import {MESSAGES_ENABLED} from './feature-gate'
 import {
   RQKEY_PARTIAL as UNREAD_COUNTS_RQKEY_PARTIAL,
   UNREAD_ACCEPTED_CAP,
@@ -123,7 +124,7 @@ export function useListConvosQuery({
   const client = useChatClient()
 
   return useInfiniteQuery({
-    enabled,
+    enabled: MESSAGES_ENABLED && enabled !== false,
     queryKey: RQKEY(status ?? 'all', readState, kind, lockStatus, limit),
     queryFn: async ({pageParam}) => {
       return await client.call(chat.bsky.convo.listConvos, {

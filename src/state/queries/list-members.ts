@@ -11,6 +11,7 @@ import {
 import {STARTER_PACK_MAX_SIZE} from '#/lib/constants'
 import {STALE} from '#/state/queries'
 import {useAppviewClient} from '#/state/session'
+import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 import {app} from '#/lexicons'
 
 const PAGE_SIZE = 30
@@ -42,7 +43,7 @@ export function useListMembersQuery(uri?: string, limit: number = PAGE_SIZE) {
     },
     initialPageParam: undefined,
     getNextPageParam: lastPage => lastPage.cursor,
-    enabled: Boolean(uri),
+    enabled: !CHAPCHAP_DEFERRED_FEATURES_OFF && Boolean(uri),
   })
 }
 
@@ -54,11 +55,13 @@ export function useAllListMembersQuery(uri?: string) {
     queryFn: async () => {
       return getAllListMembers(client, uri!)
     },
-    enabled: Boolean(uri),
+    enabled: !CHAPCHAP_DEFERRED_FEATURES_OFF && Boolean(uri),
   })
 }
 
 export async function getAllListMembers(client: Client, uri: string) {
+  if (CHAPCHAP_DEFERRED_FEATURES_OFF) return []
+
   let cursor: string | undefined
   const listItems: app.bsky.graph.defs.ListItemView[] = []
   const seenCursors = new Set<string>()

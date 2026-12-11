@@ -10,10 +10,10 @@ jest.mock('#/analytics/features/client', () => ({
     >('@growthbook/growthbook')
     return new MockGrowthBook({})
   },
-  refreshGrowthBook: jest.fn(),
+  refreshGrowthBook: () => Promise.resolve(),
 }))
 jest.mock('#/analytics/features/bootstrap', () => ({
-  readFeatureBootstrap: () => Promise.resolve(),
+  readFeatureBootstrap: () => ({}),
 }))
 
 const FEATURE = Features.PostFeedKnownLikersEnable

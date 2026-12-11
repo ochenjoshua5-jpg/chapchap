@@ -4,6 +4,7 @@ import {STALE} from '#/state/queries'
 import {createQueryKey} from '#/state/queries/util'
 import {useChatClient} from '#/state/session'
 import {chat} from '#/lexicons'
+import {MESSAGES_ENABLED} from './feature-gate'
 
 export const RQKEY_ROOT = 'listConvoMembers'
 export const listConvoMembersQueryKey = (convoId: string) =>
@@ -23,6 +24,7 @@ export function useListConvoMembersQuery({
 
   return useQuery({
     queryKey: listConvoMembersQueryKey(convoId),
+    enabled: MESSAGES_ENABLED,
     queryFn: async () => {
       /*
        * Both locals are annotated because the loop is self-referential: `data`

@@ -1,8 +1,8 @@
 jest.unmock('multiformats/cid')
 jest.unmock('multiformats/hashes/hasher')
 
-import {ChapChapSession} from './ChapChapSession'
 import {didForUser} from './auth'
+import {ChapChapSession} from './ChapChapSession'
 import {createChapchapData} from './data'
 
 const URL = 'https://proj.supabase.co'
@@ -14,8 +14,8 @@ const DID = didForUser(USER_ID)
 type Captured = {
   method: string
   path: string
-  query: URLSearchParams
-  body?: any
+  query: Map<string, string>
+  body?: unknown
 }
 type PostRow = {
   id: string
@@ -44,7 +44,7 @@ function makeFetch() {
       query0.set(k, v ? decodeURIComponent(v) : '')
     }
     const method = (init?.method ?? 'GET').toUpperCase()
-    let body: any
+    let body: unknown
     if (init?.body) body = JSON.parse(String(init.body))
     captured.push({method, path, query: query0, body})
 

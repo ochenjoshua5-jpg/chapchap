@@ -16,6 +16,7 @@ export function Logotype({
   return (
     <Text
       accessibilityLabel="ChapChap"
+      accessibilityHint="ChapChap wordmark"
       style={[
         a.font_bold,
         {

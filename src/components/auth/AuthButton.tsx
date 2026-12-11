@@ -107,11 +107,13 @@ export function SecondaryButton({
 export function TextLink({
   testID,
   label,
+  accessibilityHint,
   onPress,
   children,
 }: {
   testID?: string
   label?: string
+  accessibilityHint: string
   onPress: (e: GestureResponderEvent) => void
   children: React.ReactNode
 }) {
@@ -122,6 +124,7 @@ export function TextLink({
       testID={testID}
       accessibilityRole="link"
       accessibilityLabel={label}
+      accessibilityHint={accessibilityHint}
       onPress={onPress}
       style={[
         authTokens.label,

@@ -4,6 +4,7 @@ import {useQuery} from '@tanstack/react-query'
 import {useChatClient, useSession} from '#/state/session'
 import {chat} from '#/lexicons'
 import {STALE} from '..'
+import {MESSAGES_ENABLED} from './feature-gate'
 
 const RQKEY_ROOT = 'convo-availability'
 export const RQKEY = (did: string) => [RQKEY_ROOT, did]
@@ -24,6 +25,6 @@ export function useGetConvoAvailabilityQuery(
       })
     },
     staleTime: STALE.INFINITY,
-    enabled: enabled && hasSession,
+    enabled: MESSAGES_ENABLED && enabled && hasSession,
   })
 }

@@ -17,13 +17,14 @@ import {atoms as a, select, useBreakpoints, useTheme} from '#/alf'
 import {AgeAssuranceRedirectDialog} from '#/components/ageAssurance/AgeAssuranceRedirectDialog'
 import {GlobalAtmosphereFirstActionWelcomeDialog} from '#/components/atmosphere/Dialogs/AtmosphereFirstActionWelcomeDialog'
 import {EmailDialog} from '#/components/dialogs/EmailDialog'
+import {GuestSignupDialog} from '#/components/dialogs/GuestSignup'
 import {LinkWarningDialog} from '#/components/dialogs/LinkWarning'
 import {MutedWordsDialog} from '#/components/dialogs/MutedWords'
 import {NuxDialogs} from '#/components/dialogs/nuxs'
-import {GuestSignupDialog} from '#/components/dialogs/GuestSignup'
 import {SigninDialog} from '#/components/dialogs/Signin'
 import {useWelcomeModal} from '#/components/hooks/useWelcomeModal'
 import {Lightbox} from '#/components/Lightbox'
+import {Loader} from '#/components/Loader'
 import {GlobalReportDialog} from '#/components/moderation/ReportDialog'
 import {
   Outlet as PolicyUpdateOverlayPortalOutlet,
@@ -172,7 +173,11 @@ export function Shell() {
         <Deactivated />
       ) : (
         <>
-          {aa.state.error === 'account-data' ? (
+          {aa.state.isLoading ? (
+            <View style={[a.flex_1, a.align_center, a.justify_center]}>
+              <Loader />
+            </View>
+          ) : aa.state.error === 'account-data' ? (
             <DataUnavailableScreen />
           ) : aa.state.access === aa.Access.None ? (
             <NoAccessScreen />

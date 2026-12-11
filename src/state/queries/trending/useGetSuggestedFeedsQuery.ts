@@ -8,6 +8,10 @@ import {getContentLanguages} from '#/state/preferences/languages'
 import {STALE} from '#/state/queries'
 import {usePreferencesQuery} from '#/state/queries/preferences'
 import {useAppviewClient} from '#/state/session'
+import {
+  CHAPCHAP_DEFERRED_FEATURES_OFF,
+  CHAPCHAP_OPTIONAL_INTEGRATIONS_OFF,
+} from '#/env'
 import {app} from '#/lexicons'
 
 export const DEFAULT_LIMIT = 15
@@ -20,7 +24,11 @@ export function useGetSuggestedFeedsQuery({enabled}: {enabled?: boolean}) {
   const savedFeeds = preferences?.savedFeeds
 
   return useQuery({
-    enabled: !!preferences && enabled !== false,
+    enabled:
+      !CHAPCHAP_DEFERRED_FEATURES_OFF &&
+      !CHAPCHAP_OPTIONAL_INTEGRATIONS_OFF &&
+      !!preferences &&
+      enabled !== false,
     staleTime: STALE.MINUTES.THREE,
     queryKey: createGetSuggestedFeedsQueryKey(),
     queryFn: async () => {

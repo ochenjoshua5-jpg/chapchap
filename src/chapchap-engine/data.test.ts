@@ -2,23 +2,30 @@ jest.unmock('multiformats/cid')
 jest.unmock('multiformats/hashes/hasher')
 
 import {type app} from '#/lexicons'
-
-import {createChapchapData} from './data'
 import {didForUser} from './auth'
+import {createChapchapData} from './data'
+import {feedUri} from './feeds'
 
 const URL = 'https://proj.supabase.co'
 const ANON = 'anon'
 const TOKEN = 'user-token'
 const USER_ID = '11111111-1111-4111-8111-111111111111'
 const SCHOOL_ID = 'school-1'
-const PROFILE: app.bsky.actor.defs.ProfileViewBasic = {
-  $type: 'app.bsky.actor.defs#profileViewBasic',
-  did: 'did:plc:user1',
-  handle: 'alice.naalyass.ug',
-  displayName: 'Alice',
-}
 
 type Captured = {method: string; path: string; body?: unknown; token?: string}
+type JsonRecord = Record<string, unknown>
+
+function firstBodyRow<T>(call?: Captured): T | undefined {
+  return (call?.body as T[] | undefined)?.at(0)
+}
+
+function rowsFromBody(body: unknown): JsonRecord[] {
+  if (!Array.isArray(body)) return []
+  return (body as unknown[]).flatMap(row => {
+    if (typeof row !== 'object' || row === null || Array.isArray(row)) return []
+    return [row as JsonRecord]
+  })
+}
 
 function pathOf(input: RequestInfo | URL): string {
   const s = typeof input === 'string' ? input : String(input)
@@ -38,26 +45,17 @@ function queryParam(input: RequestInfo | URL, name: string): string | null {
 
 function makeFetch() {
   const captured: Captured[] = []
-  const posts: Record<string, any> = {}
+  const posts: Record<string, JsonRecord> = {}
   const likes: Record<string, boolean> = {}
   const reposts: Record<string, boolean> = {}
   const follows: Record<string, boolean> = {}
-  const blobs: Record<string, any> = {}
-  let preferences: Record<string, any> = {}
+  const blobs: Record<string, JsonRecord> = {}
+  let preferences: Record<string, unknown> = {}
 
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const path = pathOf(input)
     const method = (init?.method ?? 'GET').toUpperCase()
-    const headers = init?.headers
-    let token: string | undefined
-    if (headers && typeof (headers as any).get === 'function') {
-      token = (headers as any).get('authorization')
-    } else if (headers && typeof headers === 'object') {
-      const key = Object.keys(headers).find(
-        k => k.toLowerCase() === 'authorization',
-      )
-      if (key) token = (headers as Record<string, string>)[key]
-    }
+    const token = new Headers(init?.headers).get('authorization') ?? undefined
     let body: unknown
     if (init?.body) body = JSON.parse(String(init.body))
     captured.push({method, path, body, token})
@@ -94,8 +92,8 @@ function makeFetch() {
       return ok(rows)
     }
     if (path.startsWith('/rest/v1/chapchap_preferences') && method === 'POST') {
-      for (const row of body as any[]) {
-        preferences[row.key] = row.value
+      for (const row of rowsFromBody(body)) {
+        if (typeof row.key === 'string') preferences[row.key] = row.value
       }
       return ok([])
     }
@@ -104,9 +102,10 @@ function makeFetch() {
       return ok(all)
     }
     if (path.startsWith('/rest/v1/chapchap_posts') && method === 'POST') {
-      const ids = (body as any[]).map(row => {
-        posts[row.id] = row
-        return row.id
+      const ids = rowsFromBody(body).map(row => {
+        const id = typeof row.id === 'string' ? row.id : ''
+        posts[id] = row
+        return id
       })
       return ok(ids.map(id => ({id})))
     }
@@ -117,18 +116,20 @@ function makeFetch() {
     }
     if (path.startsWith('/rest/v1/chapchap_posts') && method === 'DELETE') {
       const id = queryParam(input, 'id')?.replace('eq.', '')
-      delete posts[id]
+      if (id) delete posts[id]
       return ok([{id}])
     }
     if (path.startsWith('/rest/v1/chapchap_post_likes') && method === 'GET') {
-      const rows = Object.entries(likes).map(([k, v]) => ({
-        post_id: k,
+      const rows = Object.keys(likes).map(postId => ({
+        post_id: postId,
         created_at: '2026-12-07T00:00:00Z',
       }))
       return ok(rows)
     }
     if (path.startsWith('/rest/v1/chapchap_post_likes') && method === 'POST') {
-      for (const row of body as any[]) likes[row.post_id] = true
+      for (const row of rowsFromBody(body)) {
+        if (typeof row.post_id === 'string') likes[row.post_id] = true
+      }
       return ok([])
     }
     if (
@@ -141,8 +142,8 @@ function makeFetch() {
     }
     if (path.startsWith('/rest/v1/chapchap_post_reposts') && method === 'GET') {
       return ok(
-        Object.entries(reposts).map(([k, v]) => ({
-          post_id: k,
+        Object.keys(reposts).map(postId => ({
+          post_id: postId,
           created_at: '2026-12-07T00:00:00Z',
         })),
       )
@@ -151,7 +152,9 @@ function makeFetch() {
       path.startsWith('/rest/v1/chapchap_post_reposts') &&
       method === 'POST'
     ) {
-      for (const row of body as any[]) reposts[row.post_id] = true
+      for (const row of rowsFromBody(body)) {
+        if (typeof row.post_id === 'string') reposts[row.post_id] = true
+      }
       return ok([])
     }
     if (
@@ -166,7 +169,9 @@ function makeFetch() {
       return ok([])
     }
     if (path.startsWith('/rest/v1/chapchap_follows') && method === 'POST') {
-      for (const row of body as any[]) follows[row.followed_id] = true
+      for (const row of rowsFromBody(body)) {
+        if (typeof row.followed_id === 'string') follows[row.followed_id] = true
+      }
       return ok([])
     }
     if (path.startsWith('/rest/v1/chapchap_follows') && method === 'DELETE') {
@@ -193,7 +198,9 @@ function makeFetch() {
       return ok([])
     }
     if (path.startsWith('/rest/v1/chapchap_blobs') && method === 'POST') {
-      for (const row of body as any[]) blobs[row.path] = row
+      for (const row of rowsFromBody(body)) {
+        if (typeof row.path === 'string') blobs[row.path] = row
+      }
       return ok([])
     }
     return new Response('not found', {status: 404})
@@ -249,11 +256,7 @@ function makeGuestFetch() {
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const path = pathOf(input)
     const method = (init?.method ?? 'GET').toUpperCase()
-    const headers = init?.headers
-    let token: string | undefined
-    if (headers && typeof (headers as any).get === 'function') {
-      token = (headers as any).get('authorization')
-    }
+    const token = new Headers(init?.headers).get('authorization') ?? undefined
     let body: unknown
     if (init?.body) body = JSON.parse(String(init.body))
     captured.push({method, path, body, token})
@@ -305,7 +308,7 @@ const POST_RECORD: app.bsky.feed.post.Main = {
 describe('ChapChap Supabase data layer', () => {
   it('getPreferences and putPreferences round-trip', async () => {
     const m = makeFetch()
-    globalThis.fetch = m.fetch as any
+    globalThis.fetch = m.fetch
     const data = createChapchapData(URL, ANON)
     const prefs: app.bsky.actor.defs.Preferences = [
       {$type: 'app.bsky.actor.defs#savedFeedsPrefV2', items: []},
@@ -321,7 +324,7 @@ describe('ChapChap Supabase data layer', () => {
 
   it('creates, reads, likes, reposts, follows, and deletes records', async () => {
     const m = makeFetch()
-    globalThis.fetch = m.fetch as any
+    globalThis.fetch = m.fetch
     const data = createChapchapData(URL, ANON)
 
     const created = await data.createRecord(
@@ -332,25 +335,28 @@ describe('ChapChap Supabase data layer', () => {
       new RegExp(`^at://${didForUser(USER_ID)}/app.bsky.feed.post/`),
     )
     expect(created.cid).toBeTruthy()
-    const postId = created.uri.split('/').pop()!
     const postCall = m.captured.find(
       c => c.path.includes('chapchap_posts') && c.method === 'POST',
     )
-    expect(postCall!.body[0].text).toBe('Hello ChapChap')
-    expect(postCall!.token).toBe(`Bearer ${TOKEN}`)
+    expect(firstBodyRow<{text: string}>(postCall)?.text).toBe('Hello ChapChap')
+    expect(postCall?.token).toBe(`Bearer ${TOKEN}`)
 
     // getPosts
     const got = await data.getPosts({uris: [created.uri]}, TOKEN)
     expect(got.posts.length).toBe(1)
-    expect(got.posts[0].record.text).toBe('Hello ChapChap')
-    expect(got.posts[0].author.handle).toBe('alice.naalyass.ug')
-    expect(got.posts[0].viewer.like).toBeUndefined()
-    expect(got.posts[0].viewer.repost).toBeUndefined()
+    const fetchedPost = got.posts.at(0)
+    expect(fetchedPost?.record.text).toBe('Hello ChapChap')
+    expect(fetchedPost?.author.handle).toBe('alice.naalyass.ug')
+    expect(fetchedPost?.viewer?.like).toBeUndefined()
+    expect(fetchedPost?.viewer?.repost).toBeUndefined()
 
     // like
     const likeRecord: app.bsky.feed.like.Main = {
       $type: 'app.bsky.feed.like',
-      subject: {__atproto_ref__: {cid: created.uri.split('/').pop()!}},
+      subject: {
+        uri: created.uri as app.bsky.feed.like.Main['subject']['uri'],
+        cid: created.cid,
+      },
       createdAt: '2026-12-07T10:01:00Z',
     }
     await data.createRecord(
@@ -363,7 +369,7 @@ describe('ChapChap Supabase data layer', () => {
     expect(likeCall).toBeTruthy()
 
     const got2 = await data.getPosts({uris: [created.uri]}, TOKEN)
-    expect(got2.posts[0].viewer.like).not.toBeNull()
+    expect(got2.posts.at(0)?.viewer?.like).toBeTruthy()
 
     // unlike
     await data.deleteRecord(
@@ -378,7 +384,10 @@ describe('ChapChap Supabase data layer', () => {
     // repost
     const repostRecord: app.bsky.feed.repost.Main = {
       $type: 'app.bsky.feed.repost',
-      subject: {__atproto_ref__: {cid: created.uri.split('/').pop()!}},
+      subject: {
+        uri: created.uri as app.bsky.feed.repost.Main['subject']['uri'],
+        cid: created.cid,
+      },
       createdAt: '2026-12-07T10:02:00Z',
     }
     await data.createRecord(
@@ -386,7 +395,7 @@ describe('ChapChap Supabase data layer', () => {
       TOKEN,
     )
     const got3 = await data.getPosts({uris: [created.uri]}, TOKEN)
-    expect(got3.posts[0].viewer.repost).not.toBeNull()
+    expect(got3.posts.at(0)?.viewer?.repost).toBeTruthy()
 
     // follow
     const followRecord: app.bsky.graph.follow.Main = {
@@ -401,7 +410,9 @@ describe('ChapChap Supabase data layer', () => {
     const followCall = m.captured.find(
       c => c.path.includes('chapchap_follows') && c.method === 'POST',
     )
-    expect(followCall!.body[0].followed_id).toBe('did:plc:bob')
+    expect(firstBodyRow<{followed_id: string}>(followCall)?.followed_id).toBe(
+      'did:plc:bob',
+    )
 
     // delete own post
     await data.deleteRecord(
@@ -414,9 +425,20 @@ describe('ChapChap Supabase data layer', () => {
     expect(postDel).toBeTruthy()
   })
 
+  it('rejects unknown custom feeds before querying posts', async () => {
+    const m = makeFetch()
+    globalThis.fetch = m.fetch
+    const data = createChapchapData(URL, ANON)
+
+    await expect(
+      data.getFeed({feed: feedUri('unknown-feed')}, TOKEN),
+    ).rejects.toThrow('NotFound')
+    expect(m.captured).toEqual([])
+  })
+
   it('getTimeline returns posts from the same network', async () => {
     const m = makeFetch()
-    globalThis.fetch = m.fetch as any
+    globalThis.fetch = m.fetch
     const data = createChapchapData(URL, ANON)
     const tl = await data.getTimeline({}, TOKEN)
     expect(Array.isArray(tl.feed)).toBe(true)
@@ -426,7 +448,7 @@ describe('ChapChap Supabase data layer', () => {
 
   it('getProfile returns the profile with school/role labels', async () => {
     const m = makeFetch()
-    globalThis.fetch = m.fetch as any
+    globalThis.fetch = m.fetch
     const data = createChapchapData(URL, ANON)
     const view = await data.getProfile({actor: 'alice.naalyass.ug'}, TOKEN)
     expect(view.handle).toBe('alice.naalyass.ug')
@@ -437,7 +459,7 @@ describe('ChapChap Supabase data layer', () => {
 
   it('searchActorsTypeahead filters by handle', async () => {
     const m = makeFetch()
-    globalThis.fetch = m.fetch as any
+    globalThis.fetch = m.fetch
     const data = createChapchapData(URL, ANON)
     const res = await data.searchActorsTypeahead(
       {term: 'alice', limit: 5},
@@ -449,7 +471,7 @@ describe('ChapChap Supabase data layer', () => {
 
   it('listNotifications and getUnreadCount round-trip', async () => {
     const m = makeFetch()
-    globalThis.fetch = m.fetch as any
+    globalThis.fetch = m.fetch
     const data = createChapchapData(URL, ANON)
     const listed = await data.listNotifications({limit: 10}, TOKEN)
     expect(Array.isArray(listed.notifications)).toBe(true)
@@ -460,7 +482,7 @@ describe('ChapChap Supabase data layer', () => {
 
   it('uploadBlob stores base64 bytes and returns a blob ref', async () => {
     const m = makeFetch()
-    globalThis.fetch = m.fetch as any
+    globalThis.fetch = m.fetch
     const data = createChapchapData(URL, ANON)
     const bytes = new Uint8Array([1, 2, 3, 4])
     const blob = await data.uploadBlob(TOKEN, {
@@ -474,10 +496,16 @@ describe('ChapChap Supabase data layer', () => {
     const up = m.captured.find(
       c => c.path.includes('chapchap_blobs') && c.method === 'POST',
     )
-    expect(up!.body[0].bytes).toBe('AQIDBA==')
-    expect(up!.body[0].size).toBe(4)
-    expect(up!.body[0].owner_id).toBe(USER_ID)
-    expect(up!.body[0].path).toMatch(
+    const uploadedBlob = firstBodyRow<{
+      bytes: string
+      size: number
+      owner_id: string
+      path: string
+    }>(up)
+    expect(uploadedBlob?.bytes).toBe('AQIDBA==')
+    expect(uploadedBlob?.size).toBe(4)
+    expect(uploadedBlob?.owner_id).toBe(USER_ID)
+    expect(uploadedBlob?.path).toMatch(
       new RegExp(`^${USER_ID}/[a-f0-9]{64}\\.png$`),
     )
   })
@@ -485,7 +513,7 @@ describe('ChapChap Supabase data layer', () => {
   describe('guest sessions', () => {
     it('reads the network timeline without a profile', async () => {
       const m = makeGuestFetch()
-      globalThis.fetch = m.fetch as any
+      globalThis.fetch = m.fetch
       const data = createChapchapData(URL, ANON)
 
       const tl = await data.getTimeline({}, 'guest-token')
@@ -506,7 +534,7 @@ describe('ChapChap Supabase data layer', () => {
 
     it('reads network profiles but has no profile of its own', async () => {
       const m = makeGuestFetch()
-      globalThis.fetch = m.fetch as any
+      globalThis.fetch = m.fetch
       const data = createChapchapData(URL, ANON)
 
       const view = await data.getProfile(
@@ -526,7 +554,7 @@ describe('ChapChap Supabase data layer', () => {
 
     it('returns empty preferences and notifications instead of failing', async () => {
       const m = makeGuestFetch()
-      globalThis.fetch = m.fetch as any
+      globalThis.fetch = m.fetch
       const data = createChapchapData(URL, ANON)
 
       // The new-account defaults, including the saved feeds pref, so the client
@@ -545,7 +573,7 @@ describe('ChapChap Supabase data layer', () => {
 
     it('never reaches a write endpoint', async () => {
       const m = makeGuestFetch()
-      globalThis.fetch = m.fetch as any
+      globalThis.fetch = m.fetch
       const data = createChapchapData(URL, ANON)
 
       await expect(

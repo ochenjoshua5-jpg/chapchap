@@ -18,7 +18,7 @@ import {InlineLinkText} from '#/components/Link'
 import {Text} from '#/components/Typography'
 import {useAnalytics} from '#/analytics'
 
-type SegmentedControlOptions = typeof CHAPCHAP_SERVICE | 'custom'
+type SegmentedControlOptions = string
 
 export function ServerInputDialog({
   control,
@@ -91,7 +91,7 @@ function DialogInner({
     formRef,
     () => ({
       getFormState: () => {
-        let url
+        let url: string
         if (fixedOption === 'custom') {
           url = customAddress.trim().toLowerCase()
           if (!url) {

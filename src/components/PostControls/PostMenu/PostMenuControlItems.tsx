@@ -2,6 +2,7 @@ import {Platform} from 'react-native'
 import {AtUri} from '@atproto/syntax'
 import {useLingui} from '@lingui/react/macro'
 
+import {isChapchapSurfaceEnabled} from '#/lib/chapchap-surfaces'
 import {useHaptics} from '#/lib/haptics'
 import {useOpenComposer} from '#/lib/hooks/useOpenComposer'
 import {makeProfileLink} from '#/lib/routes/links'
@@ -24,7 +25,6 @@ import {useAnalytics} from '#/analytics'
 import {IS_WEB} from '#/env'
 import {useFeedItemFeedback} from '#/features/feedFeedback'
 import {type app} from '#/lexicons'
-import {isChapchapSurfaceEnabled} from '#/lib/chapchap-surfaces'
 import {usePostBookmark} from '../BookmarkButton'
 
 /**

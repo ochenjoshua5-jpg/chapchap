@@ -48,7 +48,7 @@ import {Loader} from '#/components/Loader'
 import * as Toast from '#/components/Toast'
 import {Text} from '#/components/Typography'
 import {useAnalytics} from '#/analytics'
-import {IS_IOS} from '#/env'
+import {CHAPCHAP_DEFERRED_FEATURES_OFF, IS_IOS} from '#/env'
 import {type app} from '#/lexicons'
 
 export type PostInteractionSettingsFormProps = {
@@ -703,6 +703,8 @@ export function usePrefetchPostInteractionSettings({
   const getPost = useGetPost()
 
   return useCallback(async () => {
+    if (CHAPCHAP_DEFERRED_FEATURES_OFF) return
+
     try {
       await Promise.all([
         queryClient.prefetchQuery({

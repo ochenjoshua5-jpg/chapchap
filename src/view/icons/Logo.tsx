@@ -11,24 +11,34 @@ type Props = {
   style?: TextProps['style']
 } & Omit<SvgProps, 'style'>
 
-export const Logo = forwardRef<View, Props>(function LogoImpl(props, ref) {
-  const {allowVariants: _allowVariants, fill: _fill, style, ...rest} = props
-  const styles = flatten(style)
-  // @ts-expect-error width may be passed as string or number
-  const size = parseInt(rest.width || 32, 10)
+export const Logo = forwardRef<React.ComponentRef<typeof View>, Props>(
+  function LogoImpl(props, ref) {
+    const {allowVariants: _allowVariants, fill: _fill, style, ...rest} = props
+    const styles = flatten(style)
+    // @ts-expect-error width may be passed as string or number
+    const size = parseInt(rest.width || 32, 10)
 
-  return (
-    <View
-      ref={ref}
-      style={[{width: size, height: size, borderRadius: size * 0.22, overflow: 'hidden'}, styles]}>
-      <Image
-        source={require('../../../assets/chapchap/splash-icon.png')}
-        accessibilityLabel="ChapChap"
-        accessibilityHint=""
-        accessibilityIgnoresInvertColors
-        contentFit="contain"
-        style={{width: size, height: size}}
-      />
-    </View>
-  )
-})
+    return (
+      <View
+        ref={ref}
+        style={[
+          {
+            width: size,
+            height: size,
+            borderRadius: size * 0.22,
+            overflow: 'hidden',
+          },
+          styles,
+        ]}>
+        <Image
+          source={require('../../../assets/chapchap/splash-icon.png')}
+          accessibilityLabel="ChapChap"
+          accessibilityHint=""
+          accessibilityIgnoresInvertColors
+          contentFit="contain"
+          style={{width: size, height: size}}
+        />
+      </View>
+    )
+  },
+)

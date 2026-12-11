@@ -9,6 +9,10 @@ import {getContentLanguages} from '#/state/preferences/languages'
 import {STALE} from '#/state/queries'
 import {usePreferencesQuery} from '#/state/queries/preferences'
 import {useAppviewClient} from '#/state/session'
+import {
+  CHAPCHAP_DEFERRED_FEATURES_OFF,
+  CHAPCHAP_OPTIONAL_INTEGRATIONS_OFF,
+} from '#/env'
 import {app} from '#/lexicons'
 
 export type QueryProps = {
@@ -29,7 +33,10 @@ export function useGetSuggestedUsersForSeeMoreQuery(props: QueryProps = {}) {
   const {data: preferences} = usePreferencesQuery()
 
   return useQuery({
-    enabled: props.enabled ?? true,
+    enabled:
+      !CHAPCHAP_DEFERRED_FEATURES_OFF &&
+      !CHAPCHAP_OPTIONAL_INTEGRATIONS_OFF &&
+      (props.enabled ?? true),
     staleTime: STALE.MINUTES.THREE,
     queryKey: createGetSuggestedUsersForSeeMoreQueryKey({
       category: props.category,

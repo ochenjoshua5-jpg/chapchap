@@ -10,14 +10,14 @@ import {CenteredView} from './Views'
 
 interface Props {
   children?: ReactNode
-  renderError?: (error: any) => ReactNode
+  renderError?: (error: unknown) => ReactNode
   getErrorMetadata?: (error: Error) => Metadata
   style?: StyleProp<ViewStyle>
 }
 
 interface State {
   hasError: boolean
-  error: any
+  error: unknown
 }
 
 export class ErrorBoundary extends Component<Props, State> {
@@ -26,7 +26,7 @@ export class ErrorBoundary extends Component<Props, State> {
     error: undefined,
   }
 
-  public static getDerivedStateFromError(error: Error): State {
+  public static getDerivedStateFromError(error: unknown): State {
     return {hasError: true, error}
   }
 
@@ -62,9 +62,15 @@ export class ErrorBoundary extends Component<Props, State> {
  * the screen itself is reportable without a debugger attached. Kept short
  * because it is rendered as a text block.
  */
-function formatErrorDetails(error: any): string {
-  const message = error?.toString?.() ?? String(error)
-  const stack: string = typeof error?.stack === 'string' ? error.stack : ''
+function formatErrorDetails(error: unknown): string {
+  const message = String(error)
+  const stack =
+    error !== null &&
+    typeof error === 'object' &&
+    'stack' in error &&
+    typeof error.stack === 'string'
+      ? error.stack
+      : ''
   if (!stack) return message
   // Drop the duplicated first line of the stack (message + location).
   const frames = stack.startsWith(message)

@@ -6,12 +6,14 @@ import {
 } from '@tanstack/react-query'
 
 import {until} from '#/lib/async/until'
+import {UnsupportedFeatureError} from '#/lib/errors'
 import {isNetworkError} from '#/lib/strings/errors'
 import {matchXrpcError} from '#/lib/xrpc-error'
 import {useAppviewClient, useChatClient} from '#/state/session'
 import {type ComposerState} from '#/view/com/composer/state/composer'
 import {useAnalytics} from '#/analytics'
 import {getDeviceId} from '#/analytics/identifiers'
+import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 import {app} from '#/lexicons'
 import * as bsky from '#/types/bsky'
 import {composerStateToDraft, draftViewToSummary} from './api'
@@ -19,6 +21,12 @@ import {logger} from './logger'
 import * as storage from './storage'
 
 const DRAFTS_QUERY_KEY = ['drafts']
+
+function assertDraftsEnabled(nsid: string) {
+  if (CHAPCHAP_DEFERRED_FEATURES_OFF) {
+    throw new UnsupportedFeatureError('drafts', {nsid})
+  }
+}
 
 /**
  * Hook to list all drafts for the current account
@@ -29,6 +37,7 @@ export function useDraftsQuery() {
 
   return useInfiniteQuery({
     queryKey: DRAFTS_QUERY_KEY,
+    enabled: !CHAPCHAP_DEFERRED_FEATURES_OFF,
     queryFn: async ({pageParam}) => {
       // Ensure media cache is populated before checking which media exists
       await storage.ensureMediaCachePopulated()
@@ -141,6 +150,11 @@ export function useSaveDraftMutation() {
       localRefPaths: Map<string, string>
       originalLocalRefs: Set<string> | undefined
     }> => {
+      assertDraftsEnabled(
+        existingDraftId
+          ? 'app.bsky.draft.updateDraft'
+          : 'app.bsky.draft.createDraft',
+      )
       // Convert composer state to server draft format
       const {draft: apiDraft, localRefPaths} = await composerStateToDraft(
         {appviewClient: client, chatClient},
@@ -270,6 +284,7 @@ export function useDeleteDraftMutation() {
       draftId: string
       draft: app.bsky.draft.defs.Draft
     }) => {
+      assertDraftsEnabled('app.bsky.draft.deleteDraft')
       // Delete from server first - if this fails, we keep local media for retry
       await client.call(app.bsky.draft.deleteDraft, {id: draftId})
     },
@@ -316,6 +331,7 @@ export function useCleanupPublishedDraftMutation() {
       draftId: string
       originalLocalRefs: Set<string>
     }) => {
+      assertDraftsEnabled('app.bsky.draft.deleteDraft')
       logger.debug('cleaning up published draft', {
         draftId,
         mediaFileCount: originalLocalRefs.size,

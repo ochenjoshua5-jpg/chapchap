@@ -10,7 +10,11 @@ import {
   makeRecordUri,
 } from '#/lib/strings/url-helpers'
 import {usePreferencesQuery} from '#/state/queries/preferences'
-import {IS_DEV, LIVE_EVENTS_URL} from '#/env'
+import {
+  CHAPCHAP_OPTIONAL_INTEGRATIONS_OFF,
+  IS_DEV,
+  LIVE_EVENTS_URL,
+} from '#/env'
 import {useLiveEventPreferences} from '#/features/liveEvents/preferences'
 import {type LiveEventsWorkerResponse} from '#/features/liveEvents/types'
 import {useDevMode} from '#/storage/hooks/dev-mode'
@@ -23,6 +27,7 @@ export const DEFAULT_LIVE_EVENTS = {
 }
 
 async function fetchLiveEvents(): Promise<LiveEventsWorkerResponse | null> {
+  if (CHAPCHAP_OPTIONAL_INTEGRATIONS_OFF) return DEFAULT_LIVE_EVENTS
   try {
     const res = await fetch(`${LIVE_EVENTS_URL}/config`)
     if (!res.ok) return null
@@ -46,7 +51,11 @@ export function Provider({children}: React.PropsWithChildren<{}>) {
 
   const {data, refetch} = useQuery(
     {
-      // keep this, prefectching handles initial load
+      enabled: !CHAPCHAP_OPTIONAL_INTEGRATIONS_OFF,
+      initialData: CHAPCHAP_OPTIONAL_INTEGRATIONS_OFF
+        ? DEFAULT_LIVE_EVENTS
+        : undefined,
+      // keep this, prefetching handles initial load
       staleTime: 1000 * 15,
       queryKey: liveEventsQueryKey,
       refetchInterval: 1000 * 60 * 5, // refetch every 5 minutes

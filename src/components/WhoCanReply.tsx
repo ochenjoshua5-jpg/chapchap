@@ -24,7 +24,7 @@ import {TinyChevronBottom_Stroke2_Corner0_Rounded as TinyChevronDownIcon} from '
 import {InlineLinkText} from '#/components/Link'
 import {Text} from '#/components/Typography'
 import {useAnalytics} from '#/analytics'
-import {IS_NATIVE, IS_WEB} from '#/env'
+import {CHAPCHAP_DEFERRED_FEATURES_OFF, IS_NATIVE, IS_WEB} from '#/env'
 import {app} from '#/lexicons'
 import * as bsky from '#/types/bsky'
 
@@ -52,6 +52,7 @@ export function WhoCanReply({
   const {t: l} = useLingui()
   const infoDialogControl = useDialogControl()
   const editDialogControl = useDialogControl()
+  const canEdit = isThreadAuthor && !CHAPCHAP_DEFERRED_FEATURES_OFF
 
   /*
    * `WhoCanReply` is only used for root posts atm, in case this changes
@@ -93,6 +94,7 @@ export function WhoCanReply({
       Keyboard.dismiss()
     }
     if (isThreadAuthor) {
+      if (!canEdit) return
       ax.metric('thread:click:editOwnThreadgate', {})
 
       // wait on prefetch if it manages to resolve in under 200ms
@@ -116,9 +118,10 @@ export function WhoCanReply({
   return (
     <>
       <Button
-        label={isThreadAuthor ? l`Edit who can reply` : l`Who can reply`}
+        label={canEdit ? l`Edit who can reply` : l`Who can reply`}
+        disabled={isThreadAuthor && !canEdit}
         onPress={onPressOpen}
-        {...(isThreadAuthor
+        {...(canEdit
           ? IS_WEB
             ? {onHoverIn: prefetch}
             : {onPressIn: prefetch}
@@ -173,7 +176,7 @@ export function WhoCanReply({
                 {description}
               </Text>
 
-              {isThreadAuthor && (
+              {canEdit && (
                 <TinyChevronDownIcon
                   width={8}
                   fill={plain ? plainColor : t.palette.primary_500}
@@ -184,14 +187,14 @@ export function WhoCanReply({
         }}
       </Button>
 
-      {isThreadAuthor ? (
+      {canEdit ? (
         <PostInteractionSettingsDialog
           postUri={post.uri}
           rootPostUri={rootUri}
           control={editDialogControl}
           initialThreadgateView={post.threadgate}
         />
-      ) : (
+      ) : isThreadAuthor ? null : (
         <WhoCanReplyDialog
           control={infoDialogControl}
           post={post}

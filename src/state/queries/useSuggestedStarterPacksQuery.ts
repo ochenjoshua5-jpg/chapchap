@@ -8,6 +8,7 @@ import {getContentLanguages} from '#/state/preferences/languages'
 import {STALE} from '#/state/queries'
 import {usePreferencesQuery} from '#/state/queries/preferences'
 import {useAppviewClient} from '#/state/session'
+import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 import {app} from '#/lexicons'
 
 export const createSuggestedStarterPacksQueryKey = (interests?: string[]) => [
@@ -27,7 +28,8 @@ export function useSuggestedStarterPacksQuery({
   const contentLangs = getContentLanguages().join(',')
 
   return useQuery({
-    enabled: !!preferences && enabled !== false,
+    enabled:
+      !CHAPCHAP_DEFERRED_FEATURES_OFF && !!preferences && enabled !== false,
     staleTime: STALE.MINUTES.THREE,
     queryKey: createSuggestedStarterPacksQueryKey(overrideInterests),
     queryFn: async () => {

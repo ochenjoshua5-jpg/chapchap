@@ -1,5 +1,4 @@
 import {useCallback, useEffect, useMemo, useState} from 'react'
-import {DeferredFeatureNotFound} from '#/components/UnsupportedFeature'
 import {useAnimatedRef} from 'react-native-reanimated'
 import {useLingui} from '@lingui/react/macro'
 import {useIsFocused} from '@react-navigation/native'
@@ -38,6 +37,7 @@ import {EditBig_Stroke2_Corner2_Rounded as EditBigIcon} from '#/components/icons
 import {HashtagWide_Stroke1_Corner0_Rounded as HashtagWideIcon} from '#/components/icons/Hashtag'
 import * as Layout from '#/components/Layout'
 import {PostFeedSkeleton} from '#/components/PostFeedSkeleton'
+import {DeferredFeatureNotFound} from '#/components/UnsupportedFeature'
 import {IS_NATIVE} from '#/env'
 import {FeedFeedbackProvider, useFeedFeedback} from '#/features/feedFeedback'
 import {app} from '#/lexicons'

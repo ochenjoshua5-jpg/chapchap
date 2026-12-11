@@ -2,6 +2,7 @@ import {type Client} from '@atproto/lex'
 import {AtUri, type AtUriString, type HandleString} from '@atproto/syntax'
 
 import {IMAGE_SIZE_CONFIG_2K_1MB} from '#/lib/constants'
+import {UnsupportedFeatureError} from '#/lib/errors'
 import {getLinkMeta, type LinkMeta} from '#/lib/link-meta/link-meta'
 import {createLinkPreviewTelemetry} from '#/lib/link-meta/linkPreviewTelemetry'
 import {resolveShortLink} from '#/lib/link-meta/resolve-short-link'
@@ -24,6 +25,7 @@ import {
 import {type ComposerImage} from '#/state/gallery'
 import {createComposerImage} from '#/state/gallery'
 import {type ChatInvitePreview} from '#/state/queries/join-links'
+import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 import {type Gif} from '#/features/gifPicker/types'
 import {app, chat, com} from '#/lexicons'
 import {createGIFDescription} from '../gif-alt-text'
@@ -131,6 +133,11 @@ export async function resolveLink(
     }
   }
   if (isBskyCustomFeedUrl(uri)) {
+    if (CHAPCHAP_DEFERRED_FEATURES_OFF) {
+      throw new UnsupportedFeatureError('custom feeds', {
+        nsid: 'app.bsky.feed.getFeedGenerator',
+      })
+    }
     uri = convertBskyAppUrlIfNeeded(uri)
     const [_0, handleOrDid, _1, rkey] = uri.split('/').filter(Boolean)
     const did = await fetchDid(handleOrDid)
@@ -149,6 +156,11 @@ export async function resolveLink(
     }
   }
   if (isBskyListUrl(uri)) {
+    if (CHAPCHAP_DEFERRED_FEATURES_OFF) {
+      throw new UnsupportedFeatureError('lists', {
+        nsid: 'app.bsky.graph.getList',
+      })
+    }
     uri = convertBskyAppUrlIfNeeded(uri)
     const [_0, handleOrDid, _1, rkey] = uri.split('/').filter(Boolean)
     const did = await fetchDid(handleOrDid)
@@ -168,6 +180,11 @@ export async function resolveLink(
   }
   const chatInviteCode = getChatInviteCodeFromUrl(uri)
   if (chatInviteCode) {
+    if (CHAPCHAP_DEFERRED_FEATURES_OFF) {
+      throw new UnsupportedFeatureError('messages', {
+        nsid: 'chat.bsky.group.getJoinLinkPreviews',
+      })
+    }
     const data = await chatClient.call(chat.bsky.group.getJoinLinkPreviews, {
       codes: [chatInviteCode],
     })
@@ -179,6 +196,11 @@ export async function resolveLink(
     }
   }
   if (isBskyStartUrl(uri) || isBskyStarterPackUrl(uri)) {
+    if (CHAPCHAP_DEFERRED_FEATURES_OFF) {
+      throw new UnsupportedFeatureError('starter packs', {
+        nsid: 'app.bsky.graph.getStarterPack',
+      })
+    }
     const parsed = parseStarterPackUri(uri)
     if (!parsed) {
       throw new Error(

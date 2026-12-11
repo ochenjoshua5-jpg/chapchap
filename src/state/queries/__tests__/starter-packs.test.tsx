@@ -11,6 +11,11 @@ import {useAppviewClient, usePdsClient} from '#/state/session'
 import {type app} from '#/lexicons'
 import {useReferenceListOptOutMutation} from '../starter-packs'
 
+jest.mock('#/env', () => ({
+  ...jest.requireActual<typeof import('#/env')>('#/env'),
+  CHAPCHAP_DEFERRED_FEATURES_OFF: false,
+}))
+
 jest.mock('#/lib/async/until', () => ({
   until: jest.fn(),
 }))

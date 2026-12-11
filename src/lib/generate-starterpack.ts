@@ -6,10 +6,12 @@ import {useLingui} from '@lingui/react'
 import {useMutation} from '@tanstack/react-query'
 
 import {until} from '#/lib/async/until'
+import {UnsupportedFeatureError} from '#/lib/errors'
 import {sanitizeDisplayName} from '#/lib/strings/display-names'
 import {sanitizeHandle} from '#/lib/strings/handles'
 import {enforceLen} from '#/lib/strings/helpers'
 import {useAppviewClient, usePdsClient} from '#/state/session'
+import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 import {app, com} from '#/lexicons'
 import type * as bsky from '#/types/bsky'
 
@@ -26,6 +28,11 @@ export const createStarterPackList = async ({
   profiles: bsky.profile.AnyProfileView[]
   client: Client
 }): Promise<{uri: string; cid: string}> => {
+  if (CHAPCHAP_DEFERRED_FEATURES_OFF) {
+    throw new UnsupportedFeatureError('lists', {
+      nsid: 'com.atproto.repo.applyWrites',
+    })
+  }
   if (profiles.length === 0) throw new Error('No profiles given')
 
   const list = await client.create(app.bsky.graph.list, {
@@ -62,6 +69,12 @@ export function useGenerateStarterPackMutation({
 
   return useMutation<{uri: string; cid: string}, Error, void>({
     mutationFn: async () => {
+      if (CHAPCHAP_DEFERRED_FEATURES_OFF) {
+        throw new UnsupportedFeatureError('starter packs', {
+          nsid: 'app.bsky.graph.getActorStarterPacks',
+        })
+      }
+
       let profile: app.bsky.actor.defs.ProfileViewDetailed | undefined
       let profiles: app.bsky.actor.defs.ProfileView[] | undefined
 

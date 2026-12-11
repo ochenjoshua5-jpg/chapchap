@@ -11,6 +11,7 @@ import {
 } from '#/state/queries/preferences'
 import {createQueryKey} from '#/state/queries/util'
 import {useAppviewClient, usePdsClient} from '#/state/session'
+import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 import {app} from '#/lexicons'
 
 const labelerInfoQueryKeyRoot = 'labeler-info'
@@ -37,7 +38,7 @@ export function useLabelerInfoQuery({
 }) {
   const client = useAppviewClient()
   return useQuery({
-    enabled: !!did && enabled !== false,
+    enabled: !CHAPCHAP_DEFERRED_FEATURES_OFF && !!did && enabled !== false,
     queryKey: labelerInfoQueryKey(did as string),
     queryFn: async () => {
       const res = await client.call(app.bsky.labeler.getServices, {
@@ -52,7 +53,7 @@ export function useLabelerInfoQuery({
 export function useLabelersInfoQuery({dids}: {dids: string[]}) {
   const client = useAppviewClient()
   return useQuery({
-    enabled: !!dids.length,
+    enabled: !CHAPCHAP_DEFERRED_FEATURES_OFF && !!dids.length,
     queryKey: labelersInfoQueryKey(dids),
     queryFn: async () => {
       const res = await client.call(app.bsky.labeler.getServices, {
@@ -66,7 +67,7 @@ export function useLabelersInfoQuery({dids}: {dids: string[]}) {
 export function useLabelersDetailedInfoQuery({dids}: {dids: string[]}) {
   const client = useAppviewClient()
   return useQuery({
-    enabled: !!dids.length,
+    enabled: !CHAPCHAP_DEFERRED_FEATURES_OFF && !!dids.length,
     queryKey: createLabelersDetailedInfoQueryKey(dids),
     gcTime: GCTIME.INFINITY,
     staleTime: STALE.MINUTES.ONE,

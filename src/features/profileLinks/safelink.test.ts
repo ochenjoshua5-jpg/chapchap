@@ -16,8 +16,13 @@ describe('checkSafelink', () => {
     const fetch = respond({action: 'block'})
     await expect(checkSafelink('https://scam.com/x')).resolves.toBe('block')
     expect(fetch).toHaveBeenCalledWith(
-      'https://go.bsky.app/safelink/check?u=https%3A%2F%2Fscam.com%2Fx',
-      expect.anything(),
+      `${process.env.EXPO_PUBLIC_SUPABASE_URL}/functions/v1/safelink/check?u=https%3A%2F%2Fscam.com%2Fx`,
+      expect.objectContaining({
+        headers: {
+          apikey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY}`,
+        },
+      }),
     )
   })
 

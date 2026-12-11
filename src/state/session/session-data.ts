@@ -1,6 +1,4 @@
-import {
-  type SessionData,
-} from '@atproto/lex-password-session'
+import {type SessionData} from '@atproto/lex-password-session'
 import {jwtDecode} from 'jwt-decode'
 
 import {CHAPCHAP_SERVICE} from '#/lib/constants'

@@ -6,7 +6,7 @@ export type ApiThreadItem =
   | app.bsky.unspecced.getPostThreadV2.ThreadItem
   | app.bsky.unspecced.getPostThreadOtherV2.ThreadItem
 
-export const postThreadQueryKeyRoot = 'post-thread-v2' as const
+export const postThreadQueryKeyRoot = 'post-thread' as const
 
 export const createPostThreadQueryKey = (props: PostThreadParams) =>
   [postThreadQueryKeyRoot, props] as const

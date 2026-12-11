@@ -7,8 +7,8 @@ import {
 } from '#/lib/accessCode'
 import {assertSupabaseConfig} from '#/lib/supabaseConfig'
 import {describeAuthFailure, didForUser, NETWORK_ERROR_MESSAGE} from './auth'
-import {userFacingError} from './http'
 import {GUEST_HANDLE} from './guest'
+import {userFacingError} from './http'
 
 export type ChapchapSchool = {id: string; name: string; handle_suffix: string}
 export type ChapchapSession = {

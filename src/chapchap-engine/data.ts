@@ -1,9 +1,3 @@
-import {sha256} from 'js-sha256'
-import {CID} from 'multiformats/cid'
-import {create as createMultihashDigest} from 'multiformats/hashes/digest'
-import * as Hasher from 'multiformats/hashes/hasher'
-
-import {type app, type com} from '#/lexicons'
 import {
   type AtUriString,
   type DatetimeString,
@@ -11,14 +5,19 @@ import {
   type HandleString,
   toDatetimeString,
 } from '@atproto/syntax'
+import {sha256} from 'js-sha256'
+import {CID} from 'multiformats/cid'
+import {create as createMultihashDigest} from 'multiformats/hashes/digest'
+import * as Hasher from 'multiformats/hashes/hasher'
 
+import {type app, type com} from '#/lexicons'
+import {didForUser} from './auth'
 import {
   defaultSavedFeeds,
+  getChapChapFeed,
   getFeedGenerators as engineGetFeedGenerators,
-  feedUri,
   NETWORK_DID,
 } from './feeds'
-import {didForUser} from './auth'
 import {GUEST_HANDLE, GUEST_READ_ONLY_MESSAGE} from './guest'
 
 type ProfileRow = {
@@ -162,10 +161,6 @@ async function request<T>(
   }
   if (res.status === 204) return undefined as T
   return (await res.json()) as T
-}
-
-async function currentUserId(c: ReturnType<typeof cfg>, accessToken: string) {
-  return (await currentUser(c, accessToken)).id
 }
 
 /** The Supabase auth user behind an access token. */
@@ -747,12 +742,7 @@ async function cidFor(record: unknown): Promise<string> {
 
 function subjectRefId(subject: unknown): string | null {
   if (!subject || typeof subject !== 'object') return null
-  const s = subject as Record<string, unknown>
-  const ref = s.__atproto_ref__
-  if (ref && typeof ref === 'object' && 'cid' in ref)
-    return (ref as {cid: string}).cid
-  if (typeof s.cid === 'string') return s.cid
-  return null
+  return postIdFromUri((subject as {uri?: unknown}).uri)
 }
 
 /** A row of `chapchap_blobs` as PostgREST serialises it. */
@@ -1079,7 +1069,8 @@ export function createChapchapData(
       const profile = await profileForUser(c, accessToken)
       const now = toDatetimeString(new Date())
       const upserts = preferences.map(pref => {
-        const key = (pref as any).$type as string
+        const key = pref.$type
+        if (!key) throw new Error('Preference type is required')
         const value: Record<string, unknown> = {...pref}
         delete value.$type
         return {profile_id: profile.id, key, value, updated_at: now}
@@ -1469,26 +1460,38 @@ export function createChapchapData(
         []
       for (const row of rows || []) {
         const actor = byActor.get(row.actor_id)
-        const actorDid = actor ? didForUser(actor.id) : undefined
+        if (!actor) continue
+
+        let reason: app.bsky.notification.listNotifications.Notification['reason']
+        switch (row.kind) {
+          case 'like':
+          case 'repost':
+          case 'follow':
+          case 'reply':
+            reason = row.kind
+            break
+          default:
+            continue
+        }
+
+        const actorDid = didForUser(actor.id)
         notifications.push({
           $type:
             'app.bsky.notification.listNotifications#notification' as const,
           cid: `urn:sha256:${row.id}`,
-          uri: `at://${actorDid ?? 'did:plc:unknown'}/app.bsky.feed.post/${row.id}`,
-          author: actor
-            ? {
-                $type: 'app.bsky.actor.defs#profileView' as const,
-                did: actorDid!,
-                handle: actor.handle,
-                displayName: actor.display_name || undefined,
-                labels: profileLabels(actor, schools[actor.school_id] ?? ''),
-                verification: verificationStateFor(actor),
-                createdAt: actor.created_at,
-                indexedAt: actor.created_at,
-              }
-            : (undefined as any),
+          uri: `at://${actorDid}/app.bsky.feed.post/${row.id}`,
+          author: {
+            $type: 'app.bsky.actor.defs#profileView' as const,
+            did: actorDid,
+            handle: actor.handle as HandleString,
+            displayName: actor.display_name || undefined,
+            labels: profileLabels(actor, schools[actor.school_id] ?? ''),
+            verification: verificationStateFor(actor),
+            createdAt: actor.created_at as DatetimeString,
+            indexedAt: actor.created_at as DatetimeString,
+          },
           isRead: Boolean(row.read_at),
-          reason: row.kind as any,
+          reason,
           record: {},
           indexedAt: row.created_at as DatetimeString,
         })
@@ -1640,7 +1643,6 @@ export function createChapchapData(
         rows.length === limit
           ? (rows[rows.length - 1]?.created_at ?? undefined)
           : undefined
-      const byId = new Map((rows || []).map(r => [r.id, r]))
       const authorIds2 = new Set((rows || []).map(r => r.author_id))
       const authors = await request<ProfileRow[]>(
         c,
@@ -1668,28 +1670,28 @@ export function createChapchapData(
       }: {feed: string; limit?: number; cursor?: string},
       accessToken: string,
     ) {
+      const feedDefinition = getChapChapFeed(feed)
+      if (!feedDefinition) throw new Error('NotFound')
+
       const viewer = await viewerFor(c, accessToken)
       const viewerDid = didForUser(viewer.userId)
-      const isNetwork = feed === feedUri('all-naalya')
-      const isCampus = feed === feedUri('my-campus')
+      const isCampus = feedDefinition.id === 'my-campus'
       const topic =
-        feed === feedUri('official-notices')
+        feedDefinition.id === 'official-notices'
           ? 'announcements'
-          : feed === feedUri('uneb-study-vault')
+          : feedDefinition.id === 'uneb-study-vault'
             ? 'study-tips'
             : undefined
       let query = `/rest/v1/chapchap_posts?select=*&order=created_at.desc&limit=${limit}`
       if (isCampus)
         query += `&author_id=eq.${encodeURIComponent(viewer.userId)}`
-      else if (!isNetwork && topic)
-        query += `&feed_topic=eq.${encodeURIComponent(topic)}`
+      else if (topic) query += `&feed_topic=eq.${encodeURIComponent(topic)}`
       if (cursor) query += `&created_at=lt.${encodeURIComponent(cursor)}`
       const rows = await request<PostRow[]>(c, query, {}, accessToken)
       const nextCursor =
         rows.length === limit
           ? (rows[rows.length - 1]?.created_at ?? undefined)
           : undefined
-      const byId = new Map((rows || []).map(r => [r.id, r]))
       const authorIds = new Set((rows || []).map(r => r.author_id))
       const authors = await request<ProfileRow[]>(
         c,
@@ -1715,7 +1717,6 @@ export function createChapchapData(
         limit = 50,
         cursor,
         filter = 'posts_with_replies',
-        includePins = false,
       }: {
         actor: string
         limit?: number
@@ -1739,7 +1740,6 @@ export function createChapchapData(
       )
       if (!rows?.[0]) throw new Error('Actor not found')
       const target = rows[0]
-      const targetDid = didForUser(target.id)
       let query = `/rest/v1/chapchap_posts?select=*&author_id=eq.${encodeURIComponent(target.id)}&order=created_at.desc&limit=${limit}`
       if (filter === 'posts_no_replies')
         query += `&reply_to_id=is.null&root_id=is.null`
@@ -1763,11 +1763,7 @@ export function createChapchapData(
 
     /** Get a post thread. */
     async getPostThread(
-      {
-        uri,
-        depth = 6,
-        parentHeight = 80,
-      }: {uri: string; depth?: number; parentHeight?: number},
+      {uri}: {uri: string; depth?: number; parentHeight?: number},
       accessToken: string,
     ) {
       const viewer = await viewerFor(c, accessToken)

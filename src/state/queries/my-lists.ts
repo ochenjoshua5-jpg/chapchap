@@ -3,6 +3,7 @@ import {type QueryClient, useQuery} from '@tanstack/react-query'
 import {accumulate} from '#/lib/async/accumulate'
 import {STALE} from '#/state/queries'
 import {useAppviewClient, useSession} from '#/state/session'
+import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 import {app} from '#/lexicons'
 
 export type MyListsFilter =
@@ -83,7 +84,7 @@ export function useMyListsQuery(filter: MyListsFilter) {
       }
       return lists
     },
-    enabled: !!currentAccount,
+    enabled: !!currentAccount && !CHAPCHAP_DEFERRED_FEATURES_OFF,
   })
 }
 

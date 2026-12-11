@@ -6,7 +6,9 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 
+import {UnsupportedFeatureError} from '#/lib/errors'
 import {logger} from '#/logger'
+import {MESSAGES_ENABLED} from '#/state/queries/messages/feature-gate'
 import {useAppviewClient, useChatClient} from '#/state/session'
 import * as Toast from '#/components/Toast'
 import {app, chat} from '#/lexicons'
@@ -86,7 +88,7 @@ export function useChatNotificationSettingsQuery({
       const data = await client.call(chat.bsky.notification.getPreferences)
       return chatPreferencesForSettings(data.preferences)
     },
-    enabled,
+    enabled: MESSAGES_ENABLED && enabled !== false,
   })
 }
 export function useNotificationSettingsUpdateMutation() {
@@ -101,6 +103,15 @@ export function useNotificationSettingsUpdateMutation() {
   return useMutation({
     mutationFn: async (update: NotificationSettingsUpdate) => {
       const {appUpdate, chatUpdate} = splitNotificationSettingsUpdate(update)
+      if (
+        !MESSAGES_ENABLED &&
+        hasUpdates(chatUpdate) &&
+        !hasUpdates(appUpdate)
+      ) {
+        throw new UnsupportedFeatureError('messages', {
+          nsid: 'chat.bsky.notification.putPreferences',
+        })
+      }
       await Promise.all([
         hasUpdates(appUpdate)
           ? appviewClient.call(
@@ -108,7 +119,7 @@ export function useNotificationSettingsUpdateMutation() {
               appUpdate,
             )
           : undefined,
-        hasUpdates(chatUpdate)
+        MESSAGES_ENABLED && hasUpdates(chatUpdate)
           ? chatClient.call(chat.bsky.notification.putPreferences, chatUpdate)
           : undefined,
       ])
@@ -119,7 +130,9 @@ export function useNotificationSettingsUpdateMutation() {
     onError: e => {
       logger.error('Could not update notification settings', {message: e})
       void queryClient.invalidateQueries({queryKey: RQKEY_APP})
-      void queryClient.invalidateQueries({queryKey: RQKEY_CHAT})
+      if (MESSAGES_ENABLED) {
+        void queryClient.invalidateQueries({queryKey: RQKEY_CHAT})
+      }
       Toast.show(t`Could not update notification settings`, {
         type: 'error',
       })
@@ -143,7 +156,7 @@ function optimisticUpdateNotificationSettings(
     )
   }
 
-  if (hasUpdates(chatUpdate)) {
+  if (MESSAGES_ENABLED && hasUpdates(chatUpdate)) {
     queryClient.setQueryData(
       RQKEY_CHAT,
       (old?: ChatNotificationSettingsPreferences) => {

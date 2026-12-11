@@ -5,9 +5,9 @@ import {t} from '@lingui/core/macro'
 import {UnsupportedFeatureError} from '#/lib/errors'
 import {sanitizeDisplayName} from '#/lib/strings/display-names'
 import {sanitizeHandle} from '#/lib/strings/handles'
+import {type FeedSourceInfo} from '#/state/queries/feed'
 import type {app} from '#/lexicons'
 import {router} from '#/routes'
-import {type FeedSourceInfo} from '#/state/queries/feed'
 
 /**
  * Hydration helpers for feed sources (feed generators and lists).

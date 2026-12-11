@@ -4,6 +4,7 @@ import {AtUri, type AtUriString, type HandleString} from '@atproto/syntax'
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query'
 
 import {networkRetry, retry} from '#/lib/async/retry'
+import {UnsupportedFeatureError} from '#/lib/errors'
 import {isRecordNotFoundError} from '#/lib/xrpc-error'
 import {logger} from '#/logger'
 import {updatePostShadow} from '#/state/cache/post-shadow'
@@ -16,8 +17,17 @@ import {
   POSTGATE_COLLECTION,
 } from '#/state/queries/postgate/util'
 import {usePdsClient} from '#/state/session'
+import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 import {app, com} from '#/lexicons'
 import * as bsky from '#/types/bsky'
+
+function assertPostgateRecordsEnabled() {
+  if (CHAPCHAP_DEFERRED_FEATURES_OFF) {
+    throw new UnsupportedFeatureError('embed controls', {
+      nsid: 'com.atproto.repo.getRecord',
+    })
+  }
+}
 
 export async function getPostgateRecord({
   pdsClient,
@@ -26,6 +36,7 @@ export async function getPostgateRecord({
   pdsClient: Client
   postUri: string
 }): Promise<app.bsky.feed.postgate.Main | undefined> {
+  assertPostgateRecordsEnabled()
   const urip = new AtUri(postUri)
 
   if (!urip.host.startsWith('did:')) {
@@ -85,6 +96,7 @@ export async function writePostgateRecord({
   postUri: string
   postgate: app.bsky.feed.postgate.Main
 }) {
+  assertPostgateRecordsEnabled()
   const postUrip = new AtUri(postUri)
 
   await networkRetry(2, () =>
@@ -131,6 +143,7 @@ export function usePostgateQuery({postUri}: {postUri: string}) {
   return useQuery({
     staleTime: STALE.SECONDS.THIRTY,
     queryKey: createPostgateQueryKey(postUri),
+    enabled: !CHAPCHAP_DEFERRED_FEATURES_OFF,
     async queryFn() {
       return await getPostgateRecord({pdsClient, postUri}).then(
         res => res ?? null,
@@ -180,6 +193,7 @@ export function useToggleQuoteDetachmentMutation() {
       quoteUri: AtUriString
       action: 'detach' | 'reattach'
     }) => {
+      assertPostgateRecordsEnabled()
       // cache here since post shadow mutates original object
       prevEmbed.current = post.embed
 

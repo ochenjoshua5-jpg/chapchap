@@ -1,7 +1,7 @@
 import {createContext, useContext} from 'react'
 import {QueryClient, useQuery} from '@tanstack/react-query'
 
-import {APP_CONFIG_URL} from '#/env'
+import {APP_CONFIG_URL, CHAPCHAP_OPTIONAL_INTEGRATIONS_OFF} from '#/env'
 
 const qc = new QueryClient()
 const appConfigQueryKey = ['app-config']
@@ -29,6 +29,7 @@ export const DEFAULT_APP_CONFIG_RESPONSE: AppConfigResponse = {
 let fetchAppConfigPromise: Promise<AppConfigResponse> | undefined
 
 async function fetchAppConfig(): Promise<AppConfigResponse | null> {
+  if (CHAPCHAP_OPTIONAL_INTEGRATIONS_OFF) return DEFAULT_APP_CONFIG_RESPONSE
   try {
     if (!fetchAppConfigPromise) {
       fetchAppConfigPromise = (async () => {
@@ -50,6 +51,10 @@ const Context = createContext<AppConfigResponse>(DEFAULT_APP_CONFIG_RESPONSE)
 export function Provider({children}: React.PropsWithChildren<{}>) {
   const {data} = useQuery<AppConfigResponse | null>(
     {
+      enabled: !CHAPCHAP_OPTIONAL_INTEGRATIONS_OFF,
+      initialData: CHAPCHAP_OPTIONAL_INTEGRATIONS_OFF
+        ? DEFAULT_APP_CONFIG_RESPONSE
+        : undefined,
       staleTime: Infinity,
       queryKey: appConfigQueryKey,
       refetchInterval: query => {

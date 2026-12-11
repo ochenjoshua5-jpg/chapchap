@@ -9,12 +9,11 @@ import {
   createBskyTopicsHeader,
   isBlueskyOwnedFeed,
 } from '#/lib/api/feed/utils'
-import {getPublicAppviewClient} from '#/state/session/clients'
-import {createLexClient} from '#/lib/lexClient'
 import {
   getAppLanguageAsContentLanguage,
   getContentLanguages,
 } from '#/state/preferences/languages'
+import {getPublicAppviewClient} from '#/state/session/clients'
 import {app} from '#/lexicons'
 import {type FeedAPI, type FeedAPIResponse} from './types'
 

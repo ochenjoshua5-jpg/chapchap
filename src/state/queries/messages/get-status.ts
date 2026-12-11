@@ -4,6 +4,7 @@ import {useChatClient, useSession} from '#/state/session'
 import {chat} from '#/lexicons'
 import {STALE} from '..'
 import {createQueryKey} from '../util'
+import {MESSAGES_ENABLED} from './feature-gate'
 
 const chatActorStatusQueryKey = () =>
   createQueryKey('chat-actor-status', {}, {persistedVersion: 1})
@@ -19,6 +20,6 @@ export function useChatActorStatusQuery() {
     queryFn: async () => {
       return await client.call(chat.bsky.actor.getStatus)
     },
-    enabled: hasSession,
+    enabled: hasSession && MESSAGES_ENABLED,
   })
 }

@@ -3,23 +3,11 @@ import {type BlobRef, type Client} from '@atproto/lex'
 import {type I18n} from '@lingui/core'
 import {msg} from '@lingui/core/macro'
 
-import {AbortError} from '#/lib/async/cancelable'
-import {VIDEO_MAX_SIZE_MB} from '#/lib/constants'
-import {compressVideo} from '#/lib/media/video/compress'
-import {UploadLimitError, VideoTooLargeError} from '#/lib/media/video/errors'
-import {MultipartUploadError} from '#/lib/media/video/multipart/api'
 import {type VideoTelemetry} from '#/lib/media/video/telemetry'
 import {type CompressedVideo} from '#/lib/media/video/types'
-import {uploadVideo} from '#/lib/media/video/upload'
-import {createTokenlessVideoServiceClient} from '#/lib/media/video/util'
-import {isNetworkError} from '#/lib/strings/errors'
-import {logger} from '#/logger'
+import {videoUploadUnavailable} from '#/lib/media/video/unavailable'
 import {app} from '#/lexicons'
-import {
-  advanceVideoProgress,
-  didSkipVideoCompression,
-  videoProgressForPhase,
-} from './videoProgress'
+import {advanceVideoProgress, videoProgressForPhase} from './videoProgress'
 
 type CaptionsTrack = {lang: string; file: File}
 
@@ -282,275 +270,28 @@ export function videoReducer(
   return state
 }
 
-function trunc2dp(num: number) {
-  return Math.trunc(num * 100) / 100
-}
-
-export async function processVideo(
-  asset: ImagePickerAsset,
+/** Refuse video processing locally until ChapChap provides a video backend. */
+export function processVideo(
+  _asset: ImagePickerAsset,
   dispatch: (action: VideoAction) => void,
-  client: Client,
-  dispatchUrl: string | URL,
+  _client: Client,
+  _dispatchUrl: string | URL,
   signal: AbortSignal,
   i18n: I18n,
   telemetry: VideoTelemetry,
-) {
-  let video: CompressedVideo | undefined
+): Promise<void> {
   try {
-    telemetry.compressStarted()
-    video = await compressVideo(asset, {
-      onProgress: num => {
-        dispatch({type: 'update_progress', progress: trunc2dp(num), signal})
-      },
+    if (signal.aborted) return Promise.resolve()
+
+    const error = videoUploadUnavailable()
+    telemetry.uploadFailed(error)
+    dispatch({
+      type: 'to_error',
+      error: i18n._(msg`Video and GIF uploads are currently unavailable.`),
       signal,
-      onProbe: metadata => telemetry.probed(metadata),
     })
-  } catch (e) {
-    const message = getCompressErrorMessage(e, i18n)
-    if (message !== null) {
-      telemetry.compressFailed(e)
-      dispatch({
-        type: 'to_error',
-        error: message,
-        signal,
-      })
-    }
-    return
+    return Promise.resolve()
+  } catch (error) {
+    return Promise.reject(error)
   }
-  if (video.passthroughReason) {
-    telemetry.compressSkipped({
-      size: video.size,
-      mimeType: video.mimeType,
-      skipReason: video.passthroughReason,
-    })
-  } else {
-    telemetry.compressCompleted({size: video.size, mimeType: video.mimeType})
-  }
-  dispatch({
-    type: 'compressing_to_uploading',
-    video,
-    compressionSkipped: didSkipVideoCompression(video.passthroughReason),
-    signal,
-  })
-
-  let uploadResponse: app.bsky.video.defs.JobStatus | undefined
-  try {
-    telemetry.uploadStarted(video.size)
-    uploadResponse = await uploadVideo({
-      video,
-      client,
-      dispatchUrl,
-      signal,
-      i18n,
-      setProgress: p => {
-        dispatch({type: 'update_progress', progress: p, signal})
-      },
-    })
-  } catch (e) {
-    const message = getUploadErrorMessage(e, i18n)
-    if (message !== null) {
-      telemetry.uploadFailed(e)
-      dispatch({
-        type: 'to_error',
-        error: message,
-        signal,
-      })
-    }
-    return
-  }
-
-  const jobId = uploadResponse.jobId
-  telemetry.uploadCompleted(jobId)
-  telemetry.processingStarted(jobId)
-  dispatch({
-    type: 'uploading_to_processing',
-    jobId,
-    signal,
-  })
-
-  let pollFailures = 0
-  while (true) {
-    if (signal.aborted) {
-      return // Exit async loop
-    }
-
-    const videoClient = createTokenlessVideoServiceClient()
-    let status: app.bsky.video.defs.JobStatus | undefined
-    let blob: BlobRef | undefined
-    try {
-      const response = await videoClient.call(app.bsky.video.getJobStatus, {
-        jobId,
-      })
-      status = response.jobStatus
-      pollFailures = 0
-
-      if (status.state === 'JOB_STATE_COMPLETED') {
-        blob = status.blob
-        if (!blob) {
-          throw new Error('Job completed, but did not return a blob')
-        }
-      } else if (status.state === 'JOB_STATE_FAILED') {
-        throw new Error(status.error ?? 'Job failed to process')
-      }
-    } catch (e) {
-      if (!status) {
-        pollFailures++
-        if (pollFailures < 50) {
-          await new Promise(resolve => setTimeout(resolve, 5000))
-          continue // Continue async loop
-        }
-      }
-
-      logger.error('Error processing video', {safeMessage: e})
-      telemetry.processingFailed(e)
-      dispatch({
-        type: 'to_error',
-        error: getProcessingErrorMessage(
-          status?.failureCode,
-          status?.error,
-          i18n,
-        ),
-        signal,
-      })
-      return // Exit async loop
-    }
-
-    if (blob) {
-      telemetry.processingCompleted()
-      dispatch({
-        type: 'to_done',
-        blobRef: blob,
-        signal,
-      })
-    } else {
-      dispatch({
-        type: 'update_job_status',
-        jobStatus: status,
-        signal,
-      })
-    }
-
-    if (
-      status.state !== 'JOB_STATE_COMPLETED' &&
-      status.state !== 'JOB_STATE_FAILED'
-    ) {
-      await new Promise(resolve => setTimeout(resolve, 1500))
-      continue // Continue async loop
-    }
-
-    return // Exit async loop
-  }
-}
-
-function getProcessingErrorMessage(
-  failureCode: string | undefined,
-  error: string | undefined,
-  i18n: I18n,
-) {
-  const validationError = getValidationErrorMessage(error, i18n)
-  if (failureCode === 'validation_failure') {
-    return (
-      validationError ?? i18n._(msg`The selected video could not be processed.`)
-    )
-  }
-  // Support workers deployed before failureCode was added.
-  if (!failureCode && validationError) {
-    return validationError
-  }
-
-  switch (failureCode) {
-    case 'encoding_failure':
-      return i18n._(msg`The selected video could not be encoded.`)
-    case 'pds_upload_failure':
-      return i18n._(
-        msg`The video could not be uploaded to your hosting provider. Please try again.`,
-      )
-    case 'pds_upload_unsupported_blob_size':
-      return i18n._(
-        msg`Your hosting provider does not support videos this large. Please try again with a smaller file.`,
-      )
-    case 'generic_failure':
-    default:
-      return i18n._(msg`Video failed to process`)
-  }
-}
-
-function getValidationErrorMessage(error: string | undefined, i18n: I18n) {
-  switch (error) {
-    case 'video_too_long':
-      return i18n._(msg`The selected video is too long.`)
-    case 'bad_aspect_ratio':
-      return i18n._(msg`The selected video has an unsupported aspect ratio.`)
-    case 'unsupported_codec':
-      return i18n._(msg`The selected video uses an unsupported format.`)
-    case 'encoded_video_too_large':
-      return i18n._(
-        msg`The processed video is too large. Please try again with a smaller file.`,
-      )
-  }
-}
-
-function getCompressErrorMessage(e: unknown, i18n: I18n): string | null {
-  if (e instanceof AbortError) {
-    return null
-  }
-  if (e instanceof VideoTooLargeError) {
-    return i18n._(
-      msg`The selected video is larger than ${VIDEO_MAX_SIZE_MB} MB. Please try again with a smaller file.`,
-    )
-  }
-  logger.error('Error compressing video', {safeMessage: e})
-  return i18n._(msg`An error occurred while compressing the video.`)
-}
-
-function getUploadErrorMessage(e: unknown, i18n: I18n): string | null {
-  if (e instanceof AbortError) {
-    return null
-  }
-  if (e instanceof MultipartUploadError || e instanceof UploadLimitError) {
-    // https://github.com/bluesky-social/tango/blob/lumi/lumi/worker/permissions.go#L77
-    switch (e.message) {
-      case 'User is not allowed to upload videos':
-        return i18n._(msg`You are not allowed to upload videos.`)
-      case 'Uploading is disabled at the moment':
-        return i18n._(
-          msg`Hold up! We’re gradually giving access to video, and you’re still waiting in line. Check back soon!`,
-        )
-      case "Failed to get user's upload stats":
-        return i18n._(
-          msg`We were unable to determine if you are allowed to upload videos. Please try again.`,
-        )
-      case 'User has exceeded daily upload bytes limit':
-        return i18n._(
-          msg`You've reached your daily limit for video uploads (too many bytes)`,
-        )
-      case 'User has exceeded daily upload videos limit':
-        return i18n._(
-          msg`You've reached your daily limit for video uploads (too many videos)`,
-        )
-      case 'Account is not old enough to upload videos':
-        return i18n._(
-          msg`Your account is not yet old enough to upload videos. Please try again later.`,
-        )
-      case 'file size (100000001 bytes) is larger than the maximum allowed size (100000000 bytes)':
-      case 'file size (300000001 bytes) is larger than the maximum allowed size (300000000 bytes)':
-        return i18n._(
-          msg`The selected video is larger than ${VIDEO_MAX_SIZE_MB} MB. Please try again with a smaller file.`,
-        )
-      case 'Confirm your email address to upload videos':
-        return i18n._(msg`Please confirm your email address to upload videos.`)
-    }
-  }
-
-  if (isNetworkError(e)) {
-    return i18n._(
-      msg`An error occurred while uploading the video. Please check your internet connection and try again.`,
-    )
-  } else {
-    // only log errors if they are unknown (and not network errors)
-    logger.error('Error uploading video', {safeMessage: e})
-  }
-
-  const message = e instanceof Error ? e.message : ''
-  return i18n._(msg`An error occurred while uploading the video. ${message}`)
 }

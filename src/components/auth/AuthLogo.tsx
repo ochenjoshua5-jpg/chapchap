@@ -29,6 +29,7 @@ export function AuthLogo({
       testID={testID}
       accessibilityRole="image"
       accessibilityLabel="ChapChap"
+      accessibilityHint="ChapChap logo mark"
       style={[
         a.align_center,
         a.justify_center,

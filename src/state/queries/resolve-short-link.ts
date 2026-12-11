@@ -3,6 +3,7 @@ import {useQuery} from '@tanstack/react-query'
 import {resolveShortLink} from '#/lib/link-meta/resolve-short-link'
 import {parseStarterPackUri} from '#/lib/strings/starter-pack'
 import {STALE} from '#/state/queries/index'
+import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 
 const ROOT_URI = 'https://chapchap.app/'
 
@@ -18,7 +19,7 @@ export function useResolvedStarterPackShortLink({code}: {code: string}) {
       return parseStarterPackUri(res)
     },
     retry: 1,
-    enabled: Boolean(code),
+    enabled: !CHAPCHAP_DEFERRED_FEATURES_OFF && Boolean(code),
     staleTime: STALE.HOURS.ONE,
   })
 }

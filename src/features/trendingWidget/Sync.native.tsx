@@ -10,6 +10,10 @@ import {usePreferencesQuery} from '#/state/queries/preferences'
 import {useGetTrendsQuery} from '#/state/queries/trending/useGetTrendsQuery'
 import {useAnalytics} from '#/analytics'
 import {
+  CHAPCHAP_DEFERRED_FEATURES_OFF,
+  CHAPCHAP_OPTIONAL_INTEGRATIONS_OFF,
+} from '#/env'
+import {
   clearTrendingWidgetBackgroundConfig,
   registerTrendingWidgetBackgroundTask,
   saveTrendingWidgetBackgroundConfig,
@@ -19,6 +23,13 @@ import {updateTrendingWidgetSnapshot} from '#/features/trendingWidget/Snapshot'
 import {device} from '#/storage'
 
 export function TrendingTopicsWidgetSync() {
+  if (CHAPCHAP_DEFERRED_FEATURES_OFF || CHAPCHAP_OPTIONAL_INTEGRATIONS_OFF) {
+    return null
+  }
+  return <TrendingTopicsWidgetSyncInner />
+}
+
+function TrendingTopicsWidgetSyncInner() {
   const {t: l} = useLingui()
   const ax = useAnalytics()
   /**

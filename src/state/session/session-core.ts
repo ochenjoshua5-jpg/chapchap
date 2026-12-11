@@ -270,12 +270,36 @@ export async function finishPreparation<T>(
 }
 
 /**
+ * Observe an optional integration without making it part of authentication or
+ * session preparation. Its result is intentionally ignored; the UI can use
+ * cached/default data while the integration runs in the background.
+ */
+export function observeOptionalSessionTask(
+  name: string,
+  start: () => unknown,
+): Promise<unknown> {
+  const reportFailure = (error: unknown) => {
+    logger.warn(`session: optional ${name} failed`, {
+      safeMessage: error instanceof Error ? error.message : String(error),
+    })
+  }
+
+  try {
+    const task = Promise.resolve(start())
+    void task.catch(reportFailure)
+    return task
+  } catch (error) {
+    reportFailure(error)
+    return Promise.resolve()
+  }
+}
+
+/**
  * Where a sign-in attempt got to. Every stage of the login and guest login
  * flows is tagged, so a stack trace in the log says which step failed instead
  * of just "undefined is not a function".
  */
-export type LoginStage =
-  'router' | 'bundle' | 'moderation' | 'gates' | 'age-assurance' | 'prepare'
+export type LoginStage = 'router' | 'bundle' | 'moderation' | 'prepare'
 
 /** What a student sees when a stage fails for a reason we did not plan for. */
 export const LOGIN_FAILED_MESSAGE =
@@ -336,7 +360,6 @@ export async function createSessionBundleAndResume(
   storedAccount: SessionAccount,
   onSessionChange: OnSessionChange,
 ): Promise<{account: SessionAccount; bundle: SessionBundle}> {
-  const gates = features.refresh({strategy: 'prefer-low-latency'})
   let bundle!: SessionBundle
   const hooks = makeSessionHooks({
     onSessionChange,
@@ -366,15 +389,10 @@ export async function createSessionBundleAndResume(
     ) ?? storedAccount
 
   configureModerationForAccount(bundle, earlyAccount)
-  const aa = prefetchAgeAssuranceServerData({
-    appviewClient: bundle.appviewClient,
-    accountClient: bundle.pdsClient,
-  })
 
-  // Preparation may auto-refresh the session while hooks are still disarmed.
   const account = await finishPreparation(
     bundle,
-    Promise.all([gates, aa]),
+    Promise.resolve(),
     () =>
       sessionDataToSessionAccount(
         session.session,
@@ -383,6 +401,15 @@ export async function createSessionBundleAndResume(
       ) ?? storedAccount,
   )
   hooks.arm()
+  void observeOptionalSessionTask('GrowthBook refresh', () =>
+    features.refresh({strategy: 'prefer-low-latency'}),
+  )
+  void observeOptionalSessionTask('age-assurance prefetch', () =>
+    prefetchAgeAssuranceServerData({
+      appviewClient: bundle.appviewClient,
+      accountClient: bundle.pdsClient,
+    }),
+  )
   return {account, bundle}
 }
 
@@ -431,26 +458,26 @@ export async function createSessionBundleAndLogin(
   accountDid = earlyAccount.did
 
   // 3. Everything the signed-in app expects to be ready before it renders.
-  const gates = runStage('gates', () =>
-    features.refresh({strategy: 'prefer-fresh-gates'}),
-  )
   await runStage('moderation', () =>
     configureModerationForAccount(bundle, earlyAccount),
   )
-  const aa = runStage('age-assurance', () =>
+  // Optional integrations must not gate sign-in; hooks stay disarmed only for
+  // the synchronous snapshot/kill-switch check.
+  const account = await runStage('prepare', () =>
+    finishPreparation(bundle, Promise.resolve(), () =>
+      sessionDataToSessionAccountOrThrow(session),
+    ),
+  )
+  hooks.arm()
+  void observeOptionalSessionTask('GrowthBook refresh', () =>
+    features.refresh({strategy: 'prefer-fresh-gates'}),
+  )
+  void observeOptionalSessionTask('age-assurance prefetch', () =>
     prefetchAgeAssuranceServerData({
       appviewClient: bundle.appviewClient,
       accountClient: bundle.pdsClient,
     }),
   )
-
-  // Preparation may auto-refresh the session while hooks are still disarmed.
-  const account = await runStage('prepare', () =>
-    finishPreparation(bundle, Promise.all([gates, aa]), () =>
-      sessionDataToSessionAccountOrThrow(session),
-    ),
-  )
-  hooks.arm()
   return {account, bundle}
 }
 
@@ -459,8 +486,7 @@ export async function createSessionBundleAndLogin(
  *
  * Guests are anonymous Supabase users with no profile, so the age-assurance
  * prefetch that every prepared session runs is skipped: it is keyed by profile
- * and would only fail. The gates refresh is kept because the guest still reads
- * the same server-driven gates as everyone else.
+ * and would only fail. GrowthBook refresh is optional and never gates sign-in.
  */
 export async function createSessionBundleAndGuestLogin(
   {schoolId, code}: {schoolId: string; code: string},
@@ -491,16 +517,15 @@ export async function createSessionBundleAndGuestLogin(
   await runStage('moderation', () =>
     configureModerationForAccount(bundle, earlyAccount),
   )
-  const gates = runStage('gates', () =>
-    features.refresh({strategy: 'prefer-fresh-gates'}),
-  )
-
   const account = await runStage('prepare', () =>
-    finishPreparation(bundle, gates, () =>
+    finishPreparation(bundle, Promise.resolve(), () =>
       sessionDataToSessionAccountOrThrow(session),
     ),
   )
   hooks.arm()
+  void observeOptionalSessionTask('GrowthBook refresh', () =>
+    features.refresh({strategy: 'prefer-fresh-gates'}),
+  )
   return {account, bundle}
 }
 

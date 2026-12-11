@@ -45,6 +45,11 @@ export function Content({state}: {state: PolicyUpdateState}) {
       to: `/support/community-guidelines`,
       label: _(msg`Community Guidelines`),
     },
+    blog: {
+      overridePresentation: false,
+      to: `/support`,
+      label: _(msg`Our blog post`),
+    },
   }
   const linkButtonStyles = {
     overridePresentation: false,

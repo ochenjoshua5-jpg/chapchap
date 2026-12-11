@@ -5,8 +5,9 @@ import QRCode from 'react-native-qrcode-styled'
 import {type ViewShotRef} from 'react-native-view-shot'
 import {Trans} from '@lingui/react/macro'
 
-import {AuthLogo} from '#/components/auth/AuthLogo'
+import {Logo} from '#/view/icons/Logo'
 import {atoms as a, useTheme} from '#/alf'
+import {AuthLogo} from '#/components/auth/AuthLogo'
 import {LinearGradientBackground} from '#/components/LinearGradientBackground'
 import {Text} from '#/components/Typography'
 import {IS_WEB} from '#/env'
@@ -69,7 +70,10 @@ export function QrCode({
           <View style={[a.flex_row, a.align_center, {gap: 8}]}>
             <AuthLogo size={28} />
             <Text
-              style={[a.font_bold, {color: 'white', fontSize: 18, letterSpacing: -0.3}]}>
+              style={[
+                a.font_bold,
+                {color: 'white', fontSize: 18, letterSpacing: -0.3},
+              ]}>
               ChapChap
             </Text>
           </View>

@@ -14,7 +14,7 @@ function post(uri: string) {
 
 describe('HomeFeedAPI', () => {
   it('uses Following and never requests an inherited Discover generator', async () => {
-    const call = jest.fn(async (method: unknown) => {
+    const call = jest.fn((method: unknown) => {
       if (method === app.bsky.feed.getTimeline) {
         return {cursor: undefined, feed: [post('following-post')]}
       }

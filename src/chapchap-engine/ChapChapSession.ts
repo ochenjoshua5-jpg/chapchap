@@ -1,20 +1,21 @@
 import type {
-  SessionData,
   PasswordSessionOptions,
+  SessionData,
 } from '@atproto/lex-password-session'
 import {type DidString} from '@atproto/syntax'
 
 import {assertSupabaseConfig} from '#/lib/supabaseConfig'
+import {type app} from '#/lexicons'
+import {createAuthRouter} from './auth'
+import {signInAsGuest} from './auth-client'
 import {
   type ApplyWrite,
   createChapchapData,
   isSupportedCollection,
   writeKind,
 } from './data'
-import {createAuthRouter} from './auth'
-import {signInAsGuest} from './auth-client'
-import {jsonResponse} from './http'
 import {GUEST_READ_ONLY_MESSAGE} from './guest'
+import {jsonResponse} from './http'
 
 // Fake JWT so `isSignupQueued` (jwt-decode based) returns false without
 // throwing on ChapChap's non-JWT access tokens.
@@ -48,7 +49,6 @@ export class ChapChapSession {
   #active: boolean
   #engine: ReturnType<typeof createChapchapData>
   #auth: ReturnType<typeof createAuthRouter>
-  #hooks: PasswordSessionOptions
   #destroyed = false
   /** XRPC methods already reported as unimplemented, so each warns once. */
   #warnedUnimplemented = new Set<string>()
@@ -61,7 +61,6 @@ export class ChapChapSession {
     this.#email = sessionData.email ?? ''
     this.#emailConfirmed = Boolean(sessionData.emailConfirmed)
     this.#active = sessionData.active ?? true
-    this.#hooks = hooks
 
     const {url, anonKey} = assertSupabaseConfig()
     // `hooks.fetch` is the session's injected fetch (networkAwareFetch in
@@ -215,7 +214,8 @@ export class ChapChapSession {
         case 'app.bsky.actor.putPreferences': {
           const {nsid: _nsid, params} = parseXrpcParams(path, init)
           await this.#engine.putPreferences(accessToken, {
-            preferences: (params.preferences as any[]) || [],
+            preferences:
+              (params.preferences as app.bsky.actor.defs.Preferences) || [],
           })
           return jsonResponse({})
         }

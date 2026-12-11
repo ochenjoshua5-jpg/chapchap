@@ -8,7 +8,6 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context'
 import {useLingui} from '@lingui/react/macro'
 
 import {HITSLOP_30} from '#/lib/constants'
-import {AuthLogo} from '#/components/auth/AuthLogo'
 import {
   atoms as a,
   BreakpointWidthContext,
@@ -16,6 +15,7 @@ import {
   useGutters,
   useTheme,
 } from '#/alf'
+import {AuthLogo} from '#/components/auth/AuthLogo'
 import {Button, ButtonIcon, type ButtonProps} from '#/components/Button'
 import {ArrowLeft_Stroke2_Corner0_Rounded as ArrowLeft} from '#/components/icons/Arrow'
 import {

@@ -43,7 +43,11 @@ const lexiconsIndex = path.join(projectRoot, 'src', 'lexicons', 'index.ts')
 
 if (!fs.existsSync(lexiconsIndex)) {
   console.log('Generating lexicons (lex build)...')
-  runLocalBin('lex', ['build', '--clear', '--index-file', '--import-ext', ''], env)
+  runLocalBin(
+    'lex',
+    ['build', '--clear', '--index-file', '--import-ext', ''],
+    env,
+  )
 }
 
 /*

@@ -18,8 +18,8 @@ jest.mock('jwt-decode', () => ({
   },
 }))
 
-import {app, chat, com} from '#/lexicons'
 import {CHAPCHAP_SERVICE} from '#/lib/constants'
+import {app, chat, com} from '#/lexicons'
 import {configureGlobalAppLabelers} from '../additional-moderation-authorities'
 import {
   buildAppviewClient,
@@ -32,14 +32,12 @@ import {sessionAccountToSessionData} from '../session-data'
 import {
   asFetch,
   DID,
-  DIDDOC_PDS_HOST,
   HANDLE,
   json,
   makeAccount,
   makeDidDoc,
   makeMockFetch,
   type MockFetch,
-  PDS_HOST,
   urlsOf,
 } from './mock-fetch'
 

@@ -7,6 +7,7 @@ import {
 
 import {STALE} from '#/state/queries'
 import {useAppviewClient} from '#/state/session'
+import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 import {app} from '#/lexicons'
 
 export const RQKEY_ROOT = 'starter-pack-search'
@@ -44,7 +45,7 @@ export function useStarterPackSearch({
         cursor: pageParam,
       })
     },
-    enabled: enabled && !!query,
+    enabled: !CHAPCHAP_DEFERRED_FEATURES_OFF && Boolean(enabled) && !!query,
     initialPageParam: undefined,
     getNextPageParam: lastPage => lastPage.cursor,
     placeholderData: maintainData ? keepPreviousData : undefined,

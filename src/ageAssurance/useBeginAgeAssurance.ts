@@ -3,13 +3,14 @@ import {useMutation} from '@tanstack/react-query'
 
 import {wait} from '#/lib/async/wait'
 import {PUBLIC_APPVIEW} from '#/lib/constants'
+import {UnsupportedFeatureError} from '#/lib/errors'
 import {createLexClient} from '#/lib/lexClient'
 import {isNetworkError} from '#/lib/network-error'
 import {usePdsClient} from '#/state/session'
 import {usePatchAgeAssuranceServerState} from '#/ageAssurance'
 import {logger} from '#/ageAssurance/logger'
 import {useAnalytics} from '#/analytics'
-import {CHAPCHAP_PROXY_DID} from '#/env'
+import {CHAPCHAP_AGE_ASSURANCE_OFF, CHAPCHAP_PROXY_DID} from '#/env'
 import {useGeolocation} from '#/geolocation'
 import {app, com} from '#/lexicons'
 
@@ -28,6 +29,11 @@ export function useBeginAgeAssurance() {
         'countryCode' | 'regionCode'
       >,
     ) {
+      if (CHAPCHAP_AGE_ASSURANCE_OFF) {
+        throw new UnsupportedFeatureError('age assurance', {
+          nsid: 'app.bsky.ageassurance.begin',
+        })
+      }
       const countryCode = geolocation?.countryCode?.toUpperCase()
       const regionCode = geolocation?.regionCode?.toUpperCase()
       if (!countryCode) {

@@ -16,6 +16,10 @@ import {STALE} from '#/state/queries'
 import {createQueryKey} from '#/state/queries/util'
 import {useAppviewClient, useSession} from '#/state/session'
 import * as Toast from '#/components/Toast'
+import {
+  CHAPCHAP_DEFERRED_FEATURES_OFF,
+  CHAPCHAP_OPTIONAL_INTEGRATIONS_OFF,
+} from '#/env'
 import {tools} from '#/lexicons'
 
 const QUERY_KEY_ROOT = 'moderation-inbox'
@@ -251,7 +255,11 @@ export function useModerationInboxUnreadCountQuery() {
         {service: MOD_PROXY_SERVICE},
       ),
     staleTime: STALE.SECONDS.THIRTY,
-    enabled: hasSession && !!did,
+    enabled:
+      hasSession &&
+      !!did &&
+      !CHAPCHAP_DEFERRED_FEATURES_OFF &&
+      !CHAPCHAP_OPTIONAL_INTEGRATIONS_OFF,
   })
 }
 

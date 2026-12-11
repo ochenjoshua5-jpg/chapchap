@@ -371,7 +371,7 @@ function Header({
 
     let followUris: Map<string, string>
     try {
-      followUris = await bulkWriteFollows(pdsClient, appviewClient, dids, {
+      followUris = await bulkWriteFollows(pdsClient, dids, {
         uri: starterPack.uri,
         cid: starterPack.cid,
       })

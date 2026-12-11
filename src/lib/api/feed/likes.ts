@@ -1,5 +1,6 @@
 import {type Client, type XrpcRequestParams} from '@atproto/lex'
 
+import {UnsupportedFeatureError} from '#/lib/errors'
 import {app} from '#/lexicons'
 import {type FeedAPI, type FeedAPIResponse} from './types'
 
@@ -7,50 +8,32 @@ type GetActorLikesParams = XrpcRequestParams<
   typeof app.bsky.feed.getActorLikes.main
 >
 
+/**
+ * Profile Likes is intentionally unavailable: the ChapChap engine has no
+ * `getActorLikes` route, so don't forward this through the session client.
+ */
 export class LikesFeedAPI implements FeedAPI {
-  client: Client
-  params: GetActorLikesParams
+  constructor(_options: {client: Client; feedParams: GetActorLikesParams}) {}
 
-  constructor({
-    client,
-    feedParams,
-  }: {
-    client: Client
-    feedParams: GetActorLikesParams
-  }) {
-    this.client = client
-    this.params = feedParams
+  peekLatest(): Promise<app.bsky.feed.defs.FeedViewPost> {
+    return Promise.reject(
+      new UnsupportedFeatureError('profile likes', {
+        nsid: 'app.bsky.feed.getActorLikes',
+      }),
+    )
   }
 
-  async peekLatest(): Promise<app.bsky.feed.defs.FeedViewPost> {
-    const data = await this.client.call(app.bsky.feed.getActorLikes, {
-      ...this.params,
-      limit: 1,
-    })
-    return data.feed[0]
-  }
-
-  async fetch({
-    cursor,
-    limit,
+  fetch({
+    cursor: _cursor,
+    limit: _limit,
   }: {
     cursor: string | undefined
     limit: number
   }): Promise<FeedAPIResponse> {
-    /*
-     * A failed request rejects rather than resolving, so the error propagates
-     * to the query and drives the feed error UI. The agent behaved the same
-     * way - its `success` flag was only ever true - so the empty-page branch
-     * this replaces was unreachable.
-     */
-    const data = await this.client.call(app.bsky.feed.getActorLikes, {
-      ...this.params,
-      cursor,
-      limit,
-    })
-    return {
-      cursor: data.cursor,
-      feed: data.feed,
-    }
+    return Promise.reject(
+      new UnsupportedFeatureError('profile likes', {
+        nsid: 'app.bsky.feed.getActorLikes',
+      }),
+    )
   }
 }

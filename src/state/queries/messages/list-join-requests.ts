@@ -7,6 +7,7 @@ import {useChatClient} from '#/state/session'
 import {chat} from '#/lexicons'
 import * as bsky from '#/types/bsky'
 import {STALE} from '..'
+import {MESSAGES_ENABLED} from './feature-gate'
 
 export const JOIN_REQUESTS_THRESHOLD = 20
 
@@ -25,7 +26,7 @@ export function useListJoinRequestsQuery({
   const client = useChatClient()
   const queryClient = useQueryClient()
   const messagesBus = useMessagesEventBus()
-  const isEnabled = enabled !== false && !!convoId
+  const isEnabled = MESSAGES_ENABLED && enabled !== false && !!convoId
 
   useEffect(() => {
     if (!isEnabled || !convoId) return

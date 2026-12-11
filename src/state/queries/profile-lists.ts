@@ -7,6 +7,7 @@ import {
 } from '@tanstack/react-query'
 
 import {useAppviewClient} from '#/state/session'
+import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 import {app} from '#/lexicons'
 import {useModerationOpts} from '../preferences/moderation-opts'
 
@@ -18,7 +19,10 @@ export const RQKEY = (did: string) => [RQKEY_ROOT, did]
 
 export function useProfileListsQuery(did: string, opts?: {enabled?: boolean}) {
   const moderationOpts = useModerationOpts()
-  const enabled = opts?.enabled !== false && Boolean(moderationOpts)
+  const enabled =
+    !CHAPCHAP_DEFERRED_FEATURES_OFF &&
+    opts?.enabled !== false &&
+    Boolean(moderationOpts)
   const client = useAppviewClient()
   return useInfiniteQuery<
     app.bsky.graph.getLists.$OutputBody,

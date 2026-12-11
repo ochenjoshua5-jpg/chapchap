@@ -6,6 +6,10 @@ import {getContentLanguages} from '#/state/preferences/languages'
 import {STALE} from '#/state/queries'
 import {usePreferencesQuery} from '#/state/queries/preferences'
 import {useAppviewClient} from '#/state/session'
+import {
+  CHAPCHAP_DEFERRED_FEATURES_OFF,
+  CHAPCHAP_OPTIONAL_INTEGRATIONS_OFF,
+} from '#/env'
 import {app} from '#/lexicons'
 
 export type QueryProps = {
@@ -31,7 +35,11 @@ export function useGetSuggestedOnboardingUsersQuery(props: QueryProps) {
   const {data: preferences} = usePreferencesQuery()
 
   return useQuery({
-    enabled: !!preferences && props.enabled !== false,
+    enabled:
+      !CHAPCHAP_DEFERRED_FEATURES_OFF &&
+      !CHAPCHAP_OPTIONAL_INTEGRATIONS_OFF &&
+      !!preferences &&
+      props.enabled !== false,
     staleTime: STALE.MINUTES.THREE,
     queryKey: createGetSuggestedOnboardingUsersQueryKey(props),
     queryFn: async () => {
