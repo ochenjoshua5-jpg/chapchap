@@ -103,7 +103,6 @@ import {
   makeDidDoc,
   makeMockFetch,
   PDS_HOST as PDS_URL,
-  SERVICE,
 } from './mock-fetch'
 
 function synthDidDoc(

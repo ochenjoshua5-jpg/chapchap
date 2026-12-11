@@ -38,7 +38,6 @@ import {
   makeDidDoc,
   makeMockFetch,
   type MockFetch,
-  PDS_HOST,
   urlsOf,
 } from './mock-fetch'
 

@@ -6,8 +6,8 @@ import {
   useInfiniteQuery,
 } from '@tanstack/react-query'
 
-import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 import {useAppviewClient} from '#/state/session'
+import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 import {app} from '#/lexicons'
 import {useModerationOpts} from '../preferences/moderation-opts'
 

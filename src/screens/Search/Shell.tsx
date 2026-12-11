@@ -28,6 +28,7 @@ import {
 } from '@react-navigation/native'
 import {useQueryClient} from '@tanstack/react-query'
 
+import {isChapchapSurfaceEnabled} from '#/lib/chapchap-surfaces'
 import {HITSLOP_10, HITSLOP_20} from '#/lib/constants'
 import {useNonReactiveCallback} from '#/lib/hooks/useNonReactiveCallback'
 import {useViewportZoomLock} from '#/lib/hooks/useViewportZoomLock'
@@ -75,17 +76,16 @@ import {useAnalytics} from '#/analytics'
 import {IS_NATIVE, IS_WEB} from '#/env'
 import {account, useStorage} from '#/storage'
 import type * as bsky from '#/types/bsky'
-import {AdvancedSearchDialog} from './components/AdvancedSearchDialog'
-import {AutocompleteResults} from './components/AutocompleteResults'
-import {DetectedLanguagesAdmonition} from './components/DetectedLanguagesAdmonition'
-import {SearchAutocompleteInput} from './components/SearchAutocompleteInput'
-import {SearchHistory} from './components/SearchHistory'
-import {isChapchapSurfaceEnabled} from '#/lib/chapchap-surfaces'
 import {
   ChapChapExplore,
   ChapChapPeopleSearch,
   GuestSearchNotice,
 } from './ChapChapExplore'
+import {AdvancedSearchDialog} from './components/AdvancedSearchDialog'
+import {AutocompleteResults} from './components/AutocompleteResults'
+import {DetectedLanguagesAdmonition} from './components/DetectedLanguagesAdmonition'
+import {SearchAutocompleteInput} from './components/SearchAutocompleteInput'
+import {SearchHistory} from './components/SearchHistory'
 import {Explore} from './Explore'
 import {SearchResults} from './SearchResults'
 

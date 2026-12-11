@@ -11,14 +11,14 @@ import {
 } from '#/state/queries/trending/useGetTrendsQuery'
 import {getPublicAppviewClient} from '#/state/session/clients'
 import {
+  CHAPCHAP_DEFERRED_FEATURES_OFF,
+  CHAPCHAP_OPTIONAL_INTEGRATIONS_OFF,
+} from '#/env'
+import {
   type TrendingWidgetCopy,
   updateTrendingWidgetSnapshot,
 } from '#/features/trendingWidget/Snapshot'
 import {app} from '#/lexicons'
-import {
-  CHAPCHAP_DEFERRED_FEATURES_OFF,
-  CHAPCHAP_OPTIONAL_INTEGRATIONS_OFF,
-} from '#/env'
 
 const TASK_NAME = 'bluesky-trending-widget-refresh'
 const CONFIG_KEY = 'bluesky-trending-widget-background-config'
