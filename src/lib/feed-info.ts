@@ -1,8 +1,11 @@
 import {RichText} from '@bsky/sdk/richtext'
 
-import {TIMELINE_SAVED_FEED} from '#/lib/constants'
+import {DISCOVER_FEED_URI, TIMELINE_SAVED_FEED} from '#/lib/constants'
 import {type app} from '#/lexicons'
-import {type SavedFeedSourceInfo} from '#/state/queries/feed'
+import {
+  type FeedSourceInfo,
+  type SavedFeedSourceInfo,
+} from '#/state/queries/feed'
 
 /**
  * Feed info for the Following timeline.
@@ -43,4 +46,37 @@ export function createFollowingFeedSourceInfo(
     savedFeed,
     contentMode: undefined,
   }
+}
+
+/**
+ * Resolve pinned sources in preference order. If the configured Discover
+ * generator is missing from the backend, keep Home usable with a chronological
+ * Following source instead of dropping the tab entirely.
+ */
+export function resolvePinnedFeedInfos(
+  pinnedItems: app.bsky.actor.defs.SavedFeed[],
+  resolved: Map<string, FeedSourceInfo>,
+): SavedFeedSourceInfo[] {
+  const result: SavedFeedSourceInfo[] = []
+  for (const pinnedItem of pinnedItems) {
+    const feedInfo = resolved.get(pinnedItem.value)
+    if (feedInfo) {
+      result.push({...feedInfo, savedFeed: pinnedItem})
+    } else if (pinnedItem.type === 'timeline') {
+      result.push(createFollowingFeedSourceInfo(pinnedItem))
+    }
+  }
+
+  const discoverIsUnavailable = pinnedItems.some(
+    item =>
+      item.type === 'feed' &&
+      item.value === DISCOVER_FEED_URI &&
+      !resolved.has(item.value),
+  )
+  const hasFollowing = result.some(item => item.feedDescriptor === 'following')
+  if (discoverIsUnavailable && !hasFollowing) {
+    result.unshift(createFollowingFeedSourceInfo())
+  }
+
+  return result
 }

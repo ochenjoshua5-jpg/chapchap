@@ -22,6 +22,10 @@ import {
   parseStatusFromString,
 } from '#/ageAssurance/types'
 import {
+  AGE_ASSURANCE_ENABLED,
+  FALLBACK_REGION_CONFIG,
+} from '#/ageAssurance/const'
+import {
   computeAgeAssuranceFlags,
   getAgeAssuranceDataFromDeviceSignals,
   getAgeAssuranceRegionConfigForGeolocation,
@@ -147,6 +151,20 @@ export function computeAgeAssuranceState({
  * during account creation. Don't use it for anything else.
  */
 export function unsafeGetAndComputeAgeAssurance({did}: {did: string}) {
+  if (!AGE_ASSURANCE_ENABLED) {
+    const state = {
+      status: AgeAssuranceStatus.Unknown,
+      access: AgeAssuranceAccess.Full,
+    }
+    return {
+      state,
+      flags: computeAgeAssuranceFlags({
+        state,
+        regionConfig: FALLBACK_REGION_CONFIG,
+      }),
+    }
+  }
+
   const config = getConfigFromCache()
   const state = getServerStateFromCache({did})
   const requiredData = getOtherRequiredDataFromCache({did})
@@ -211,16 +229,22 @@ export function useAgeAssuranceState(): AgeAssuranceState {
 
   return useMemo(
     () =>
-      computeAgeAssuranceState({
-        hasSession,
-        config,
-        geolocation,
-        state,
-        metadata,
-        otherRequiredDataStatus,
-        deviceSignals,
-      }),
+      AGE_ASSURANCE_ENABLED
+        ? computeAgeAssuranceState({
+            hasSession,
+            config,
+            geolocation,
+            state,
+            metadata,
+            otherRequiredDataStatus,
+            deviceSignals,
+          })
+        : {
+            status: AgeAssuranceStatus.Unknown,
+            access: AgeAssuranceAccess.Full,
+          },
     [
+      AGE_ASSURANCE_ENABLED,
       hasSession,
       geolocation,
       config,

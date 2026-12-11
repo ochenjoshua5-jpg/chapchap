@@ -1,13 +1,5 @@
-**Rights holder: Bluesky Social PBC.**
+# ChapChap app icon assets
 
-The app icons in this directory are our trademarks — the butterfly mark and its variants, as shipped to the iOS App Store and Google Play.
+The app icon variants in this directory are ChapChap-owned exports derived from the canonical transparent mark at `assets/chapchap/splash-icon.png`, the same source used by `src/view/icons/Logo.tsx`. Backgrounds may vary for the light, dark, and theme choices, but the mark itself always comes from that source.
 
-> **ChapChap fork:** the default launcher artwork in this directory has been replaced with the ChapChap mark. `ios_icon_default.icon`, `ios_icon_testflight.icon` and `ios_icon_default_next.png` now carry ChapChap's own icon, which is covered by the ChapChap-owned carve-out in [`ASSETS.md`](../../ASSETS.md) rather than by the Bluesky terms below. The remaining alternate icon variants (Light, Dark, and Bluesky+) are still Bluesky artwork and are governed by the notice below.
-
-**These are not covered by the [MIT license](../../LICENSE) that applies to the rest of this repository.** Use of Bluesky's marks is governed by our [Trademark Policy](https://bsky.social/about/support/trademarks) and [Brand Guidelines](https://bsky.social/about/support/branding), not by the license on our source code.
-
-You may say that your app is a client for Bluesky, or that it is based on the Bluesky app. You may not use our marks as the identity of your own product, or in any way likely to suggest that Bluesky publishes, endorses, or supports it.
-
-If you are forking this repository, replace these files with your own icons. Shipping an app that looks like Bluesky is also a problem under the app stores' own rules on copycat apps, quite apart from trademark.
-
-See [`ASSETS.md`](../../ASSETS.md#3-bluesky-trademarks-and-brand-assets) for the full asset licensing picture.
+The default icon is an opaque 1024×1024 export. The iOS `.icon` sets use transparent mark layers over the ChapChap near-black fill, and the PNG variants feed the dynamic app-icon settings and web build. Do not restore upstream Bluesky artwork here.

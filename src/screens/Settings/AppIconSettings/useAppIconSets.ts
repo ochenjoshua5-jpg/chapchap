@@ -40,7 +40,7 @@ export function useAppIconSets() {
     ] satisfies AppIconSet[]
 
     /**
-     * Bluesky+
+     * ChapChap theme icons
      */
     const core = [
       {
@@ -164,7 +164,7 @@ export function useAppIconSets() {
         name: _(
           msg({
             context: 'Name of app icon variant',
-            message: 'Bluesky Classic™',
+            message: 'Classic',
           }),
         ),
         iosImage: () => {

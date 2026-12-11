@@ -23,7 +23,6 @@ import {
   RQKEY_ROOT,
 } from '#/state/queries/post-feed'
 import {DEFAULT_LOGGED_OUT_PREFERENCES} from '#/state/queries/preferences/const'
-import {FALLBACK_MARKER_POST} from '#/features/followingV2/home/api/home'
 import {
   LIST_REST_QUIET_MS,
   useListRest,
@@ -389,32 +388,15 @@ describe('post-feed query data', () => {
     expect(data().pages[0].startCursor).toBe('start')
   })
 
-  it('round-trips Home after its Discover fallback and continues in Discover', async () => {
-    setDev(false)
-    pinFollowingFirst()
-    pageCounts.timeline = 1
-    const {data, fetchNextPage} = await renderFeed('following')
+  it('uses Following for the unavailable configured Discover feed', async () => {
+    const {data, fetchNextPage} = await renderFeed(`feedgen|${DISCOVER}`)
     await fetchNextPage()
 
-    expect(requested()).toEqual([
-      'timeline undefined',
-      'discover ',
-      'discover discover:1',
-    ])
+    expect(requested()).toEqual(['timeline undefined', 'timeline timeline:1'])
     expect(data().pages.map(page => page.source)).toEqual([
-      'discover',
-      'discover',
+      undefined,
+      undefined,
     ])
-    expect(data().pages[0].feed).toContain(FALLBACK_MARKER_POST)
-    expect(roundTrip(data())).toEqual({
-      pages: data().pages,
-      pageParams: [null, {cursor: 'discover:1', source: 'discover'}],
-    })
-
-    const restored = await renderRestoredFeed('following', data())
-    await restored.fetchNextPage()
-
-    expect(requested()).toEqual(['discover discover:2'])
   })
 })
 
@@ -487,7 +469,7 @@ describe('selection', () => {
 })
 
 describe('Home feed', () => {
-  it('carries the Discover fallback on from the page where Following ran out', async () => {
+  it('keeps Home chronological when Following runs out without Discover', async () => {
     setDev(false)
     pinFollowingFirst()
     pageCounts.timeline = 2
@@ -495,21 +477,11 @@ describe('Home feed', () => {
     await fetchNextPage()
     await fetchNextPage()
 
-    expect(requested()).toEqual([
-      'timeline undefined',
-      'timeline timeline:1',
-      'discover ',
-      'discover discover:1',
-    ])
-    expect(data().pageParams).toEqual([
-      undefined,
-      {cursor: 'timeline:1'},
-      {cursor: 'discover:1', source: 'discover'},
-    ])
+    expect(requested()).toEqual(['timeline undefined', 'timeline timeline:1'])
+    expect(data().pageParams).toEqual([undefined, {cursor: 'timeline:1'}])
     expect(data().pages.map(page => page.source)).toEqual([
       undefined,
-      'discover',
-      'discover',
+      undefined,
     ])
   })
 
@@ -558,19 +530,22 @@ describe('pollLatest', () => {
     ).resolves.toBe(false)
   })
 
-  it('peeks at Discover for a Home feed that has fallen back to it', async () => {
+  it('peeks at Following for a persisted Discover page', async () => {
     setDev(false)
     pinFollowingFirst()
-    pageCounts.timeline = 1
     const {data} = await renderFeed('following')
-    const {hook} = await renderRestoredFeed('following', data())
+    const restoredData = {
+      ...data(),
+      pages: data().pages.map(page => ({...page, source: 'discover' as const})),
+    }
+    const {hook} = await renderRestoredFeed('following', restoredData)
 
     await pollLatest(
       hook.result.current.query.data?.pages[0],
       hook.result.current.fetcher.createFeedApi(),
     )
 
-    expect(requested()).toEqual(['discover latest'])
+    expect(requested()).toEqual(['timeline latest'])
   })
 })
 

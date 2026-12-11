@@ -182,7 +182,9 @@ export function usePostFeedQuery(
     /** The pages it tuned, in the order it tuned them. */
     tuned: {page: FeedPageUnselected; selected: FeedPage}[]
   } | null>(null)
-  const isDiscover = feedDesc.includes(DISCOVER_FEED_URI)
+  const isDiscover =
+    feedDesc.includes(DISCOVER_FEED_URI) &&
+    feedDesc !== `feedgen|${DISCOVER_FEED_URI}`
 
   // Make sure this doesn't invalidate unless really needed.
   const selectArgs = useMemo(
@@ -1208,6 +1210,8 @@ function createApi({
     } else {
       return new FollowingFeedAPI({client})
     }
+  } else if (feedDesc === `feedgen|${DISCOVER_FEED_URI}`) {
+    return new HomeFeedAPI({client, userInterests})
   } else if (feedDesc.startsWith('author')) {
     const [__, actor, filter] = feedDesc.split('|')
     /*

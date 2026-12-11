@@ -11,7 +11,7 @@ const IOS_ASSET_CATALOG = 'WidgetAssets.xcassets'
 /**
  * Native extras for the trending topics widget that expo-widgets has no
  * options for: a widget picker preview on Android, and an asset catalog (for
- * the butterfly) in the iOS widget extension.
+ * the ChapChap mark) in the iOS widget extension.
  *
  * Both edit what expo-widgets generates, and mods run in reverse order of
  * registration, so this plugin must be listed before `expo-widgets`.

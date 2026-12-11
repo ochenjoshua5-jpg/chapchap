@@ -12,7 +12,6 @@ import {
 } from '@tanstack/react-query-persist-client'
 
 import {isQueryPersisted} from '#/state/queries/util'
-import {FALLBACK_MARKER_POST} from '#/features/followingV2/home/api/home'
 import {type app} from '#/lexicons'
 import {
   FOLLOWING_SNAPSHOT_MAX_BYTES,
@@ -114,12 +113,12 @@ function following(count: number, {text}: {text?: string} = {}): PostFeedData {
   }
 }
 
-/** The page where Home's Following runs out and carries on into Discover. */
-function fallbackPage(): FeedPageUnselected {
+/** A stale persisted Discover page that must not enter a Following snapshot. */
+function staleDiscoverPage(): FeedPageUnselected {
   return {
     cursor: 'd0',
     source: 'discover',
-    feed: [item('last'), FALLBACK_MARKER_POST, item('discover')],
+    feed: [item('discover')],
     fetchedAt: NOW,
   }
 }
@@ -191,18 +190,18 @@ describe('selectFollowingSnapshot', () => {
     expect(selectFollowingSnapshot(data)).toBeUndefined()
   })
 
-  it('stops before the first Discover page', () => {
+  it('stops before the first stale Discover page', () => {
     const data = following(2)
-    data.pages.push(fallbackPage())
+    data.pages.push(staleDiscoverPage())
     data.pageParams.push({cursor: 'c1', source: undefined})
 
     expect(cursors(selectFollowingSnapshot(data))).toEqual(['c0', 'c1'])
   })
 
-  it('saves nothing when the top page has fallen back to Discover', () => {
+  it('saves nothing when the top page is stale Discover data', () => {
     expect(
       selectFollowingSnapshot({
-        pages: [{...fallbackPage(), startCursor: 'start'}],
+        pages: [{...staleDiscoverPage(), startCursor: 'start'}],
         pageParams: [undefined],
       }),
     ).toBeUndefined()

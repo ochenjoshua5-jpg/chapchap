@@ -7,6 +7,7 @@ import {type DidString} from '@atproto/syntax'
 import {assertSupabaseConfig} from '#/lib/supabaseConfig'
 import {
   type ApplyWrite,
+  type ChapchapCollection,
   createChapchapData,
   isSupportedCollection,
   writeKind,
@@ -15,16 +16,11 @@ import {createAuthRouter} from './auth'
 import {signInAsGuest} from './auth-client'
 import {jsonResponse} from './http'
 import {GUEST_READ_ONLY_MESSAGE} from './guest'
+import {NO_RESTRICTIONS_AGE_ASSURANCE_CONFIG} from '#/ageAssurance/const'
 
 // Fake JWT so `isSignupQueued` (jwt-decode based) returns false without
 // throwing on ChapChap's non-JWT access tokens.
 const FAKE_JWT = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.e30.fakesig'
-
-type ChapchapCollection =
-  | 'app.bsky.feed.post'
-  | 'app.bsky.feed.like'
-  | 'app.bsky.feed.repost'
-  | 'app.bsky.graph.follow'
 
 /**
  * ChapChap session with the same public surface as `PasswordSession` as used
@@ -140,6 +136,215 @@ export class ChapChapSession {
 
     try {
       switch (nsid) {
+        case 'chat.bsky.actor.getStatus': {
+          return jsonResponse(await this.#engine.getChatStatus(accessToken))
+        }
+        case 'chat.bsky.convo.getUnreadCounts': {
+          return jsonResponse(await this.#engine.getUnreadCounts(accessToken))
+        }
+        case 'chat.bsky.convo.getConvo': {
+          const {params} = parseXrpcParams(path, init)
+          return jsonResponse(
+            await this.#engine.getConvo(
+              {convoId: params.convoId as string},
+              accessToken,
+            ),
+          )
+        }
+        case 'chat.bsky.convo.getConvoForMembers': {
+          const {params} = parseXrpcParams(path, init)
+          const members = Array.isArray(params.members)
+            ? params.members.map(String)
+            : params.members === undefined
+              ? []
+              : [String(params.members)]
+          return jsonResponse(
+            await this.#engine.getConvoForMembers({members}, accessToken),
+          )
+        }
+        case 'chat.bsky.convo.getConvoAvailability': {
+          const {params} = parseXrpcParams(path, init)
+          const members = Array.isArray(params.members)
+            ? params.members.map(String)
+            : params.members === undefined
+              ? []
+              : [String(params.members)]
+          return jsonResponse(
+            await this.#engine.getConvoAvailability({members}, accessToken),
+          )
+        }
+        case 'chat.bsky.convo.listConvos': {
+          const {params} = parseXrpcParams(path, init)
+          return jsonResponse(
+            await this.#engine.listConvos(
+              {
+                limit:
+                  params.limit === undefined ? undefined : Number(params.limit),
+                cursor: params.cursor as string | undefined,
+                status: params.status as string | undefined,
+                readState: params.readState as string | undefined,
+                kind: params.kind as string | undefined,
+                lockStatus: params.lockStatus as string | undefined,
+              },
+              accessToken,
+            ),
+          )
+        }
+        case 'chat.bsky.convo.listConvoRequests': {
+          const {params} = parseXrpcParams(path, init)
+          return jsonResponse(
+            await this.#engine.listConvoRequests(
+              {
+                limit:
+                  params.limit === undefined ? undefined : Number(params.limit),
+                cursor: params.cursor as string | undefined,
+              },
+              accessToken,
+            ),
+          )
+        }
+        case 'chat.bsky.convo.getConvoMembers': {
+          const {params} = parseXrpcParams(path, init)
+          return jsonResponse(
+            await this.#engine.getConvoMembers(
+              {
+                convoId: params.convoId as string,
+                limit:
+                  params.limit === undefined ? undefined : Number(params.limit),
+                cursor: params.cursor as string | undefined,
+              },
+              accessToken,
+            ),
+          )
+        }
+        case 'chat.bsky.convo.getMessages': {
+          const {params} = parseXrpcParams(path, init)
+          return jsonResponse(
+            await this.#engine.getMessages(
+              {
+                convoId: params.convoId as string,
+                limit:
+                  params.limit === undefined ? undefined : Number(params.limit),
+                cursor: params.cursor as string | undefined,
+              },
+              accessToken,
+            ),
+          )
+        }
+        case 'chat.bsky.convo.sendMessage': {
+          const {params} = parseXrpcParams(path, init)
+          return jsonResponse(
+            await this.#engine.sendMessage(
+              {
+                convoId: params.convoId as string,
+                message: params.message as any,
+              },
+              accessToken,
+            ),
+          )
+        }
+        case 'chat.bsky.convo.sendMessageBatch': {
+          const {params} = parseXrpcParams(path, init)
+          return jsonResponse(
+            await this.#engine.sendMessageBatch(
+              {items: params.items as any},
+              accessToken,
+            ),
+          )
+        }
+        case 'chat.bsky.convo.updateRead': {
+          const {params} = parseXrpcParams(path, init)
+          return jsonResponse(
+            await this.#engine.updateRead(
+              {
+                convoId: params.convoId as string,
+                messageId: params.messageId as string | undefined,
+              },
+              accessToken,
+            ),
+          )
+        }
+        case 'chat.bsky.convo.updateAllRead': {
+          const {params} = parseXrpcParams(path, init)
+          return jsonResponse(
+            await this.#engine.updateAllRead(
+              {status: params.status as 'request' | 'accepted' | undefined},
+              accessToken,
+            ),
+          )
+        }
+        case 'chat.bsky.convo.acceptConvo': {
+          const {params} = parseXrpcParams(path, init)
+          return jsonResponse(
+            await this.#engine.acceptConvo(
+              {convoId: params.convoId as string},
+              accessToken,
+            ),
+          )
+        }
+        case 'chat.bsky.convo.muteConvo': {
+          const {params} = parseXrpcParams(path, init)
+          return jsonResponse(
+            await this.#engine.muteConvo(
+              {convoId: params.convoId as string},
+              accessToken,
+            ),
+          )
+        }
+        case 'chat.bsky.convo.unmuteConvo': {
+          const {params} = parseXrpcParams(path, init)
+          return jsonResponse(
+            await this.#engine.unmuteConvo(
+              {convoId: params.convoId as string},
+              accessToken,
+            ),
+          )
+        }
+        case 'chat.bsky.convo.leaveConvo': {
+          const {params} = parseXrpcParams(path, init)
+          return jsonResponse(
+            await this.#engine.leaveConvo(
+              {convoId: params.convoId as string},
+              accessToken,
+            ),
+          )
+        }
+        case 'chat.bsky.convo.deleteMessageForSelf': {
+          const {params} = parseXrpcParams(path, init)
+          return jsonResponse(
+            await this.#engine.deleteMessageForSelf(
+              {
+                convoId: params.convoId as string,
+                messageId: params.messageId as string,
+              },
+              accessToken,
+            ),
+          )
+        }
+        case 'chat.bsky.convo.addReaction':
+        case 'chat.bsky.convo.removeReaction': {
+          const {params} = parseXrpcParams(path, init)
+          return jsonResponse(
+            await this.#engine.setReaction(
+              {
+                convoId: params.convoId as string,
+                messageId: params.messageId as string,
+                value: params.value as string,
+                add: nsid === 'chat.bsky.convo.addReaction',
+              },
+              accessToken,
+            ),
+          )
+        }
+        case 'chat.bsky.convo.getLog': {
+          const {params} = parseXrpcParams(path, init)
+          return jsonResponse(
+            await this.#engine.getLog(
+              {cursor: params.cursor as string | undefined},
+              accessToken,
+            ),
+          )
+        }
         case 'app.bsky.feed.getTimeline': {
           const {nsid: _nsid, params} = parseXrpcParams(path, init)
           const result = await this.#engine.getTimeline(
@@ -218,6 +423,19 @@ export class ChapChapSession {
             preferences: (params.preferences as any[]) || [],
           })
           return jsonResponse({})
+        }
+        case 'app.bsky.graph.getBlocks': {
+          const {params} = parseXrpcParams(path, init)
+          return jsonResponse(
+            await this.#engine.getBlocks(
+              {
+                limit:
+                  params.limit === undefined ? undefined : Number(params.limit),
+                cursor: params.cursor as string | undefined,
+              },
+              accessToken,
+            ),
+          )
         }
         case 'app.bsky.graph.getFollows': {
           const {nsid: _nsid, params} = parseXrpcParams(path, init)
@@ -308,12 +526,26 @@ export class ChapChapSession {
           return jsonResponse(result)
         }
         case 'app.bsky.notification.listNotifications': {
-          const {nsid: _nsid, params} = parseXrpcParams(path, init)
+          const {params} = parseXrpcParams(path, init)
           const result = await this.#engine.listNotifications(
             {
               limit: params.limit ? Number(params.limit) : 50,
               cursor: params.cursor as string | undefined,
-              seenAt: params.seenAt as string | undefined,
+              reasons: Array.isArray(params.reasons)
+                ? params.reasons.map(String)
+                : undefined,
+            },
+            accessToken,
+          )
+          return jsonResponse(result)
+        }
+        case 'app.bsky.notification.getGroupedNotifications': {
+          const {params} = parseXrpcParams(path, init)
+          const result = await this.#engine.getGroupedNotifications(
+            {
+              feed: (params.feed as string) || 'all',
+              limit: params.limit ? Number(params.limit) : 30,
+              cursor: params.cursor as string | undefined,
             },
             accessToken,
           )
@@ -328,12 +560,39 @@ export class ChapChapSession {
           return jsonResponse(result)
         }
         case 'app.bsky.notification.updateSeen': {
-          const {nsid: _nsid, params} = parseXrpcParams(path, init)
+          const {params} = parseXrpcParams(path, init)
           await this.#engine.updateSeen(
             {seenAt: params.seenAt as string},
             accessToken,
           )
           return jsonResponse({})
+        }
+        case 'app.bsky.notification.registerPush': {
+          // ChapChap has no push courier. Upstream returns
+          // MethodNotImplemented in this configuration too.
+          return jsonResponse(
+            {
+              error: 'MethodNotImplemented',
+              message: 'Push notification registration is not configured',
+            },
+            501,
+          )
+        }
+        case 'app.bsky.ageassurance.getConfig': {
+          return jsonResponse(NO_RESTRICTIONS_AGE_ASSURANCE_CONFIG)
+        }
+        case 'app.bsky.ageassurance.getState': {
+          // Age assurance is intentionally disabled for the school app. Keep a
+          // valid no-restrictions response for any older client that still asks.
+          return jsonResponse({
+            state: {status: 'unknown', access: 'full'},
+            metadata: {},
+          })
+        }
+        case 'app.bsky.ageassurance.begin': {
+          // The verification flow is disabled; this valid no-op state prevents
+          // a stale UI from turning the missing third-party verifier into 501.
+          return jsonResponse({status: 'unknown', access: 'full'})
         }
         case 'com.atproto.repo.getRecord': {
           const {nsid: _nsid, params} = parseXrpcParams(path, init)
@@ -351,6 +610,7 @@ export class ChapChapSession {
           const {nsid: _nsid, params} = parseXrpcParams(path, init)
           const result = await this.#engine.createRecord(
             {
+              repo: params.repo as string | undefined,
               collection: params.collection as ChapchapCollection,
               record: params.record,
               rkey: params.rkey as string | undefined,
@@ -363,6 +623,7 @@ export class ChapChapSession {
           const {nsid: _nsid, params} = parseXrpcParams(path, init)
           await this.#engine.deleteRecord(
             {
+              repo: params.repo as string | undefined,
               collection: params.collection as ChapchapCollection,
               rkey: params.rkey as string,
             },
@@ -376,7 +637,9 @@ export class ChapChapSession {
             {
               repo: params.repo as string | undefined,
               collection: params.collection as
-                'app.bsky.feed.post' | 'app.bsky.actor.profile',
+                | 'app.bsky.feed.post'
+                | 'app.bsky.actor.profile'
+                | 'chat.bsky.actor.declaration',
               rkey: params.rkey as string,
               record: params.record,
             },
@@ -406,7 +669,8 @@ export class ChapChapSession {
             if (
               writeKind(write) === 'update' &&
               write.collection !== 'app.bsky.feed.post' &&
-              write.collection !== 'app.bsky.actor.profile'
+              write.collection !== 'app.bsky.actor.profile' &&
+              write.collection !== 'chat.bsky.actor.declaration'
             ) {
               return jsonResponse(
                 {
@@ -417,7 +681,10 @@ export class ChapChapSession {
               )
             }
           }
-          const result = await this.#engine.applyWrites({writes}, accessToken)
+          const result = await this.#engine.applyWrites(
+            {repo: params.repo as string | undefined, writes},
+            accessToken,
+          )
           return jsonResponse(result)
         }
         case 'com.atproto.repo.uploadBlob': {
@@ -460,6 +727,28 @@ export class ChapChapSession {
       }
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e)
+      const chatError = [
+        ['CHAPCHAP_CHAT_NOT_AUTHORIZED', 'AuthenticationRequired'],
+        ['CHAPCHAP_CHAT_INVALID_CONVO', 'InvalidConvo'],
+        ['CHAPCHAP_CHAT_RECIPIENT_NOT_FOUND', 'RecipientNotFound'],
+        ['CHAPCHAP_CHAT_BLOCKED_ACTOR', 'BlockedActor'],
+        ['CHAPCHAP_CHAT_BLOCKED_SUBJECT', 'BlockedSubject'],
+        ['CHAPCHAP_CHAT_MESSAGES_DISABLED', 'MessagesDisabled'],
+        ['CHAPCHAP_CHAT_NOT_FOLLOWED_BY_SENDER', 'NotFollowedBySender'],
+        ['CHAPCHAP_CHAT_REPLY_TARGET_NOT_FOUND', 'ReplyTargetNotFound'],
+        ['CHAPCHAP_CHAT_ALREADY_LEFT', 'AlreadyLeftConvo'],
+        ['CHAPCHAP_CHAT_MESSAGE_DELETE_NOT_ALLOWED', 'MessageDeleteNotAllowed'],
+        ['CHAPCHAP_CHAT_REACTION_MESSAGE_DELETED', 'ReactionMessageDeleted'],
+        ['CHAPCHAP_CHAT_REACTION_LIMIT_REACHED', 'ReactionLimitReached'],
+        ['CHAPCHAP_CHAT_REACTION_INVALID_VALUE', 'ReactionInvalidValue'],
+        ['CHAPCHAP_CHAT_INVALID_REQUEST', 'InvalidRequest'],
+      ].find(([needle]) => msg.includes(needle))
+      if (chatError) {
+        return jsonResponse(
+          {error: chatError[1], message: msg},
+          chatError[1] === 'AuthenticationRequired' ? 401 : 400,
+        )
+      }
       if (msg === 'NotFound') {
         return jsonResponse({error: 'NotFound', message: msg}, 404)
       }
@@ -474,6 +763,8 @@ export class ChapChapSession {
         msg.startsWith('Bio is too long') ||
         msg === 'Invalid avatar' ||
         msg === 'Avatar upload not found' ||
+        msg === 'Invalid banner' ||
+        msg === 'Banner upload not found' ||
         msg === 'Invalid blob reference' ||
         msg === 'Cannot write to another repository'
       ) {

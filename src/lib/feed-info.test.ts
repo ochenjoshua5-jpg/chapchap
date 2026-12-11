@@ -1,6 +1,10 @@
-import {TIMELINE_SAVED_FEED} from '#/lib/constants'
-
-import {createFollowingFeedSourceInfo} from './feed-info'
+import {DISCOVER_FEED_URI, TIMELINE_SAVED_FEED} from '#/lib/constants'
+import {app} from '#/lexicons'
+import {type FeedSourceInfo} from '#/state/queries/feed'
+import {
+  createFollowingFeedSourceInfo,
+  resolvePinnedFeedInfos,
+} from './feed-info'
 
 describe('createFollowingFeedSourceInfo', () => {
   it('describes the Following timeline without any pinned feeds', () => {
@@ -31,5 +35,58 @@ describe('createFollowingFeedSourceInfo', () => {
 
     expect(info.savedFeed).toBe(savedFeed)
     expect(info.uri).toBe('following')
+  })
+})
+
+const discoverFeed = {
+  id: 'discover',
+  type: 'feed',
+  value: DISCOVER_FEED_URI,
+  pinned: true,
+} satisfies app.bsky.actor.defs.SavedFeed
+
+const followingFeed = {
+  id: 'following',
+  type: 'timeline',
+  value: 'following',
+  pinned: true,
+} satisfies app.bsky.actor.defs.SavedFeed
+
+describe('resolvePinnedFeedInfos', () => {
+  it('uses Following when the configured Discover generator is unavailable', () => {
+    const feeds = resolvePinnedFeedInfos([discoverFeed], new Map())
+
+    expect(feeds).toHaveLength(1)
+    expect(feeds[0]).toMatchObject({
+      displayName: 'Following',
+      uri: 'following',
+      feedDescriptor: 'following',
+    })
+  })
+
+  it('does not duplicate an already pinned Following feed', () => {
+    const feeds = resolvePinnedFeedInfos(
+      [discoverFeed, followingFeed],
+      new Map(),
+    )
+
+    expect(feeds.map(feed => feed.feedDescriptor)).toEqual(['following'])
+    expect(feeds[0].savedFeed).toEqual(followingFeed)
+  })
+
+  it('keeps Discover when the backend returns its generator metadata', () => {
+    const discoverInfo = {
+      type: 'feed',
+      uri: DISCOVER_FEED_URI,
+      feedDescriptor: `feedgen|${DISCOVER_FEED_URI}`,
+    } as unknown as FeedSourceInfo
+    const feeds = resolvePinnedFeedInfos(
+      [discoverFeed],
+      new Map([[DISCOVER_FEED_URI, discoverInfo]]),
+    )
+
+    expect(feeds.map(feed => feed.feedDescriptor)).toEqual([
+      `feedgen|${DISCOVER_FEED_URI}`,
+    ])
   })
 })

@@ -3028,11 +3028,6 @@ msgstr "Bluesky"
 msgid "Bluesky cannot confirm the authenticity of the claimed date."
 msgstr "Bluesky 无法确认帖文发布时间的真实性。"
 
-#: src/screens/Settings/AppIconSettings/useAppIconSets.ts:165
-msgctxt "Name of app icon variant"
-msgid "Bluesky Classic™"
-msgstr "Bluesky 经典™"
-
 #: src/components/contacts/screens/GetContacts.tsx:237
 msgid "Bluesky helps friends find each other by creating an encoded digital fingerprint, called a \"hash\", and then looking for matching hashes."
 msgstr "Bluesky 通过产生并比对称为“哈希值”的数字指纹，来帮助朋友之间相互找到彼此。"
@@ -3091,13 +3086,13 @@ msgstr "Bluesky 将不会向未登录用户显示你账户，并会要求其他�
 msgid "Bluesky will proactively verify notable and authentic accounts."
 msgstr "Bluesky 官方会主动确认部分知名账户的真实性并授予认证。"
 
-#: src/screens/Settings/AppIconSettings/index.tsx:97
-msgid "Bluesky+"
-msgstr "Bluesky+"
-
 #: src/screens/Settings/AppIconSettings/index.tsx:100
-msgid "Bluesky+ icons"
-msgstr "Bluesky+ 图标"
+msgid "ChapChap theme icons"
+msgstr "ChapChap 图标"
+
+#: src/screens/Settings/AppIconSettings/index.tsx:97
+msgid "ChapChap themes"
+msgstr "ChapChap 主题"
 
 #: src/lib/moderation/useLabelBehaviorDescription.ts:56
 msgid "Blur images"
@@ -15807,7 +15802,7 @@ msgid "Trending GIFs"
 msgstr "热门 GIFs"
 
 #: src/features/trendingWidget/Sync.native.tsx:46
-msgid "Trending on Bluesky"
+msgid "Trending on ChapChap"
 msgstr ""
 
 #: src/components/interstitials/FeedTrendingTopics.tsx:126

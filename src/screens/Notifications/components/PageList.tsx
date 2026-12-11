@@ -175,8 +175,13 @@ export function PageList({
 
   const notifications = data?.pages.flatMap(page => page.notifications) ?? []
 
+  // If a previously fetched empty page is still cached while a refresh fails,
+  // keep the empty state instead of replacing it with a misleading error.
   const isEmpty =
-    isFetched && !isError && notifications.length === 0 && !hasNextPage
+    isFetched &&
+    data !== undefined &&
+    notifications.length === 0 &&
+    !hasNextPage
   useEffect(() => {
     onEmptyChange?.(isEmpty)
   }, [isEmpty, onEmptyChange])
@@ -400,7 +405,8 @@ export function PageList({
 /**
  * The single row shown while there's nothing to list: the skeleton until
  * the feed has settled, since a page can have more on the way without
- * anything to show yet, then the error or the empty message.
+ * anything to show yet. A cached empty result wins over a transient refresh
+ * error; without cached data, errors are shown.
  */
 export function getPlaceholderRow({
   isError,
@@ -412,8 +418,8 @@ export function getPlaceholderRow({
    */
   isEmpty: boolean
 }): Row {
-  if (isError) return {type: 'error', key: 'error'}
   if (isEmpty) return {type: 'empty', key: 'empty'}
+  if (isError) return {type: 'error', key: 'error'}
   return {type: 'loading', key: 'loading'}
 }
 

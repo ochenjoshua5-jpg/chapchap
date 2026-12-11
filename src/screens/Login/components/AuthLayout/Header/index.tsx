@@ -92,9 +92,7 @@ export function Content({children}: {children?: React.ReactNode}) {
 }
 
 /**
- * The product mark at the top of every auth screen. It used to be the Bluesky
- * butterfly; `AuthLogo` is the ChapChap placeholder slot, so there is exactly
- * one place to drop the real artwork in.
+ * The ChapChap mark at the top of every auth screen.
  */
 export function Logo() {
   return (

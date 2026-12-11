@@ -11,14 +11,8 @@ import {Header} from '#/components/Layout'
 import {AuthLayoutNavigationContext} from '../context'
 
 /**
- * The auth header on the web.
- *
- * It used to render nothing at all on web (`return null` for every part), which
- * left the browser build with no back control and no logo - the form's own
- * "Back" button was the only way out, and it was removed when the duplicate
- * back control went away. This is the same header as native, minus the
- * insets the browser does not have: one 44x44 back target, one centred mark,
- * aligned with the form column.
+ * The browser version uses the same ChapChap mark and 44x44 back target as
+ * native, aligned with the form column.
  */
 export const Slot = Header.Slot
 

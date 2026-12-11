@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "chapchap-mark.png",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

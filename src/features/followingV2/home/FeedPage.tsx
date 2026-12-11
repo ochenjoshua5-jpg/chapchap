@@ -27,6 +27,7 @@ import {useRequireAuth, useSession} from '#/state/session'
 import {FAB} from '#/view/com/util/fab/FAB'
 import {type ListMethods} from '#/view/com/util/List'
 import {LoadLatestBtn} from '#/view/com/util/load-latest/LoadLatestBtn'
+import {ErrorBoundary} from '#/view/com/util/ErrorBoundary'
 import {MainScrollProvider} from '#/view/com/util/MainScrollProvider'
 import {useBreakpoints, useTheme} from '#/alf'
 import {useHeaderOffset} from '#/components/hooks/useHeaderOffset'
@@ -45,17 +46,7 @@ import {type FeedDescriptor, type FeedParams} from './queries/postFeed'
 
 const POLL_FREQ = 60e3 // 60sec
 
-export function FeedPage({
-  testID,
-  isPageFocused,
-  isPageAdjacent,
-  feed,
-  feedParams,
-  renderEmptyState,
-  renderEndOfFeed,
-  savedFeedConfig,
-  feedInfo: feedInfoProp,
-}: {
+type Props = {
   testID?: string
   feed: FeedDescriptor
   feedParams?: FeedParams
@@ -70,7 +61,27 @@ export function FeedPage({
    * on `feedInfo.uri`.
    */
   feedInfo?: FeedSourceInfo
-}) {
+}
+
+export function FeedPage(props: Props) {
+  return (
+    <ErrorBoundary>
+      <FeedPageInner {...props} />
+    </ErrorBoundary>
+  )
+}
+
+function FeedPageInner({
+  testID,
+  isPageFocused,
+  isPageAdjacent,
+  feed,
+  feedParams,
+  renderEmptyState,
+  renderEndOfFeed,
+  savedFeedConfig,
+  feedInfo: feedInfoProp,
+}: Props) {
   if (!feedInfoProp && __DEV__) {
     console.warn(
       'FeedPage rendered without feedInfo; falling back to Following. ' +

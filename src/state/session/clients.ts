@@ -4,6 +4,10 @@ import {createLexClient} from '#/lib/lexClient'
 import {assertSupabaseConfig} from '#/lib/supabaseConfig'
 import {createAuthRouter} from '#/chapchap-engine/auth'
 import {jsonResponse} from '#/chapchap-engine/http'
+import {
+  AGE_ASSURANCE_ENABLED,
+  NO_RESTRICTIONS_AGE_ASSURANCE_CONFIG,
+} from '#/ageAssurance/const'
 import {networkAwareFetch} from './network'
 
 /**
@@ -125,6 +129,14 @@ function createChapChapPublicAgent(): Agent {
      */
     fetchHandler: (path, init) => {
       const nsid = nsidFromPath(path)
+      if (
+        !AGE_ASSURANCE_ENABLED &&
+        nsid === 'app.bsky.ageassurance.getConfig'
+      ) {
+        return Promise.resolve(
+          jsonResponse(NO_RESTRICTIONS_AGE_ASSURANCE_CONFIG),
+        )
+      }
       if (!nsid || !LOGGED_OUT_NSIDS.has(nsid)) {
         return Promise.resolve(signedOutResponse())
       }

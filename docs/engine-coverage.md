@@ -30,9 +30,9 @@ view and edit my profile → notifications → search people in my school → si
 | Follow / unfollow | `createRecord` / `deleteRecord` (`app.bsky.graph.follow`) | yes | `chapchap_follows` |
 | Thread view | `app.bsky.feed.getPostThread` | yes | `chapchap_posts` |
 | Who liked / reposted | `app.bsky.feed.getLikes`, `getRepostedBy` | yes | `chapchap_post_likes`, `chapchap_post_reposts` |
-| Profile view | `app.bsky.actor.getProfile`, `getProfiles` | yes | `chapchap_profiles` + school badge labels + avatar |
+| Profile view | `app.bsky.actor.getProfile`, `getProfiles` | yes | detailed profile views, school labels, avatar/banner blobs, and RLS-scoped counts |
 | Followers / following lists | `app.bsky.graph.getFollowers`, `getFollows` | yes | `chapchap_follows` |
-| Edit profile | `com.atproto.repo.getRecord` / `putRecord` (`app.bsky.actor.profile`) | yes | `chapchap_profiles.display_name` / `description` / `avatar_path` |
+| Edit profile | `com.atproto.repo.getRecord` / `putRecord` (`app.bsky.actor.profile`) | yes | `chapchap_profiles.display_name` / `description` / `avatar_path` / `banner_path` |
 | Notifications | `app.bsky.notification.listNotifications`, `getUnreadCount`, `updateSeen` | yes | `chapchap_notifications` |
 | Search people in my school | `app.bsky.actor.searchActors`, `searchActorsTypeahead` | yes | `chapchap_profiles`, filtered to the caller's `school_id` |
 | Sign out | `logout` (session layer) | yes | client only |

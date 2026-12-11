@@ -1,14 +1,16 @@
+import {TID} from '@atproto/common-web'
 import {sha256} from 'js-sha256'
 import {CID} from 'multiformats/cid'
 import {create as createMultihashDigest} from 'multiformats/hashes/digest'
 import * as Hasher from 'multiformats/hashes/hasher'
 
-import {type app, type com} from '#/lexicons'
+import {app, chat, type com} from '#/lexicons'
 import {
   type AtUriString,
   type DatetimeString,
   type DidString,
   type HandleString,
+  isValidTid,
   toDatetimeString,
 } from '@atproto/syntax'
 
@@ -33,6 +35,8 @@ type ProfileRow = {
   description?: string | null
   /** Path of the avatar row in `chapchap_blobs` (`<owner uuid>/<sha256>.<ext>`). */
   avatar_path?: string | null
+  /** Optional banner path in `chapchap_blobs` (added by migration 014). */
+  banner_path?: string | null
 }
 
 type PostRow = {
@@ -51,8 +55,87 @@ type PostRow = {
   created_at: string
 }
 
+type ChatDeclarationRow = {
+  user_id: string
+  allow_incoming: 'all' | 'none' | 'following'
+  allow_group_invites: 'all' | 'none' | 'following' | null
+}
+
+type ChatConvoRow = {
+  id: string
+  school_id: string
+  member_a: string
+  member_b: string
+  rev: string | number
+  last_message_id: string | null
+  created_at: string
+  updated_at: string
+}
+
+type ChatMemberRow = {
+  convo_id: string
+  user_id: string
+  status: 'request' | 'accepted'
+  muted: boolean
+  unread_count: number
+  last_read_rev: string | number
+  last_activity_rev: string | number
+  left_at: string | null
+  joined_at: string
+}
+
+type ChatMessageRow = {
+  id: string
+  convo_id: string
+  sender_id: string
+  rev: string | number
+  text: string
+  embed: unknown | null
+  facets: unknown[]
+  reply_to_id: string | null
+  sent_at: string
+}
+
+type ChatReactionRow = {
+  convo_id: string
+  message_id: string
+  user_id: string
+  value: string
+  created_at: string
+}
+
+type ChatHiddenRow = {message_id: string}
+
 type LikeRow = {post_id: string; created_at: string}
 type RepostRow = {post_id: string; created_at: string}
+
+type NotificationKind =
+  'like' | 'repost' | 'follow' | 'reply' | 'mention' | 'quote'
+type NotificationRow = {
+  id: string
+  recipient_id: string
+  actor_id: string
+  post_id: string | null
+  kind: string
+  notification_uri: string | null
+  record: unknown
+  reason_subject: string | null
+  created_at: string
+  read_at: string | null
+}
+
+const NOTIFICATION_KINDS = new Set<NotificationKind>([
+  'like',
+  'repost',
+  'follow',
+  'reply',
+  'mention',
+  'quote',
+])
+
+function isNotificationKind(kind: string): kind is NotificationKind {
+  return NOTIFICATION_KINDS.has(kind as NotificationKind)
+}
 
 export const COLLECTIONS = {
   post: 'app.bsky.feed.post',
@@ -61,6 +144,8 @@ export const COLLECTIONS = {
   follow: 'app.bsky.graph.follow',
   /** The owner's own profile record: display name, bio and avatar. */
   profile: 'app.bsky.actor.profile',
+  chatDeclaration: 'chat.bsky.actor.declaration',
+  block: 'app.bsky.graph.block',
 } as const
 
 export type ChapchapCollection = (typeof COLLECTIONS)[keyof typeof COLLECTIONS]
@@ -162,6 +247,45 @@ async function request<T>(
   }
   if (res.status === 204) return undefined as T
   return (await res.json()) as T
+}
+
+/** Count rows with PostgREST's exact-count header without fetching the rows. */
+async function requestCount(
+  c: ReturnType<typeof cfg>,
+  path: string,
+  accessToken: string,
+): Promise<number> {
+  const headers = new Headers({
+    apikey: c.anonKey,
+    Authorization: `Bearer ${accessToken}`,
+    Prefer: 'count=exact',
+    Range: '0-0',
+    'Range-Unit': 'items',
+  })
+  const res = await c.fetch(`${c.origin}${path}`, {method: 'HEAD', headers})
+  if (!res.ok) throw new Error(`Supabase request failed (${res.status})`)
+  const match = res.headers.get('content-range')?.match(/\/(\d+|\*)$/)
+  if (match && match[1] !== '*') return Number(match[1])
+
+  // Some PostgREST-compatible fakes and proxies omit Content-Range on HEAD.
+  // Fall back to the same query with an explicit exact-count preference.
+  const fallbackHeaders = new Headers(headers)
+  fallbackHeaders.delete('Range')
+  fallbackHeaders.delete('Range-Unit')
+  const fallback = await c.fetch(`${c.origin}${path}`, {
+    method: 'GET',
+    headers: fallbackHeaders,
+  })
+  if (!fallback.ok)
+    throw new Error(`Supabase request failed (${fallback.status})`)
+  const fallbackCount = fallback.headers
+    .get('content-range')
+    ?.match(/\/(\d+|\*)$/)
+  if (fallbackCount && fallbackCount[1] !== '*') {
+    return Number(fallbackCount[1])
+  }
+  const rows = (await fallback.json()) as unknown[]
+  return rows?.length ?? 0
 }
 
 async function currentUserId(c: ReturnType<typeof cfg>, accessToken: string) {
@@ -284,16 +408,20 @@ async function notify(
     actorId,
     postId,
     kind,
+    notificationUri,
+    record,
     reasonSubject,
   }: {
     recipientId: string
     actorId: string
     postId: string | null
-    kind: string
+    kind: NotificationKind
+    notificationUri: string
+    record: unknown
     reasonSubject: string | null
   },
 ) {
-  if (recipientId === actorId) return // no self-notifications
+  if (!recipientId || recipientId === actorId) return // no self-notifications
   await request(
     c,
     '/rest/v1/chapchap_notifications',
@@ -305,6 +433,8 @@ async function notify(
           actor_id: actorId,
           post_id: postId,
           kind,
+          notification_uri: notificationUri,
+          record,
           reason_subject: reasonSubject,
           created_at: toDatetimeString(new Date()),
         },
@@ -318,6 +448,7 @@ function profileViewBasic(
   row: ProfileRow,
   did: string,
   avatar?: app.bsky.actor.defs.ProfileViewBasic['avatar'],
+  declaration?: ChatDeclarationRow,
 ): app.bsky.actor.defs.ProfileViewBasic {
   return {
     $type: 'app.bsky.actor.defs#profileViewBasic' as const,
@@ -325,6 +456,16 @@ function profileViewBasic(
     handle: row.handle as HandleString,
     displayName: row.display_name || undefined,
     avatar,
+    associated: declaration
+      ? {
+          $type: 'app.bsky.actor.defs#profileAssociated' as const,
+          chat: {
+            $type: 'app.bsky.actor.defs#profileAssociatedChat' as const,
+            allowIncoming: declaration.allow_incoming,
+            allowGroupInvites: declaration.allow_group_invites ?? undefined,
+          },
+        }
+      : undefined,
   }
 }
 
@@ -392,6 +533,7 @@ function profileViewFor(
   following: boolean | null,
   followedBy: boolean | null,
   avatar?: app.bsky.actor.defs.ProfileView['avatar'],
+  declaration?: ChatDeclarationRow,
 ): app.bsky.actor.defs.ProfileView {
   return {
     $type: 'app.bsky.actor.defs#profileView' as const,
@@ -402,6 +544,16 @@ function profileViewFor(
     avatar,
     labels: profileLabels(row, schoolName),
     verification: verificationStateFor(row),
+    associated: declaration
+      ? {
+          $type: 'app.bsky.actor.defs#profileAssociated' as const,
+          chat: {
+            $type: 'app.bsky.actor.defs#profileAssociatedChat' as const,
+            allowIncoming: declaration.allow_incoming,
+            allowGroupInvites: declaration.allow_group_invites ?? undefined,
+          },
+        }
+      : undefined,
     createdAt: row.created_at as DatetimeString,
     indexedAt: row.created_at as DatetimeString,
     viewer: {
@@ -416,12 +568,55 @@ function profileViewFor(
   }
 }
 
+type ProfileCountsRow = {
+  profile_id: string
+  followers_count: number
+  follows_count: number
+  posts_count: number
+}
+
+/** Build the detailed view returned only by actor.getProfile(s). */
+function profileViewDetailedFor(
+  row: ProfileRow,
+  did: string,
+  schoolName: string,
+  viewerDid: string | null,
+  following: boolean | null,
+  followedBy: boolean | null,
+  images: ProfileImages | undefined,
+  counts: ProfileCountsRow | undefined,
+  declaration?: ChatDeclarationRow,
+): app.bsky.actor.defs.ProfileViewDetailed {
+  return {
+    ...profileViewFor(
+      row,
+      did,
+      schoolName,
+      viewerDid,
+      following,
+      followedBy,
+      images?.avatar,
+      declaration,
+    ),
+    $type: 'app.bsky.actor.defs#profileViewDetailed' as const,
+    // These text fields are always present in the detailed response; the DB
+    // uses empty strings for fields the profile owner has not set.
+    displayName: row.display_name ?? '',
+    description: row.description ?? '',
+    banner: images?.banner,
+    followersCount: counts?.followers_count ?? 0,
+    followsCount: counts?.follows_count ?? 0,
+    postsCount: counts?.posts_count ?? 0,
+  }
+}
+
 /** The actor profile record, as the client stores and reads it. */
 type ActorProfileRecord = {
   $type?: string
   displayName?: string
   description?: string
   avatar?: unknown
+  banner?: unknown
 }
 
 /** Lexicon limits, mirrored here so a bad write fails before the database. */
@@ -483,12 +678,16 @@ async function profileRecordFor(
     const ref = blobRefForPath(row.avatar_path)
     if (ref) record.avatar = ref
   }
+  if (row.banner_path) {
+    const ref = blobRefForPath(row.banner_path)
+    if (ref) record.banner = ref
+  }
   return record
 }
 
 /**
- * Write the profile columns a profile record owns. Only the three columns
- * migration 013 grants to `authenticated` are touched, so a profile write can
+ * Write the profile columns a profile record owns. Only the user-editable
+ * fields granted in migrations 013 and 014 are touched, so a profile write can
  * never change a role, a school or a verification badge.
  */
 async function writeProfileRow(
@@ -529,6 +728,17 @@ async function writeProfileRow(
       patch.avatar_path = null
     }
   }
+  if ('banner' in next) {
+    const digest = next.banner ? blobRefDigest(next.banner) : null
+    if (next.banner && !digest) throw new Error('Invalid banner')
+    if (digest) {
+      const path = await findBlobPath(c, accessToken, profile.id, digest)
+      if (!path) throw new Error('Banner upload not found')
+      patch.banner_path = path
+    } else {
+      patch.banner_path = null
+    }
+  }
 
   if (!Object.keys(patch).length) return
   await request(
@@ -556,6 +766,34 @@ async function avatarsFor(
     // A data URL is a URI with a scheme, which is exactly what the field wants.
     if (url)
       out.set(row.id, url as app.bsky.actor.defs.ProfileViewBasic['avatar'])
+  }
+  return out
+}
+
+type ProfileImages = {
+  avatar?: app.bsky.actor.defs.ProfileViewDetailed['avatar']
+  banner?: app.bsky.actor.defs.ProfileViewDetailed['banner']
+}
+
+/** Resolve any profile avatar/banner blobs for detailed profile responses. */
+async function profileImagesFor(
+  c: ReturnType<typeof cfg>,
+  accessToken: string,
+  rows: ProfileRow[],
+): Promise<Map<string, ProfileImages>> {
+  const byPath = await blobUrlsByPath(
+    c,
+    accessToken,
+    rows.flatMap(row => [row.avatar_path ?? '', row.banner_path ?? '']),
+  )
+  const out = new Map<string, ProfileImages>()
+  for (const row of rows) {
+    const avatar = row.avatar_path ? byPath.get(row.avatar_path) : undefined
+    const banner = row.banner_path ? byPath.get(row.banner_path) : undefined
+    out.set(row.id, {
+      avatar: avatar as ProfileImages['avatar'],
+      banner: banner as ProfileImages['banner'],
+    })
   }
   return out
 }
@@ -631,6 +869,57 @@ async function networkProfiles(
   }
 }
 
+async function profilesByIds(
+  c: ReturnType<typeof cfg>,
+  accessToken: string,
+  ids: string[],
+): Promise<ProfileRow[]> {
+  const unique = Array.from(new Set(ids))
+  if (!unique.length) return []
+  return (
+    (await request<ProfileRow[]>(
+      c,
+      `/rest/v1/chapchap_profiles?select=*&id=in.(${unique.map(encodeURIComponent).join(',')})`,
+      {},
+      accessToken,
+    )) || []
+  )
+}
+
+async function chatDeclarationsFor(
+  c: ReturnType<typeof cfg>,
+  accessToken: string,
+  ids: string[],
+): Promise<Map<string, ChatDeclarationRow>> {
+  const unique = Array.from(new Set(ids))
+  if (!unique.length) return new Map()
+  const rows = await request<ChatDeclarationRow[]>(
+    c,
+    `/rest/v1/chapchap_chat_declarations?select=user_id,allow_incoming,allow_group_invites&user_id=in.(${unique.map(encodeURIComponent).join(',')})`,
+    {},
+    accessToken,
+  )
+  return new Map((rows || []).map(row => [row.user_id, row]))
+}
+
+/** Profiles among `targetIds` which follow `viewerId`. */
+async function followedByAmong(
+  c: ReturnType<typeof cfg>,
+  viewerId: string | null,
+  targetIds: string[],
+  accessToken: string,
+): Promise<Set<string>> {
+  const unique = Array.from(new Set(targetIds))
+  if (!viewerId || !unique.length) return new Set()
+  const rows = await request<{follower_id: string}[]>(
+    c,
+    `/rest/v1/chapchap_follows?select=follower_id&follower_id=in.(${unique.map(encodeURIComponent).join(',')})&followed_id=eq.${encodeURIComponent(viewerId)}`,
+    {},
+    accessToken,
+  )
+  return new Set((rows || []).map(row => row.follower_id))
+}
+
 /** Resolve an actor (handle or did) to a network profile row. */
 function resolveActor(
   actor: string,
@@ -682,6 +971,26 @@ async function followedAmong(
     accessToken,
   )
   return new Set((rows || []).map(row => row.followed_id))
+}
+
+/** Load detailed profile counters with one RLS-respecting RPC for a page. */
+async function profileCountsFor(
+  c: ReturnType<typeof cfg>,
+  ids: string[],
+  accessToken: string,
+): Promise<Map<string, ProfileCountsRow>> {
+  const uniqueIds = Array.from(new Set(ids))
+  if (!uniqueIds.length) return new Map()
+  const counts = await request<ProfileCountsRow[]>(
+    c,
+    '/rest/v1/rpc/chapchap_profile_counts',
+    {
+      method: 'POST',
+      body: JSON.stringify({p_profile_ids: uniqueIds}),
+    },
+    accessToken,
+  )
+  return new Map((counts || []).map(row => [row.profile_id, row]))
 }
 
 /**
@@ -747,12 +1056,138 @@ async function cidFor(record: unknown): Promise<string> {
 
 function subjectRefId(subject: unknown): string | null {
   if (!subject || typeof subject !== 'object') return null
-  const s = subject as Record<string, unknown>
-  const ref = s.__atproto_ref__
-  if (ref && typeof ref === 'object' && 'cid' in ref)
-    return (ref as {cid: string}).cid
-  if (typeof s.cid === 'string') return s.cid
-  return null
+  const strongRef = subject as Record<string, unknown>
+  const internalRef = strongRef.__atproto_ref__
+  const internalUri =
+    internalRef && typeof internalRef === 'object'
+      ? (internalRef as {uri?: unknown}).uri
+      : undefined
+  const uri =
+    typeof strongRef.uri === 'string'
+      ? strongRef.uri
+      : typeof internalUri === 'string'
+        ? internalUri
+        : undefined
+  if (uri) return postIdFromUri(uri)
+
+  // Backwards compatibility for local tests/data that represented a UUID rkey
+  // in the `cid` slot. Real strong refs carry an AT-URI and a CID, never a UUID
+  // as the CID, so this cannot mistake a valid CID for a database post id.
+  const legacyId =
+    internalRef && typeof internalRef === 'object'
+      ? (internalRef as {cid?: unknown}).cid
+      : strongRef.cid
+  return typeof legacyId === 'string' && UUID_PATTERN.test(legacyId)
+    ? legacyId
+    : null
+}
+
+function quotePostId(embed: unknown): string | null {
+  if (!embed || typeof embed !== 'object') return null
+  const record = (embed as {record?: unknown}).record
+  if (!record || typeof record !== 'object') return null
+  const ref = (record as {record?: unknown}).record ?? record
+  if (!ref || typeof ref !== 'object') return null
+  return postIdFromUri((ref as {uri?: unknown}).uri)
+}
+
+function mentionDids(record: unknown): string[] {
+  if (!record || typeof record !== 'object') return []
+  const facets = (record as {facets?: unknown}).facets
+  if (!Array.isArray(facets)) return []
+  const dids = new Set<string>()
+  for (const facet of facets) {
+    if (!facet || typeof facet !== 'object') continue
+    const features = (facet as {features?: unknown}).features
+    if (!Array.isArray(features)) continue
+    for (const feature of features) {
+      if (!feature || typeof feature !== 'object') continue
+      const item = feature as {$type?: unknown; did?: unknown}
+      if (
+        item.$type === 'app.bsky.richtext.facet#mention' &&
+        typeof item.did === 'string' &&
+        item.did.startsWith('did:')
+      ) {
+        dids.add(item.did)
+      }
+    }
+  }
+  return [...dids]
+}
+
+function parseNotificationCursor(
+  cursor: string,
+): {createdAt: string; id?: string} | undefined {
+  const separator = cursor.lastIndexOf('~')
+  const createdAt = separator >= 0 ? cursor.slice(0, separator) : cursor
+  const id = separator >= 0 ? cursor.slice(separator + 1) : undefined
+  if (!createdAt || !Number.isFinite(Date.parse(createdAt))) return
+  return id ? {createdAt, id} : {createdAt}
+}
+
+function notificationCursor(row: NotificationRow): string {
+  return `${row.created_at}~${row.id}`
+}
+
+async function getNotificationRows(
+  c: ReturnType<typeof cfg>,
+  accessToken: string,
+  {
+    recipientId,
+    limit,
+    cursor,
+    reasons,
+    actorIds,
+  }: {
+    recipientId: string
+    limit: number
+    cursor?: string
+    reasons?: string[]
+    actorIds?: string[]
+  },
+): Promise<NotificationRow[]> {
+  const allowedReasons = reasons?.filter(isNotificationKind)
+  if (allowedReasons && allowedReasons.length === 0) return []
+  if (actorIds && actorIds.length === 0) return []
+
+  const pageSize = Math.max(1, Math.min(100, Math.floor(limit)))
+  let query =
+    `/rest/v1/chapchap_notifications?select=id,recipient_id,actor_id,post_id,kind,notification_uri,record,reason_subject,created_at,read_at` +
+    `&recipient_id=eq.${encodeURIComponent(recipientId)}` +
+    `&order=created_at.desc,id.desc&limit=${pageSize}`
+  if (cursor) {
+    const parsed = parseNotificationCursor(cursor)
+    if (parsed?.id) {
+      const filter = `(created_at.lt.${parsed.createdAt},and(created_at.eq.${parsed.createdAt},id.lt.${parsed.id}))`
+      query += `&or=${encodeURIComponent(filter)}`
+    } else if (parsed) {
+      query += `&created_at=lt.${encodeURIComponent(parsed.createdAt)}`
+    }
+  }
+  if (allowedReasons) {
+    query += `&kind=in.${encodeURIComponent(`(${allowedReasons.join(',')})`)}`
+  }
+  if (actorIds) {
+    query += `&actor_id=in.${encodeURIComponent(`(${actorIds.join(',')})`)}`
+  }
+  const rows = await request<NotificationRow[]>(c, query, {}, accessToken)
+  return rows || []
+}
+
+async function getPostsById(
+  c: ReturnType<typeof cfg>,
+  accessToken: string,
+  ids: string[],
+): Promise<Map<string, PostRow>> {
+  const uniqueIds = [...new Set(ids.filter(Boolean))]
+  if (!uniqueIds.length) return new Map()
+  const rows = await request<PostRow[]>(
+    c,
+    `/rest/v1/chapchap_posts?select=*&id=in.${encodeURIComponent(`(${uniqueIds.join(',')})`)}`,
+    {},
+    accessToken,
+  )
+  return new Map((rows || []).map(row => [row.id, row]))
 }
 
 /** A row of `chapchap_blobs` as PostgREST serialises it. */
@@ -1025,6 +1460,846 @@ async function embedViewFor(
   }
 }
 
+function notificationUriFor(row: NotificationRow, actorDid: string): string {
+  if (
+    row.post_id &&
+    (row.kind === 'reply' || row.kind === 'mention' || row.kind === 'quote')
+  ) {
+    return `at://${actorDid}/app.bsky.feed.post/${row.post_id}`
+  }
+  const collection =
+    row.kind === 'like'
+      ? 'app.bsky.feed.like'
+      : row.kind === 'repost'
+        ? 'app.bsky.feed.repost'
+        : 'app.bsky.graph.follow'
+  return `at://${actorDid}/${collection}/${row.id}`
+}
+
+function postRecordFor(post: PostRow): app.bsky.feed.post.Main {
+  const stored =
+    post.record &&
+    typeof post.record === 'object' &&
+    !Array.isArray(post.record)
+      ? (post.record as Record<string, unknown>)
+      : {
+          text: post.text ?? post.body,
+          createdAt: post.created_at,
+        }
+  return {...stored, $type: 'app.bsky.feed.post'} as app.bsky.feed.post.Main
+}
+
+function isValidNotificationRecord(
+  kind: NotificationKind,
+  record: Record<string, unknown>,
+): boolean {
+  try {
+    switch (kind) {
+      case 'like':
+        app.bsky.feed.like.$validate(record)
+        return true
+      case 'repost':
+        app.bsky.feed.repost.$validate(record)
+        return true
+      case 'follow':
+        app.bsky.graph.follow.$validate(record)
+        return true
+      case 'reply':
+      case 'mention':
+      case 'quote':
+        app.bsky.feed.post.$validate(record)
+        return true
+    }
+  } catch {
+    return false
+  }
+}
+
+async function notificationRecordFor({
+  row,
+  post,
+  recipientDid,
+  targetPost,
+}: {
+  row: NotificationRow
+  post?: PostRow
+  recipientDid: string
+  targetPost?: PostRow
+}): Promise<Record<string, unknown>> {
+  const recordType =
+    row.kind === 'like'
+      ? 'app.bsky.feed.like'
+      : row.kind === 'repost'
+        ? 'app.bsky.feed.repost'
+        : row.kind === 'follow'
+          ? 'app.bsky.graph.follow'
+          : 'app.bsky.feed.post'
+  if (
+    row.record &&
+    typeof row.record === 'object' &&
+    !Array.isArray(row.record)
+  ) {
+    return {
+      ...(row.record as Record<string, unknown>),
+      $type: (row.record as Record<string, unknown>).$type ?? recordType,
+    }
+  }
+  if (
+    post &&
+    (row.kind === 'reply' || row.kind === 'mention' || row.kind === 'quote')
+  ) {
+    return postRecordFor(post)
+  }
+  if (row.kind === 'like' || row.kind === 'repost') {
+    const record: Record<string, unknown> = {
+      $type: recordType,
+      createdAt: row.created_at,
+    }
+    if (targetPost) {
+      record.subject = {
+        uri: `at://${didForUser(targetPost.author_id)}/app.bsky.feed.post/${targetPost.id}`,
+        cid: await cidFor(postRecordFor(targetPost)),
+      }
+    }
+    return record
+  }
+  if (row.kind === 'follow') {
+    return {
+      $type: recordType,
+      subject: recipientDid,
+      createdAt: row.created_at,
+    }
+  }
+  return {$type: recordType, createdAt: row.created_at}
+}
+
+function latestReadAt(rows: NotificationRow[]): DatetimeString | undefined {
+  let latest: DatetimeString | undefined
+  for (const row of rows) {
+    if (
+      row.read_at &&
+      (!latest || Date.parse(row.read_at) > Date.parse(latest))
+    ) {
+      latest = row.read_at as DatetimeString
+    }
+  }
+  return latest
+}
+
+type ChatMessageView =
+  | (chat.bsky.convo.defs.MessageView & {
+      $type: 'chat.bsky.convo.defs#messageView'
+    })
+  | (chat.bsky.convo.defs.DeletedMessageView & {
+      $type: 'chat.bsky.convo.defs#deletedMessageView'
+    })
+
+type ChatRecordEmbedView = {
+  $type: 'app.bsky.embed.record#view'
+  record:
+    | (app.bsky.embed.record.ViewRecord & {
+        $type: 'app.bsky.embed.record#viewRecord'
+      })
+    | (app.bsky.embed.record.ViewNotFound & {
+        $type: 'app.bsky.embed.record#viewNotFound'
+      })
+}
+
+type ChatLogRow = {
+  user_id: string
+  rev: string | number
+  convo_id: string
+  event_type: string
+  message_id: string | null
+  actor_id: string | null
+  value: string | null
+  created_at: string
+}
+
+function formatChatRev(value: string | number | bigint): string {
+  return BigInt(value).toString().padStart(20, '0')
+}
+
+function parseChatRev(value: string | undefined): string | undefined {
+  if (!value || !/^\d{1,20}$/.test(value)) return undefined
+  try {
+    return BigInt(value).toString()
+  } catch {
+    return undefined
+  }
+}
+
+function boundedChatLimit(value: number | undefined, fallback = 50) {
+  if (!Number.isFinite(value)) return fallback
+  return Math.max(1, Math.min(100, Math.floor(value ?? fallback)))
+}
+
+async function chatProfileViewsFor(
+  c: ReturnType<typeof cfg>,
+  accessToken: string,
+  rows: ProfileRow[],
+): Promise<Map<string, chat.bsky.actor.defs.ProfileViewBasic>> {
+  if (!rows.length) return new Map()
+  const [avatars, declarations] = await Promise.all([
+    avatarsFor(c, accessToken, rows),
+    chatDeclarationsFor(
+      c,
+      accessToken,
+      rows.map(row => row.id),
+    ),
+  ])
+  return new Map(
+    rows.map(row => [
+      row.id,
+      {
+        ...profileViewBasic(
+          row,
+          didForUser(row.id),
+          avatars.get(row.id),
+          declarations.get(row.id),
+        ),
+        $type: 'chat.bsky.actor.defs#profileViewBasic' as const,
+        kind: {
+          $type: 'chat.bsky.actor.defs#directConvoMember' as const,
+        },
+        createdAt: row.created_at as DatetimeString,
+        chatDisabled: false,
+      },
+    ]),
+  )
+}
+
+async function chatEmbedViewsFor(
+  c: ReturnType<typeof cfg>,
+  accessToken: string,
+  messageRows: ChatMessageRow[],
+): Promise<Map<string, ChatRecordEmbedView>> {
+  const refs = messageRows.flatMap(row => {
+    const embed = row.embed as
+      {$type?: string; record?: {uri?: string; cid?: string}} | null | undefined
+    if (embed?.$type !== 'app.bsky.embed.record' || !embed.record?.uri)
+      return []
+    return [{messageId: row.id, uri: embed.record.uri}]
+  })
+  if (!refs.length) return new Map()
+  const postIds = Array.from(
+    new Set(
+      refs
+        .map(ref => postIdFromUri(ref.uri))
+        .filter((id): id is string => Boolean(id)),
+    ),
+  )
+  const posts = postIds.length
+    ? (await request<PostRow[]>(
+        c,
+        `/rest/v1/chapchap_posts?select=*&id=in.(${postIds.map(encodeURIComponent).join(',')})`,
+        {},
+        accessToken,
+      )) || []
+    : []
+  const postById = new Map(posts.map(post => [post.id, post]))
+  const authors = await profilesByIds(
+    c,
+    accessToken,
+    Array.from(new Set(posts.map(post => post.author_id))),
+  )
+  const authorById = new Map(authors.map(author => [author.id, author]))
+  const [authorAvatars, authorDeclarations] = await Promise.all([
+    avatarsFor(c, accessToken, authors),
+    chatDeclarationsFor(
+      c,
+      accessToken,
+      authors.map(author => author.id),
+    ),
+  ])
+  const authorViews = new Map(
+    authors.map(author => [
+      author.id,
+      profileViewBasic(
+        author,
+        didForUser(author.id),
+        authorAvatars.get(author.id),
+        authorDeclarations.get(author.id),
+      ),
+    ]),
+  )
+  const out = new Map<string, ChatRecordEmbedView>()
+
+  for (const ref of refs) {
+    const postId = postIdFromUri(ref.uri)
+    const post = postId ? postById.get(postId) : undefined
+    const author = post ? authorById.get(post.author_id) : undefined
+    const match = ref.uri.match(
+      /^at:\/\/([^/]+)\/app\.bsky\.feed\.post\/([^/]+)$/,
+    )
+    if (!post || !author || !match || match[1] !== didForUser(author.id)) {
+      if (match) {
+        out.set(ref.messageId, {
+          $type: 'app.bsky.embed.record#view',
+          record: {
+            $type: 'app.bsky.embed.record#viewNotFound',
+            uri: ref.uri as AtUriString,
+            notFound: true,
+          },
+        })
+      }
+      continue
+    }
+    const record = postRecordFor(post)
+    const viewRecord: app.bsky.embed.record.ViewRecord & {
+      $type: 'app.bsky.embed.record#viewRecord'
+    } = {
+      $type: 'app.bsky.embed.record#viewRecord',
+      uri: ref.uri as AtUriString,
+      cid: await cidFor(record),
+      value: record as unknown as app.bsky.embed.record.ViewRecord['value'],
+      author: authorViews.get(author.id)!,
+      indexedAt: post.created_at as DatetimeString,
+      likeCount: post.like_count,
+      repostCount: post.repost_count,
+      replyCount: post.reply_count,
+    }
+    out.set(ref.messageId, {
+      $type: 'app.bsky.embed.record#view',
+      record: viewRecord,
+    })
+  }
+  return out
+}
+
+async function chatMessageViewsFor(
+  c: ReturnType<typeof cfg>,
+  accessToken: string,
+  viewerId: string,
+  messageRows: ChatMessageRow[],
+): Promise<{
+  views: Map<string, ChatMessageView>
+  relatedProfiles: chat.bsky.actor.defs.ProfileViewBasic[]
+}> {
+  if (!messageRows.length) return {views: new Map(), relatedProfiles: []}
+  const rowsById = new Map(messageRows.map(row => [row.id, row]))
+  const replyIds = Array.from(
+    new Set(
+      messageRows
+        .map(row => row.reply_to_id)
+        .filter((id): id is string => Boolean(id)),
+    ),
+  )
+  if (replyIds.length) {
+    const parents = await request<ChatMessageRow[]>(
+      c,
+      `/rest/v1/chapchap_chat_messages?select=*&id=in.(${replyIds.map(encodeURIComponent).join(',')})`,
+      {},
+      accessToken,
+    )
+    for (const parent of parents || []) rowsById.set(parent.id, parent)
+  }
+  const allRows = Array.from(rowsById.values())
+  const ids = allRows.map(row => row.id)
+  const [hiddenRows, reactions, embedViews] = await Promise.all([
+    request<ChatHiddenRow[]>(
+      c,
+      `/rest/v1/chapchap_chat_message_hidden?select=message_id&user_id=eq.${encodeURIComponent(viewerId)}&message_id=in.(${ids.map(encodeURIComponent).join(',')})`,
+      {},
+      accessToken,
+    ),
+    request<ChatReactionRow[]>(
+      c,
+      `/rest/v1/chapchap_chat_reactions?select=*&message_id=in.(${ids.map(encodeURIComponent).join(',')})&order=created_at.asc`,
+      {},
+      accessToken,
+    ),
+    chatEmbedViewsFor(c, accessToken, allRows),
+  ])
+  const reactionRows = reactions || []
+  const involvedIds = Array.from(
+    new Set([
+      ...allRows.map(row => row.sender_id),
+      ...reactionRows.map(reaction => reaction.user_id),
+    ]),
+  )
+  const profileRows = await profilesByIds(c, accessToken, involvedIds)
+  const profileViews = await chatProfileViewsFor(c, accessToken, profileRows)
+  const profileViewById = new Map(
+    profileRows.map(row => [row.id, profileViews.get(row.id)!]),
+  )
+  const hiddenIds = new Set((hiddenRows || []).map(row => row.message_id))
+  const out = new Map<string, ChatMessageView>()
+
+  const build = (
+    row: ChatMessageRow,
+    includeReply: boolean,
+  ): ChatMessageView => {
+    const senderDid = didForUser(row.sender_id)
+    if (hiddenIds.has(row.id)) {
+      return {
+        $type: 'chat.bsky.convo.defs#deletedMessageView',
+        id: row.id,
+        rev: formatChatRev(row.rev),
+        sender: {did: senderDid},
+        sentAt: row.sent_at as DatetimeString,
+      }
+    }
+    const reactionsForMessage = reactionRows.flatMap(reaction => {
+      const sender = profileViewById.get(reaction.user_id)
+      if (reaction.message_id !== row.id || !sender) return []
+      return [
+        {
+          $type: 'chat.bsky.convo.defs#reactionView' as const,
+          value: reaction.value,
+          sender: {did: sender.did},
+          createdAt: reaction.created_at as DatetimeString,
+        },
+      ]
+    })
+    const view: chat.bsky.convo.defs.MessageView & {
+      $type: 'chat.bsky.convo.defs#messageView'
+    } = {
+      $type: 'chat.bsky.convo.defs#messageView',
+      id: row.id,
+      rev: formatChatRev(row.rev),
+      text: row.text,
+      embed: embedViews.get(row.id),
+      facets: Array.isArray(row.facets)
+        ? (row.facets as chat.bsky.convo.defs.MessageView['facets'])
+        : undefined,
+      sender: {did: senderDid},
+      sentAt: row.sent_at as DatetimeString,
+      reactions: reactionsForMessage,
+    }
+    if (includeReply && row.reply_to_id) {
+      const parent = rowsById.get(row.reply_to_id)
+      if (parent) view.replyTo = build(parent, false)
+    }
+    return view
+  }
+
+  for (const row of messageRows) out.set(row.id, build(row, true))
+  return {
+    views: out,
+    relatedProfiles: Array.from(profileViewById.values()),
+  }
+}
+
+async function chatConvoViewsFor(
+  c: ReturnType<typeof cfg>,
+  accessToken: string,
+  viewerId: string,
+  convos: ChatConvoRow[],
+): Promise<chat.bsky.convo.defs.ConvoView[]> {
+  if (!convos.length) return []
+  const convoIds = convos.map(convo => convo.id)
+  const members =
+    (await request<ChatMemberRow[]>(
+      c,
+      `/rest/v1/chapchap_chat_members?select=*&convo_id=in.(${convoIds.map(encodeURIComponent).join(',')})&order=user_id.asc`,
+      {},
+      accessToken,
+    )) || []
+  const profileRows = await profilesByIds(
+    c,
+    accessToken,
+    members.map(member => member.user_id),
+  )
+  const profileViews = await chatProfileViewsFor(c, accessToken, profileRows)
+  const lastMessageIds = convos
+    .map(convo => convo.last_message_id)
+    .filter((id): id is string => Boolean(id))
+  const messages = lastMessageIds.length
+    ? (await request<ChatMessageRow[]>(
+        c,
+        `/rest/v1/chapchap_chat_messages?select=*&id=in.(${lastMessageIds.map(encodeURIComponent).join(',')})`,
+        {},
+        accessToken,
+      )) || []
+    : []
+  const messageViews = await chatMessageViewsFor(
+    c,
+    accessToken,
+    viewerId,
+    messages,
+  )
+  const messagesById = new Map(messages.map(message => [message.id, message]))
+  const membersByConvo = new Map<string, ChatMemberRow[]>()
+  for (const member of members) {
+    const list = membersByConvo.get(member.convo_id) ?? []
+    list.push(member)
+    membersByConvo.set(member.convo_id, list)
+  }
+  return convos.flatMap(convo => {
+    const convoMembers = membersByConvo.get(convo.id) ?? []
+    const viewerMember = convoMembers.find(
+      member => member.user_id === viewerId,
+    )
+    if (!viewerMember) return []
+    const lastMessage = convo.last_message_id
+      ? messageViews.views.get(convo.last_message_id)
+      : undefined
+    // Keep a direct convo view valid even if a referenced row was removed by a
+    // cascading account deletion between the two reads.
+    const membersView = convoMembers.flatMap(member => {
+      const profile = profileViews.get(member.user_id)
+      return profile ? [profile] : []
+    })
+    if (!membersView.some(member => member.did === didForUser(viewerId)))
+      return []
+    return [
+      {
+        $type: 'chat.bsky.convo.defs#convoView' as const,
+        id: convo.id,
+        rev: formatChatRev(convo.rev),
+        kind: {$type: 'chat.bsky.convo.defs#directConvo' as const},
+        muted: viewerMember.muted,
+        status: viewerMember.status,
+        members: membersView,
+        lastMessage:
+          lastMessage && messagesById.has(convo.last_message_id ?? '')
+            ? lastMessage
+            : undefined,
+        unreadCount: viewerMember.unread_count,
+      },
+    ]
+  })
+}
+
+async function chatConvoRowForUser(
+  c: ReturnType<typeof cfg>,
+  accessToken: string,
+  convoId: string,
+): Promise<ChatConvoRow> {
+  const rows = await request<ChatConvoRow[]>(
+    c,
+    `/rest/v1/chapchap_chat_convos?select=*&id=eq.${encodeURIComponent(convoId)}&limit=1`,
+    {},
+    accessToken,
+  )
+  if (!rows?.[0]) throw new Error('CHAPCHAP_CHAT_INVALID_CONVO')
+  return rows[0]
+}
+
+async function buildChatMessageForId(
+  c: ReturnType<typeof cfg>,
+  accessToken: string,
+  viewerId: string,
+  messageId: string,
+): Promise<ChatMessageView> {
+  const rows = await request<ChatMessageRow[]>(
+    c,
+    `/rest/v1/chapchap_chat_messages?select=*&id=eq.${encodeURIComponent(messageId)}&limit=1`,
+    {},
+    accessToken,
+  )
+  const row = rows?.[0]
+  if (!row) throw new Error('CHAPCHAP_CHAT_INVALID_CONVO')
+  const result = await chatMessageViewsFor(c, accessToken, viewerId, [row])
+  return result.views.get(row.id)!
+}
+
+async function chatLogsFor(
+  c: ReturnType<typeof cfg>,
+  accessToken: string,
+  viewerId: string,
+  rows: ChatLogRow[],
+): Promise<chat.bsky.convo.getLog.$OutputBody['logs']> {
+  const messageIds = Array.from(
+    new Set(
+      rows.map(row => row.message_id).filter((id): id is string => Boolean(id)),
+    ),
+  )
+  const messages = messageIds.length
+    ? (await request<ChatMessageRow[]>(
+        c,
+        `/rest/v1/chapchap_chat_messages?select=*&id=in.(${messageIds.map(encodeURIComponent).join(',')})`,
+        {},
+        accessToken,
+      )) || []
+    : []
+  const messageViews = await chatMessageViewsFor(
+    c,
+    accessToken,
+    viewerId,
+    messages,
+  )
+  const actors = Array.from(
+    new Set(
+      rows.map(row => row.actor_id).filter((id): id is string => Boolean(id)),
+    ),
+  )
+  const actorRows = await profilesByIds(c, accessToken, actors)
+  const actorViews = await chatProfileViewsFor(c, accessToken, actorRows)
+  const actorById = new Map(
+    actorRows.map(row => [row.id, actorViews.get(row.id)!]),
+  )
+  const relatedProfilesByDid = new Map(
+    messageViews.relatedProfiles.map(profile => [profile.did, profile]),
+  )
+  for (const profile of actorViews.values()) {
+    relatedProfilesByDid.set(profile.did, profile)
+  }
+  const relatedProfiles = Array.from(relatedProfilesByDid.values())
+
+  return rows.flatMap(row => {
+    const rev = formatChatRev(row.rev)
+    const common = {rev, convoId: row.convo_id}
+    const message = row.message_id
+      ? messageViews.views.get(row.message_id)
+      : undefined
+    const actor = row.actor_id ? actorById.get(row.actor_id) : undefined
+    switch (row.event_type) {
+      case 'begin':
+        return [
+          {
+            $type: 'chat.bsky.convo.defs#logBeginConvo',
+            ...common,
+          } as chat.bsky.convo.getLog.$OutputBody['logs'][number],
+        ]
+      case 'accept':
+        return [
+          {
+            $type: 'chat.bsky.convo.defs#logAcceptConvo',
+            ...common,
+          } as chat.bsky.convo.getLog.$OutputBody['logs'][number],
+        ]
+      case 'leave':
+        return [
+          {
+            $type: 'chat.bsky.convo.defs#logLeaveConvo',
+            ...common,
+          } as chat.bsky.convo.getLog.$OutputBody['logs'][number],
+        ]
+      case 'mute':
+        return [
+          {
+            $type: 'chat.bsky.convo.defs#logMuteConvo',
+            ...common,
+          } as chat.bsky.convo.getLog.$OutputBody['logs'][number],
+        ]
+      case 'unmute':
+        return [
+          {
+            $type: 'chat.bsky.convo.defs#logUnmuteConvo',
+            ...common,
+          } as chat.bsky.convo.getLog.$OutputBody['logs'][number],
+        ]
+      case 'create_message':
+        if (!message) return []
+        return [
+          {
+            $type: 'chat.bsky.convo.defs#logCreateMessage',
+            ...common,
+            message,
+            relatedProfiles,
+          } as chat.bsky.convo.getLog.$OutputBody['logs'][number],
+        ]
+      case 'delete_message':
+        if (!message) return []
+        return [
+          {
+            $type: 'chat.bsky.convo.defs#logDeleteMessage',
+            ...common,
+            message,
+          } as chat.bsky.convo.getLog.$OutputBody['logs'][number],
+        ]
+      case 'read':
+        if (!message) return []
+        return [
+          {
+            $type: 'chat.bsky.convo.defs#logReadConvo',
+            ...common,
+            message,
+          } as chat.bsky.convo.getLog.$OutputBody['logs'][number],
+        ]
+      case 'add_reaction':
+      case 'remove_reaction': {
+        if (!message || !row.actor_id || !row.value) return []
+        const reaction = {
+          $type: 'chat.bsky.convo.defs#reactionView' as const,
+          value: row.value,
+          sender: {did: didForUser(row.actor_id)},
+          createdAt: row.created_at as DatetimeString,
+        }
+        const base = {
+          ...common,
+          message,
+          reaction,
+          relatedProfiles,
+        }
+        return [
+          {
+            $type:
+              row.event_type === 'add_reaction'
+                ? 'chat.bsky.convo.defs#logAddReaction'
+                : 'chat.bsky.convo.defs#logRemoveReaction',
+            ...base,
+          } as chat.bsky.convo.getLog.$OutputBody['logs'][number],
+        ]
+      }
+      default:
+        return []
+    }
+  })
+}
+
+async function resolveDirectTarget(
+  c: ReturnType<typeof cfg>,
+  accessToken: string,
+  members: string[],
+): Promise<{viewer: Viewer; target: ProfileRow}> {
+  const {rows, viewer} = await networkProfiles(c, accessToken)
+  if (!viewer.profile) throw new Error(GUEST_READ_ONLY_MESSAGE)
+  const selfDid = didForUser(viewer.profile.id)
+  if (!Array.isArray(members) || members.length < 1 || members.length > 2) {
+    throw new Error('CHAPCHAP_CHAT_RECIPIENT_NOT_FOUND')
+  }
+  const targets = members.filter(member => member !== selfDid)
+  if (
+    targets.length !== 1 ||
+    (members.length === 2 &&
+      members.filter(member => member === selfDid).length !== 1)
+  ) {
+    throw new Error('CHAPCHAP_CHAT_RECIPIENT_NOT_FOUND')
+  }
+  const target = resolveActor(targets[0], rows)
+  if (!target || target.school_id !== viewer.profile.school_id) {
+    throw new Error('CHAPCHAP_CHAT_RECIPIENT_NOT_FOUND')
+  }
+  return {viewer, target}
+}
+
+async function chatConvoViewForUser(
+  c: ReturnType<typeof cfg>,
+  accessToken: string,
+  viewerId: string,
+  convoId: string,
+): Promise<chat.bsky.convo.defs.ConvoView> {
+  const row = await chatConvoRowForUser(c, accessToken, convoId)
+  const views = await chatConvoViewsFor(c, accessToken, viewerId, [row])
+  if (!views[0]) throw new Error('CHAPCHAP_CHAT_INVALID_CONVO')
+  return views[0]
+}
+
+function validateChatMessage(
+  message: unknown,
+): chat.bsky.convo.defs.MessageInput {
+  try {
+    const value = chat.bsky.convo.defs.messageInput.$validate(message)
+    if (
+      value.embed &&
+      (value.embed as {$type?: string}).$type !== 'app.bsky.embed.record'
+    ) {
+      throw new Error('unsupported direct-chat embed')
+    }
+    return value
+  } catch {
+    throw new Error('CHAPCHAP_CHAT_INVALID_REQUEST')
+  }
+}
+
+function validateChatDeclaration(
+  record: unknown,
+): chat.bsky.actor.declaration.Main {
+  const stored =
+    record && typeof record === 'object' && !Array.isArray(record)
+      ? (record as Record<string, unknown>)
+      : {}
+  try {
+    return chat.bsky.actor.declaration.$validate({
+      ...stored,
+      $type: 'chat.bsky.actor.declaration',
+    })
+  } catch {
+    throw new Error('CHAPCHAP_CHAT_INVALID_REQUEST')
+  }
+}
+
+function validateBlockRecord(
+  record: unknown,
+  now: DatetimeString,
+): app.bsky.graph.block.Main {
+  const stored =
+    record && typeof record === 'object' && !Array.isArray(record)
+      ? (record as Record<string, unknown>)
+      : {}
+  try {
+    return app.bsky.graph.block.$validate({
+      ...stored,
+      $type: 'app.bsky.graph.block',
+      createdAt: stored.createdAt ?? now,
+    })
+  } catch {
+    throw new Error('CHAPCHAP_CHAT_INVALID_REQUEST')
+  }
+}
+
+async function listChatConvosForUser(
+  c: ReturnType<typeof cfg>,
+  accessToken: string,
+  {
+    limit = 50,
+    cursor,
+    status,
+    readState,
+    kind,
+    lockStatus,
+  }: {
+    limit?: number
+    cursor?: string
+    status?: string
+    readState?: string
+    kind?: string
+    lockStatus?: string
+  },
+): Promise<{
+  convos: chat.bsky.convo.defs.ConvoView[]
+  cursor?: string
+}> {
+  const viewer = await profileForUser(c, accessToken)
+  if (kind === 'group' || (lockStatus && lockStatus !== 'unlocked')) {
+    return {convos: [], cursor: undefined}
+  }
+  if (status && status !== 'request' && status !== 'accepted') {
+    throw new Error('CHAPCHAP_CHAT_INVALID_REQUEST')
+  }
+  if (readState && readState !== 'unread') {
+    throw new Error('CHAPCHAP_CHAT_INVALID_REQUEST')
+  }
+  const pageLimit = boundedChatLimit(limit)
+  const cursorRev = cursor ? parseChatRev(cursor) : undefined
+  if (cursor && !cursorRev) throw new Error('CHAPCHAP_CHAT_INVALID_REQUEST')
+  let query =
+    `/rest/v1/chapchap_chat_members?select=convo_id,last_activity_rev` +
+    `&user_id=eq.${encodeURIComponent(viewer.id)}&left_at=is.null`
+  if (status) query += `&status=eq.${encodeURIComponent(status)}`
+  if (readState === 'unread') query += '&unread_count=gt.0'
+  if (cursorRev) query += `&last_activity_rev=lt.${cursorRev}`
+  query += `&order=last_activity_rev.desc&limit=${pageLimit + 1}`
+  const rows =
+    (await request<Pick<ChatMemberRow, 'convo_id' | 'last_activity_rev'>[]>(
+      c,
+      query,
+      {},
+      accessToken,
+    )) || []
+  const hasMore = rows.length > pageLimit
+  const page = rows.slice(0, pageLimit)
+  const ids = page.map(row => row.convo_id)
+  if (!ids.length) return {convos: [], cursor: undefined}
+  const convos =
+    (await request<ChatConvoRow[]>(
+      c,
+      `/rest/v1/chapchap_chat_convos?select=*&id=in.(${ids.map(encodeURIComponent).join(',')})`,
+      {},
+      accessToken,
+    )) || []
+  return {
+    convos: await chatConvoViewsFor(c, accessToken, viewer.id, convos),
+    cursor:
+      hasMore && page.length
+        ? formatChatRev(page[page.length - 1].last_activity_rev)
+        : undefined,
+  }
+}
+
 export function createChapchapData(
   url: string,
   anonKey: string,
@@ -1034,6 +2309,485 @@ export function createChapchapData(
 
   const engine = {
     c,
+
+    /** Return the account's direct-chat capability; group chat is disabled. */
+    async getChatStatus(accessToken: string) {
+      const viewer = await viewerFor(c, accessToken)
+      return {
+        chatDisabled: !viewer.profile,
+        canCreateGroups: false,
+        groupMemberLimit: 0,
+      }
+    },
+
+    async getConvo({convoId}: {convoId: string}, accessToken: string) {
+      const viewer = await profileForUser(c, accessToken)
+      return {
+        convo: await chatConvoViewForUser(c, accessToken, viewer.id, convoId),
+      }
+    },
+
+    async getConvoForMembers(
+      {members}: {members: string[]},
+      accessToken: string,
+    ) {
+      const {viewer, target} = await resolveDirectTarget(
+        c,
+        accessToken,
+        members,
+      )
+      const convoId = await request<string>(
+        c,
+        '/rest/v1/rpc/chapchap_chat_start_direct',
+        {
+          method: 'POST',
+          body: JSON.stringify({p_other: target.id}),
+        },
+        accessToken,
+      )
+      if (typeof convoId !== 'string' || !convoId) {
+        throw new Error('CHAPCHAP_CHAT_INVALID_CONVO')
+      }
+      return {
+        convo: await chatConvoViewForUser(
+          c,
+          accessToken,
+          viewer.profile!.id,
+          convoId,
+        ),
+      }
+    },
+
+    async getConvoAvailability(
+      {members}: {members: string[]},
+      accessToken: string,
+    ) {
+      const {viewer, target} = await resolveDirectTarget(
+        c,
+        accessToken,
+        members,
+      )
+      const [memberA, memberB] = [viewer.profile!.id, target.id].sort()
+      const existing = await request<ChatConvoRow[]>(
+        c,
+        `/rest/v1/chapchap_chat_convos?select=*&member_a=eq.${encodeURIComponent(memberA)}&member_b=eq.${encodeURIComponent(memberB)}&limit=1`,
+        {},
+        accessToken,
+      )
+      if (existing?.[0]) {
+        const views = await chatConvoViewsFor(
+          c,
+          accessToken,
+          viewer.profile!.id,
+          existing,
+        )
+        if (views[0]) return {convo: views[0], canChat: true}
+      }
+      const result = await request<string>(
+        c,
+        '/rest/v1/rpc/chapchap_chat_check_direct',
+        {
+          method: 'POST',
+          body: JSON.stringify({p_other: target.id}),
+        },
+        accessToken,
+      )
+      return {canChat: result === 'ok'}
+    },
+
+    async listConvos(
+      params: {
+        limit?: number
+        cursor?: string
+        status?: string
+        readState?: string
+        kind?: string
+        lockStatus?: string
+      },
+      accessToken: string,
+    ) {
+      return listChatConvosForUser(c, accessToken, params)
+    },
+
+    async listConvoRequests(
+      {limit, cursor}: {limit?: number; cursor?: string},
+      accessToken: string,
+    ) {
+      const page = await listChatConvosForUser(c, accessToken, {
+        limit,
+        cursor,
+        status: 'request',
+      })
+      return {requests: page.convos, cursor: page.cursor}
+    },
+
+    async getUnreadCounts(accessToken: string) {
+      await profileForUser(c, accessToken)
+      return request<{
+        unreadRequestConvos: number
+        unreadAcceptedConvos: number
+      }>(
+        c,
+        '/rest/v1/rpc/chapchap_chat_unread_counts',
+        {method: 'POST', body: '{}'},
+        accessToken,
+      )
+    },
+
+    async getConvoMembers(
+      {
+        convoId,
+        limit = 50,
+        cursor,
+      }: {convoId: string; limit?: number; cursor?: string},
+      accessToken: string,
+    ) {
+      const viewer = await profileForUser(c, accessToken)
+      await chatConvoRowForUser(c, accessToken, convoId)
+      const pageLimit = boundedChatLimit(limit)
+      let query =
+        `/rest/v1/chapchap_chat_members?select=*&convo_id=eq.${encodeURIComponent(convoId)}` +
+        '&order=user_id.asc'
+      if (cursor) query += `&user_id=gt.${encodeURIComponent(cursor)}`
+      query += `&limit=${pageLimit + 1}`
+      const rows =
+        (await request<ChatMemberRow[]>(c, query, {}, accessToken)) || []
+      const hasMore = rows.length > pageLimit
+      const page = rows.slice(0, pageLimit)
+      const profiles = await profilesByIds(
+        c,
+        accessToken,
+        page.map(member => member.user_id),
+      )
+      const views = await chatProfileViewsFor(c, accessToken, profiles)
+      return {
+        members: page.flatMap(member => {
+          const profile = views.get(member.user_id)
+          return profile ? [profile] : []
+        }),
+        cursor:
+          hasMore && page.length ? page[page.length - 1].user_id : undefined,
+      }
+    },
+
+    async getMessages(
+      {
+        convoId,
+        limit = 50,
+        cursor,
+      }: {convoId: string; limit?: number; cursor?: string},
+      accessToken: string,
+    ) {
+      const viewer = await profileForUser(c, accessToken)
+      await chatConvoRowForUser(c, accessToken, convoId)
+      const pageLimit = boundedChatLimit(limit)
+      const cursorRev = cursor ? parseChatRev(cursor) : undefined
+      if (cursor && !cursorRev) throw new Error('CHAPCHAP_CHAT_INVALID_REQUEST')
+      let query =
+        `/rest/v1/chapchap_chat_messages?select=*&convo_id=eq.${encodeURIComponent(convoId)}` +
+        '&order=rev.desc'
+      if (cursorRev) query += `&rev=lt.${cursorRev}`
+      query += `&limit=${pageLimit + 1}`
+      const rows =
+        (await request<ChatMessageRow[]>(c, query, {}, accessToken)) || []
+      const hasMore = rows.length > pageLimit
+      const page = rows.slice(0, pageLimit)
+      const result = await chatMessageViewsFor(c, accessToken, viewer.id, page)
+      return {
+        messages: page.flatMap(row => {
+          const message = result.views.get(row.id)
+          return message ? [message] : []
+        }),
+        relatedProfiles: result.relatedProfiles,
+        cursor:
+          hasMore && page.length
+            ? formatChatRev(page[page.length - 1].rev)
+            : undefined,
+      }
+    },
+
+    async sendMessage(
+      {
+        convoId,
+        message,
+      }: {
+        convoId: string
+        message: chat.bsky.convo.defs.MessageInput
+      },
+      accessToken: string,
+    ) {
+      const viewer = await profileForUser(c, accessToken)
+      const validMessage = validateChatMessage(message)
+      const sent = await request<
+        {message_id: string; rev: string | number; sent_at: string}[]
+      >(
+        c,
+        '/rest/v1/rpc/chapchap_chat_send_message',
+        {
+          method: 'POST',
+          body: JSON.stringify({p_convo_id: convoId, p_message: validMessage}),
+        },
+        accessToken,
+      )
+      const result = sent?.[0]
+      if (!result?.message_id) throw new Error('CHAPCHAP_CHAT_INVALID_CONVO')
+      const view = await buildChatMessageForId(
+        c,
+        accessToken,
+        viewer.id,
+        result.message_id,
+      )
+      if (view.$type === 'chat.bsky.convo.defs#deletedMessageView') {
+        throw new Error('CHAPCHAP_CHAT_INVALID_CONVO')
+      }
+      return view
+    },
+
+    async sendMessageBatch(
+      {
+        items,
+      }: {
+        items: {
+          convoId: string
+          message: chat.bsky.convo.defs.MessageInput
+        }[]
+      },
+      accessToken: string,
+    ) {
+      const viewer = await profileForUser(c, accessToken)
+      if (!Array.isArray(items) || items.length > 100) {
+        throw new Error('CHAPCHAP_CHAT_INVALID_REQUEST')
+      }
+      const validItems = items.map(item => ({
+        convoId: item.convoId,
+        message: validateChatMessage(item.message),
+      }))
+      const sent = await request<
+        {
+          convoId: string
+          messageId: string
+          rev: string | number
+          sentAt: string
+        }[]
+      >(
+        c,
+        '/rest/v1/rpc/chapchap_chat_send_message_batch',
+        {method: 'POST', body: JSON.stringify({p_items: validItems})},
+        accessToken,
+      )
+      if (!sent?.length) return {items: []}
+      const ids = sent.map(item => item.messageId)
+      const rows = await request<ChatMessageRow[]>(
+        c,
+        `/rest/v1/chapchap_chat_messages?select=*&id=in.(${ids.map(encodeURIComponent).join(',')})`,
+        {},
+        accessToken,
+      )
+      const views = await chatMessageViewsFor(
+        c,
+        accessToken,
+        viewer.id,
+        rows || [],
+      )
+      return {
+        items: sent.flatMap(item => {
+          const view = views.views.get(item.messageId)
+          return view?.$type === 'chat.bsky.convo.defs#messageView'
+            ? [view]
+            : []
+        }),
+      }
+    },
+
+    async updateRead(
+      {convoId, messageId}: {convoId: string; messageId?: string},
+      accessToken: string,
+    ) {
+      const viewer = await profileForUser(c, accessToken)
+      await request(
+        c,
+        '/rest/v1/rpc/chapchap_chat_update_read',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            p_convo_id: convoId,
+            p_message_id: messageId ?? null,
+          }),
+        },
+        accessToken,
+      )
+      return {
+        convo: await chatConvoViewForUser(c, accessToken, viewer.id, convoId),
+      }
+    },
+
+    async updateAllRead(
+      {status}: {status?: 'request' | 'accepted'},
+      accessToken: string,
+    ) {
+      await profileForUser(c, accessToken)
+      const updatedCount = await request<number>(
+        c,
+        '/rest/v1/rpc/chapchap_chat_update_all_read',
+        {
+          method: 'POST',
+          body: JSON.stringify({p_status: status ?? null}),
+        },
+        accessToken,
+      )
+      return {updatedCount: Number(updatedCount) || 0}
+    },
+
+    async acceptConvo({convoId}: {convoId: string}, accessToken: string) {
+      await profileForUser(c, accessToken)
+      const rev = await request<string | number | null>(
+        c,
+        '/rest/v1/rpc/chapchap_chat_accept_convo',
+        {method: 'POST', body: JSON.stringify({p_convo_id: convoId})},
+        accessToken,
+      )
+      return {rev: rev === null ? undefined : formatChatRev(rev)}
+    },
+
+    async muteConvo({convoId}: {convoId: string}, accessToken: string) {
+      const viewer = await profileForUser(c, accessToken)
+      await request(
+        c,
+        '/rest/v1/rpc/chapchap_chat_set_muted',
+        {
+          method: 'POST',
+          body: JSON.stringify({p_convo_id: convoId, p_muted: true}),
+        },
+        accessToken,
+      )
+      return {
+        convo: await chatConvoViewForUser(c, accessToken, viewer.id, convoId),
+      }
+    },
+
+    async unmuteConvo({convoId}: {convoId: string}, accessToken: string) {
+      const viewer = await profileForUser(c, accessToken)
+      await request(
+        c,
+        '/rest/v1/rpc/chapchap_chat_set_muted',
+        {
+          method: 'POST',
+          body: JSON.stringify({p_convo_id: convoId, p_muted: false}),
+        },
+        accessToken,
+      )
+      return {
+        convo: await chatConvoViewForUser(c, accessToken, viewer.id, convoId),
+      }
+    },
+
+    async leaveConvo({convoId}: {convoId: string}, accessToken: string) {
+      await profileForUser(c, accessToken)
+      const rev = await request<string | number>(
+        c,
+        '/rest/v1/rpc/chapchap_chat_leave_convo',
+        {method: 'POST', body: JSON.stringify({p_convo_id: convoId})},
+        accessToken,
+      )
+      return {rev: formatChatRev(rev), convoId}
+    },
+
+    async deleteMessageForSelf(
+      {convoId, messageId}: {convoId: string; messageId: string},
+      accessToken: string,
+    ) {
+      const viewer = await profileForUser(c, accessToken)
+      await request(
+        c,
+        '/rest/v1/rpc/chapchap_chat_delete_message_for_self',
+        {
+          method: 'POST',
+          body: JSON.stringify({p_convo_id: convoId, p_message_id: messageId}),
+        },
+        accessToken,
+      )
+      const message = await buildChatMessageForId(
+        c,
+        accessToken,
+        viewer.id,
+        messageId,
+      )
+      if (message.$type !== 'chat.bsky.convo.defs#deletedMessageView') {
+        throw new Error('CHAPCHAP_CHAT_INVALID_CONVO')
+      }
+      return message
+    },
+
+    async setReaction(
+      {
+        convoId,
+        messageId,
+        value,
+        add,
+      }: {convoId: string; messageId: string; value: string; add: boolean},
+      accessToken: string,
+    ) {
+      const viewer = await profileForUser(c, accessToken)
+      if (!value || value.length > 64 || Array.from(value).length === 0) {
+        throw new Error('CHAPCHAP_CHAT_REACTION_INVALID_VALUE')
+      }
+      await request(
+        c,
+        '/rest/v1/rpc/chapchap_chat_set_reaction',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            p_convo_id: convoId,
+            p_message_id: messageId,
+            p_value: value,
+            p_add: add,
+          }),
+        },
+        accessToken,
+      )
+      const message = await buildChatMessageForId(
+        c,
+        accessToken,
+        viewer.id,
+        messageId,
+      )
+      if (message.$type !== 'chat.bsky.convo.defs#messageView') {
+        throw new Error('CHAPCHAP_CHAT_REACTION_MESSAGE_DELETED')
+      }
+      return {message}
+    },
+
+    async getLog({cursor}: {cursor?: string}, accessToken: string) {
+      const viewer = await profileForUser(c, accessToken)
+      if (!cursor) {
+        const latest = await request<Pick<ChatLogRow, 'rev'>[]>(
+          c,
+          `/rest/v1/chapchap_chat_logs?select=rev&user_id=eq.${encodeURIComponent(viewer.id)}&order=rev.desc&limit=1`,
+          {},
+          accessToken,
+        )
+        return {
+          logs: [],
+          cursor: latest?.[0] ? formatChatRev(latest[0].rev) : undefined,
+        }
+      }
+      const cursorRev = parseChatRev(cursor)
+      if (!cursorRev) throw new Error('CHAPCHAP_CHAT_INVALID_REQUEST')
+      const rows =
+        (await request<ChatLogRow[]>(
+          c,
+          `/rest/v1/chapchap_chat_logs?select=*&user_id=eq.${encodeURIComponent(viewer.id)}&rev=gt.${cursorRev}&order=rev.asc&limit=100`,
+          {},
+          accessToken,
+        )) || []
+      const logs = await chatLogsFor(c, accessToken, viewer.id, rows)
+      return {
+        logs,
+        cursor: rows.length
+          ? formatChatRev(rows[rows.length - 1].rev)
+          : undefined,
+      }
+    },
 
     /** List enrolled schools (id + handle suffix) for account creation. */
     async listSchools() {
@@ -1097,7 +2851,10 @@ export function createChapchapData(
     },
 
     /** Get a detailed profile view of an actor (handle or did). */
-    async getProfile({actor}: {actor: string}, accessToken: string) {
+    async getProfile(
+      {actor}: {actor: string},
+      accessToken: string,
+    ): Promise<app.bsky.actor.defs.ProfileViewDetailed> {
       const {rows, schools, viewer} = await networkProfiles(c, accessToken)
       const viewerDid = didForUser(viewer.userId)
       const row = resolveActor(actor, rows)
@@ -1105,44 +2862,75 @@ export function createChapchapData(
       const did = didForUser(row.id)
       // Guests follow nobody, so the relationship lookups are skipped rather
       // than run against a profile id they do not have.
-      const following = viewer.profile
-        ? await isFollowing(c, viewer.profile.id, row.id, accessToken)
-        : false
-      const followedBy = viewer.profile
-        ? await isFollowing(c, row.id, viewer.profile.id, accessToken)
-        : false
-      const avatars = await avatarsFor(c, accessToken, [row])
-      return profileViewFor(
+      const [
+        following,
+        followedBy,
+        imagesByProfile,
+        countsByProfile,
+        declarationsByProfile,
+      ] = await Promise.all([
+        viewer.profile
+          ? isFollowing(c, viewer.profile.id, row.id, accessToken)
+          : Promise.resolve(false),
+        viewer.profile
+          ? isFollowing(c, row.id, viewer.profile.id, accessToken)
+          : Promise.resolve(false),
+        profileImagesFor(c, accessToken, [row]),
+        profileCountsFor(c, [row.id], accessToken),
+        chatDeclarationsFor(c, accessToken, [row.id]),
+      ])
+      return profileViewDetailedFor(
         row,
         did,
         schools[row.school_id] ?? '',
         viewerDid,
         following,
         followedBy,
-        avatars.get(row.id),
+        imagesByProfile.get(row.id),
+        countsByProfile.get(row.id),
+        declarationsByProfile.get(row.id),
       )
     },
 
-    /** Get profile views for a list of actors. */
-    async getProfiles({actors}: {actors: string[]}, accessToken: string) {
+    /** Get detailed profile views for a list of actors. */
+    async getProfiles(
+      {actors}: {actors: string[]},
+      accessToken: string,
+    ): Promise<app.bsky.actor.getProfiles.$OutputBody> {
       const {rows, schools, viewer} = await networkProfiles(c, accessToken)
       const viewerDid = didForUser(viewer.userId)
       const matched = actors
         .map(actor => resolveActor(actor, rows))
         .filter((row): row is ProfileRow => Boolean(row))
-      const avatars = await avatarsFor(c, accessToken, matched)
-      const views: app.bsky.actor.defs.ProfileView[] = matched.map(row =>
-        profileViewFor(
-          row,
-          didForUser(row.id),
-          schools[row.school_id] ?? '',
-          viewerDid,
-          null,
-          null,
-          avatars.get(row.id),
-        ),
+      const matchedIds = matched.map(row => row.id)
+      const [
+        imagesByProfile,
+        countsByProfile,
+        declarationsByProfile,
+        followed,
+        followedBy,
+      ] = await Promise.all([
+        profileImagesFor(c, accessToken, matched),
+        profileCountsFor(c, matchedIds, accessToken),
+        chatDeclarationsFor(c, accessToken, matchedIds),
+        followedAmong(c, viewer.profile?.id ?? null, matchedIds, accessToken),
+        followedByAmong(c, viewer.profile?.id ?? null, matchedIds, accessToken),
+      ])
+      const profiles: app.bsky.actor.defs.ProfileViewDetailed[] = matched.map(
+        row =>
+          profileViewDetailedFor(
+            row,
+            didForUser(row.id),
+            schools[row.school_id] ?? '',
+            viewerDid,
+            followed.has(row.id),
+            followedBy.has(row.id),
+            imagesByProfile.get(row.id),
+            countsByProfile.get(row.id),
+            declarationsByProfile.get(row.id),
+          ),
       )
-      return {profiles: views}
+      return {profiles}
     },
 
     /** Who an actor follows, as profile views (the profile screen's lists). */
@@ -1245,29 +3033,112 @@ export function createChapchapData(
       }
     },
 
+    /** List the current user's same-school block records as profile views. */
+    async getBlocks(
+      {limit = 50, cursor}: {limit?: number; cursor?: string},
+      accessToken: string,
+    ) {
+      const {
+        rows: networkRows,
+        schools,
+        viewer,
+      } = await networkProfiles(c, accessToken)
+      const profile = viewer.profile
+      if (!profile) throw new Error(GUEST_READ_ONLY_MESSAGE)
+      const pageLimit = boundedChatLimit(limit)
+      let query =
+        `/rest/v1/chapchap_blocks?select=blocked_id,created_at&blocker_id=eq.${encodeURIComponent(profile.id)}` +
+        '&order=created_at.desc'
+      if (cursor) query += `&created_at=lt.${encodeURIComponent(cursor)}`
+      query += `&limit=${pageLimit + 1}`
+      const blockRows =
+        (await request<{blocked_id: string; created_at: string}[]>(
+          c,
+          query,
+          {},
+          accessToken,
+        )) || []
+      const hasMore = blockRows.length > pageLimit
+      const page = blockRows.slice(0, pageLimit)
+      const byId = new Map(networkRows.map(row => [row.id, row]))
+      const blocked = page.flatMap(block => {
+        const row = byId.get(block.blocked_id)
+        return row ? [row] : []
+      })
+      const ids = blocked.map(row => row.id)
+      const [avatars, declarations, followed, followedBy] = await Promise.all([
+        avatarsFor(c, accessToken, blocked),
+        chatDeclarationsFor(c, accessToken, ids),
+        followedAmong(c, profile.id, ids, accessToken),
+        followedByAmong(c, profile.id, ids, accessToken),
+      ])
+      return {
+        blocks: blocked.map(row =>
+          profileViewFor(
+            row,
+            didForUser(row.id),
+            schools[row.school_id] ?? '',
+            didForUser(profile.id),
+            followed.has(row.id),
+            followedBy.has(row.id),
+            avatars.get(row.id),
+            declarations.get(row.id),
+          ),
+        ),
+        cursor:
+          hasMore && page.length ? page[page.length - 1].created_at : undefined,
+      }
+    },
+
     /** Typeahead search over network profiles by handle or display name. */
     async searchActorsTypeahead(
       {term, limit = 10}: {term: string; limit?: number},
       accessToken: string,
     ) {
-      const {rows, schools} = await networkProfiles(c, accessToken)
+      const {rows, schools, viewer} = await networkProfiles(c, accessToken)
       const q = term.toLowerCase()
-      const matches = rows
+      const candidates = viewer.profile
+        ? rows.filter(row => row.school_id === viewer.profile!.school_id)
+        : rows
+      const matches = candidates
         .filter(
           r =>
             r.handle.toLowerCase().includes(q) ||
             (r.display_name || '').toLowerCase().includes(q),
         )
         .slice(0, limit)
+      const ids = matches.map(row => row.id)
+      const [avatars, declarations, followed, followedBy] = await Promise.all([
+        avatarsFor(c, accessToken, matches),
+        chatDeclarationsFor(c, accessToken, ids),
+        followedAmong(c, viewer.profile?.id ?? null, ids, accessToken),
+        followedByAmong(c, viewer.profile?.id ?? null, ids, accessToken),
+      ])
+      const viewerDid = didForUser(viewer.userId)
       return {
-        actors: matches.map(r => ({
-          $type: 'app.bsky.actor.defs#profileViewBasic' as const,
-          did: didForUser(r.id),
-          handle: r.handle,
-          displayName: r.display_name || undefined,
-          labels: profileLabels(r, schools[r.school_id] ?? ''),
-          verification: verificationStateFor(r),
-        })),
+        actors: matches.map(row => {
+          const did = didForUser(row.id)
+          const profile = profileViewBasic(
+            row,
+            did,
+            avatars.get(row.id),
+            declarations.get(row.id),
+          )
+          return {
+            ...profile,
+            labels: profileLabels(row, schools[row.school_id] ?? ''),
+            verification: verificationStateFor(row),
+            viewer: {
+              $type: 'app.bsky.actor.defs#viewerState' as const,
+              following: followed.has(row.id)
+                ? (`at://${viewerDid}/app.bsky.graph.follow/${row.id}` as AtUriString)
+                : undefined,
+              followedBy: followedBy.has(row.id)
+                ? (`at://${viewerDid}/app.bsky.graph.follow/${did}` as AtUriString)
+                : undefined,
+            },
+          }
+        }),
       }
     },
 
@@ -1299,15 +3170,13 @@ export function createChapchapData(
             )
           : candidates
       ).slice(0, limit)
-      const avatars = await avatarsFor(c, accessToken, matched)
-      // The Explore screen uses `viewer.following` to decide who to suggest, so
-      // it has to be the caller's real follow state, not a placeholder.
-      const followed = await followedAmong(
-        c,
-        viewer.profile?.id ?? null,
-        matched.map(row => row.id),
-        accessToken,
-      )
+      const matchedIds = matched.map(row => row.id)
+      const [avatars, followed, followedBy, declarations] = await Promise.all([
+        avatarsFor(c, accessToken, matched),
+        followedAmong(c, viewer.profile?.id ?? null, matchedIds, accessToken),
+        followedByAmong(c, viewer.profile?.id ?? null, matchedIds, accessToken),
+        chatDeclarationsFor(c, accessToken, matchedIds),
+      ])
       return {
         actors: matched.map(row =>
           profileViewFor(
@@ -1316,8 +3185,9 @@ export function createChapchapData(
             schools[row.school_id] ?? '',
             didForUser(viewer.userId),
             followed.has(row.id),
-            null,
+            followedBy.has(row.id),
             avatars.get(row.id),
+            declarations.get(row.id),
           ),
         ),
         cursor: undefined,
@@ -1428,100 +3298,402 @@ export function createChapchapData(
       }
     },
 
-    /** List notifications for the requesting account. */
+    /** List notifications for the requesting account, in lexicon shape. */
     async listNotifications(
       {
         limit = 50,
         cursor,
-        seenAt,
-      }: {limit?: number; cursor?: string; seenAt?: string},
+        reasons,
+      }: {limit?: number; cursor?: string; reasons?: string[]},
       accessToken: string,
     ) {
-      const {schools, viewer} = await networkProfiles(c, accessToken)
-      // Notifications are addressed to a profile; a guest has none to address.
+      const {
+        rows: profiles,
+        schools,
+        viewer,
+      } = await networkProfiles(c, accessToken)
+      // Guests have no recipient profile or notifications.
       if (!viewer.profile) return {cursor: undefined, notifications: []}
-      const profile = viewer.profile
-      let query = `/rest/v1/chapchap_notifications?select=*&recipient_id=eq.${encodeURIComponent(profile.id)}&order=created_at.desc&limit=${limit}`
-      if (cursor) query += `&created_at=lt.${encodeURIComponent(cursor)}`
-      if (seenAt) query += `&created_at=lte.${encodeURIComponent(seenAt)}`
-      const rows = await request<
-        {
-          id: string
-          actor_id: string
-          post_id: string | null
-          kind: string
-          reason_subject: string | null
-          created_at: string
-          read_at: string | null
-        }[]
-      >(c, query, {}, accessToken)
-      const actorIds = new Set(
-        (rows || []).map(r => r.actor_id).filter(Boolean),
+
+      const rows = await getNotificationRows(c, accessToken, {
+        recipientId: viewer.profile.id,
+        limit,
+        cursor,
+        reasons,
+      })
+      const profileById = new Map(
+        profiles.map(profile => [profile.id, profile]),
       )
-      const actors = await request<ProfileRow[]>(
+      const actors = rows.flatMap(row => {
+        const actor = profileById.get(row.actor_id)
+        return actor ? [actor] : []
+      })
+      const avatars = await avatarsFor(c, accessToken, actors)
+      const following = await followedAmong(
         c,
-        `/rest/v1/chapchap_profiles?select=*&id=in.(${Array.from(actorIds).map(encodeURIComponent).join(',')})`,
-        {},
+        viewer.profile.id,
+        actors.map(actor => actor.id),
         accessToken,
       )
-      const byActor = new Map((actors || []).map(a => [a.id, a]))
+      const postRows = await getPostsById(
+        c,
+        accessToken,
+        rows.map(row => row.post_id ?? ''),
+      )
       const notifications: app.bsky.notification.listNotifications.Notification[] =
         []
-      for (const row of rows || []) {
-        const actor = byActor.get(row.actor_id)
-        const actorDid = actor ? didForUser(actor.id) : undefined
-        notifications.push({
+      for (const row of rows) {
+        if (!isNotificationKind(row.kind)) continue
+        const actor = profileById.get(row.actor_id)
+        if (!actor) continue
+        const actorDid = didForUser(actor.id)
+        const activityPost = row.post_id ? postRows.get(row.post_id) : undefined
+        const targetPost =
+          row.kind === 'like' || row.kind === 'repost'
+            ? activityPost
+            : undefined
+        if ((row.kind === 'like' || row.kind === 'repost') && !targetPost) {
+          continue
+        }
+        if (
+          (row.kind === 'reply' ||
+            row.kind === 'mention' ||
+            row.kind === 'quote') &&
+          !activityPost
+        ) {
+          continue
+        }
+        const uri =
+          row.notification_uri ??
+          (activityPost &&
+          (row.kind === 'reply' ||
+            row.kind === 'mention' ||
+            row.kind === 'quote')
+            ? `at://${didForUser(activityPost.author_id)}/app.bsky.feed.post/${activityPost.id}`
+            : notificationUriFor(row, actorDid))
+        const record = await notificationRecordFor({
+          row,
+          post: activityPost,
+          recipientDid: didForUser(viewer.profile.id),
+          targetPost,
+        })
+        if (!isValidNotificationRecord(row.kind, record)) continue
+        const author = profileViewFor(
+          actor,
+          actorDid,
+          schools[actor.school_id] ?? '',
+          didForUser(viewer.profile.id),
+          following.has(actor.id),
+          null,
+          avatars.get(actor.id),
+        )
+        const notification = {
           $type:
             'app.bsky.notification.listNotifications#notification' as const,
-          cid: `urn:sha256:${row.id}`,
-          uri: `at://${actorDid ?? 'did:plc:unknown'}/app.bsky.feed.post/${row.id}`,
-          author: actor
-            ? {
-                $type: 'app.bsky.actor.defs#profileView' as const,
-                did: actorDid!,
-                handle: actor.handle,
-                displayName: actor.display_name || undefined,
-                labels: profileLabels(actor, schools[actor.school_id] ?? ''),
-                verification: verificationStateFor(actor),
-                createdAt: actor.created_at,
-                indexedAt: actor.created_at,
-              }
-            : (undefined as any),
+          cid: (await cidFor(
+            record,
+          )) as app.bsky.notification.listNotifications.Notification['cid'],
+          uri: uri as AtUriString,
+          author,
           isRead: Boolean(row.read_at),
-          reason: row.kind as any,
-          record: {},
+          reason: row.kind,
+          record:
+            record as app.bsky.notification.listNotifications.Notification['record'],
           indexedAt: row.created_at as DatetimeString,
-        })
+          reasonSubject: row.reason_subject
+            ? (row.reason_subject as AtUriString)
+            : undefined,
+        }
+        try {
+          notifications.push(
+            app.bsky.notification.listNotifications.notification.$validate(
+              notification,
+            ),
+          )
+        } catch {
+          // A stale or malformed row must not make the whole endpoint invalid.
+        }
       }
+      const pageSize = Math.max(1, Math.min(100, Math.floor(limit)))
       const nextCursor =
-        rows.length === limit
-          ? (rows[rows.length - 1]?.created_at ?? undefined)
+        rows.length === pageSize
+          ? notificationCursor(rows[rows.length - 1])
           : undefined
-      return {cursor: nextCursor, notifications}
+      const seenAt = latestReadAt(rows)
+      return {cursor: nextCursor, seenAt, notifications}
+    },
+
+    /** The grouped feed consumed by the current Notifications screen. */
+    async getGroupedNotifications(
+      {
+        feed = 'all',
+        limit = 30,
+        cursor,
+      }: {
+        feed?: string
+        limit?: number
+        cursor?: string
+      },
+      accessToken: string,
+    ): Promise<app.bsky.notification.getGroupedNotifications.$OutputBody> {
+      // ChapChap has no post-subscription table, so the activity feed is
+      // intentionally empty rather than returning an invalid/unsupported XRPC.
+      if (feed === 'activity') return {groups: [], relatedViews: []}
+
+      const {
+        rows: profiles,
+        schools,
+        viewer,
+      } = await networkProfiles(c, accessToken)
+      if (!viewer.profile) return {groups: [], relatedViews: []}
+
+      let reasons: string[] | undefined
+      let actorIds: string[] | undefined
+      if (feed === 'followers') reasons = ['follow']
+      if (feed === 'conversations') reasons = ['reply', 'mention', 'quote']
+      if (feed === 'people-i-follow') {
+        const follows = await request<{followed_id: string}[]>(
+          c,
+          `/rest/v1/chapchap_follows?select=followed_id&follower_id=eq.${encodeURIComponent(viewer.profile.id)}`,
+          {},
+          accessToken,
+        )
+        actorIds = (follows || []).map(row => row.followed_id)
+      }
+
+      const rows = await getNotificationRows(c, accessToken, {
+        recipientId: viewer.profile.id,
+        limit: Math.min(50, limit),
+        cursor,
+        reasons,
+        actorIds,
+      })
+      const supportedRows = rows.filter(row => isNotificationKind(row.kind))
+      const pageSize = Math.max(1, Math.min(50, Math.floor(limit)))
+      const nextCursor =
+        rows.length === pageSize
+          ? notificationCursor(rows[rows.length - 1])
+          : undefined
+      const seenAt = latestReadAt(rows)
+      if (!supportedRows.length) {
+        return {cursor: nextCursor, seenAt, groups: [], relatedViews: []}
+      }
+
+      const profileById = new Map(
+        profiles.map(profile => [profile.id, profile]),
+      )
+      const actorProfiles = supportedRows.flatMap(row => {
+        const actor = profileById.get(row.actor_id)
+        return actor &&
+          (row.kind === 'like' ||
+            row.kind === 'repost' ||
+            row.kind === 'follow')
+          ? [actor]
+          : []
+      })
+      const avatars = await avatarsFor(c, accessToken, actorProfiles)
+      const actorDids = new Set<string>()
+      const relatedViews: NonNullable<
+        app.bsky.notification.getGroupedNotifications.$OutputBody['relatedViews']
+      > = []
+      for (const actor of actorProfiles) {
+        if (actorDids.has(didForUser(actor.id))) continue
+        actorDids.add(didForUser(actor.id))
+        relatedViews.push(
+          profileViewBasic(
+            actor,
+            didForUser(actor.id),
+            avatars.get(actor.id),
+          ) as NonNullable<
+            app.bsky.notification.getGroupedNotifications.$OutputBody['relatedViews']
+          >[number],
+        )
+      }
+
+      const initialPostIds = supportedRows.flatMap(row => {
+        const ids = row.post_id ? [row.post_id] : []
+        const reasonSubjectId = postIdFromUri(row.reason_subject)
+        return reasonSubjectId ? [...ids, reasonSubjectId] : ids
+      })
+      const primaryPosts = await getPostsById(c, accessToken, initialPostIds)
+      const parentIds = supportedRows.flatMap(row => {
+        if (
+          row.kind !== 'reply' &&
+          row.kind !== 'mention' &&
+          row.kind !== 'quote'
+        ) {
+          return []
+        }
+        const source = row.post_id ? primaryPosts.get(row.post_id) : undefined
+        const parentId =
+          postIdFromUri(row.reason_subject) ??
+          (row.kind === 'quote' ? source?.quote_id : source?.reply_to_id)
+        return parentId ? [parentId] : []
+      })
+      const posts = await getPostsById(c, accessToken, [
+        ...initialPostIds,
+        ...parentIds,
+      ])
+      const postAuthorRows = [...posts.values()].flatMap(post => {
+        const author = profileById.get(post.author_id)
+        return author ? [author] : []
+      })
+      const postAuthors = new Map(
+        postAuthorRows.map(author => [author.id, author]),
+      )
+      const viewerDid = didForUser(viewer.profile.id)
+      const postContext = await viewerReactions(
+        c,
+        viewer,
+        accessToken,
+        viewerDid,
+      )
+      const postViews = new Map<string, app.bsky.feed.defs.PostView>()
+      for (const post of posts.values()) {
+        const author = postAuthors.get(post.author_id)
+        if (!author) continue
+        postViews.set(
+          post.id,
+          await postView(c, post, author, postContext, accessToken),
+        )
+      }
+      const relatedPostUris = new Set<string>()
+      for (const [postId, post] of posts) {
+        const view = postViews.get(postId)
+        if (!view || relatedPostUris.has(view.uri)) continue
+        relatedPostUris.add(view.uri)
+        relatedViews.push(
+          view as NonNullable<
+            app.bsky.notification.getGroupedNotifications.$OutputBody['relatedViews']
+          >[number],
+        )
+      }
+
+      const groups: app.bsky.notification.getGroupedNotifications.Group[] = []
+      for (const row of supportedRows) {
+        const actor = profileById.get(row.actor_id)
+        const actorDid = actor ? didForUser(actor.id) : undefined
+        let kind:
+          | app.bsky.notification.getGroupedNotifications.Group['kind']
+          | undefined
+
+        if (row.kind === 'like' || row.kind === 'repost') {
+          const target = row.post_id ? posts.get(row.post_id) : undefined
+          if (!target || !actorDid) continue
+          const postUri =
+            `at://${didForUser(target.author_id)}/app.bsky.feed.post/${target.id}` as AtUriString
+          kind =
+            row.kind === 'like'
+              ? {
+                  $type:
+                    'app.bsky.notification.getGroupedNotifications#likeGroup',
+                  post: postUri,
+                  items: [{actor: actorDid as DidString}],
+                }
+              : {
+                  $type:
+                    'app.bsky.notification.getGroupedNotifications#repostGroup',
+                  post: postUri,
+                  items: [{actor: actorDid as DidString}],
+                }
+        } else if (row.kind === 'follow') {
+          if (!actorDid) continue
+          kind = {
+            $type: 'app.bsky.notification.getGroupedNotifications#followGroup',
+            items: [{actor: actorDid as DidString}],
+          }
+        } else {
+          const post = row.post_id ? posts.get(row.post_id) : undefined
+          const postUri = post
+            ? (`at://${didForUser(post.author_id)}/app.bsky.feed.post/${post.id}` as AtUriString)
+            : undefined
+          if (!post || !postUri) continue
+          const parentId =
+            postIdFromUri(row.reason_subject) ??
+            (row.kind === 'quote' ? post.quote_id : post.reply_to_id)
+          const parentPost = parentId ? posts.get(parentId) : undefined
+          const parentUri = row.reason_subject
+            ? (row.reason_subject as AtUriString)
+            : parentPost
+              ? (`at://${didForUser(parentPost.author_id)}/app.bsky.feed.post/${parentPost.id}` as AtUriString)
+              : undefined
+          if (row.kind === 'reply') {
+            if (!parentUri) continue
+            kind = {
+              $type:
+                'app.bsky.notification.getGroupedNotifications#replyNotification',
+              post: postUri,
+              parent: parentUri,
+            }
+          } else if (row.kind === 'quote') {
+            kind = parentUri
+              ? {
+                  $type:
+                    'app.bsky.notification.getGroupedNotifications#quoteNotification',
+                  post: postUri,
+                  parent: parentUri,
+                }
+              : {
+                  $type:
+                    'app.bsky.notification.getGroupedNotifications#quoteNotification',
+                  post: postUri,
+                }
+          } else {
+            kind = parentUri
+              ? {
+                  $type:
+                    'app.bsky.notification.getGroupedNotifications#mentionNotification',
+                  post: postUri,
+                  parent: parentUri,
+                }
+              : {
+                  $type:
+                    'app.bsky.notification.getGroupedNotifications#mentionNotification',
+                  post: postUri,
+                }
+          }
+        }
+
+        if (!kind) continue
+        const group = {
+          $type: 'app.bsky.notification.getGroupedNotifications#group' as const,
+          id: row.id,
+          kind,
+          count: 1,
+          isRead: Boolean(row.read_at),
+          indexedAt: row.created_at as DatetimeString,
+        }
+        try {
+          groups.push(
+            app.bsky.notification.getGroupedNotifications.group.$validate(
+              group,
+            ),
+          )
+        } catch {
+          // A stale or malformed row should be skipped, not fail the feed page.
+        }
+      }
+      return {cursor: nextCursor, seenAt, groups, relatedViews}
     },
 
     /** Count unread notifications for the requesting account. */
     async getUnreadCount({seenAt}: {seenAt?: string}, accessToken: string) {
       const viewer = await viewerFor(c, accessToken)
       if (!viewer.profile) return {count: 0}
-      const profile = viewer.profile
-      let query = `/rest/v1/chapchap_notifications?select=count&recipient_id=eq.${encodeURIComponent(profile.id)}&read_at=is.null`
+      let query =
+        `/rest/v1/chapchap_notifications?select=id&recipient_id=eq.${encodeURIComponent(viewer.profile.id)}` +
+        '&read_at=is.null'
       if (seenAt) query += `&created_at=gt.${encodeURIComponent(seenAt)}`
-      const rows = await request<{count: string}[]>(c, query, {}, accessToken)
-      return {count: Number(rows?.[0]?.count ?? 0)}
+      return {count: await requestCount(c, query, accessToken)}
     },
 
-    /** Mark the requesting account's notifications as seen. */
+    /** Mark only notifications indexed by `seenAt` as seen. */
     async updateSeen({seenAt}: {seenAt: string}, accessToken: string) {
       const viewer = await viewerFor(c, accessToken)
-      // Never a write for a guest: they have no notifications, and the database
-      // would reject the update anyway.
       if (!viewer.profile) return {}
-      const profile = viewer.profile
       await request(
         c,
-        '/rest/v1/chapchap_notifications?read_at=is.null&recipient_id=eq.' +
-          encodeURIComponent(profile.id),
+        `/rest/v1/chapchap_notifications?recipient_id=eq.${encodeURIComponent(viewer.profile.id)}&read_at=is.null&created_at=lte.${encodeURIComponent(seenAt)}`,
         {method: 'PATCH', body: JSON.stringify({read_at: seenAt})},
         accessToken,
       )
@@ -1802,22 +3974,41 @@ export function createChapchapData(
       return {thread}
     },
 
-    /** Create a record (post, like, repost, follow). Returns {uri, cid}. */
+    /** Create a supported repo record and return its URI and CID. */
     async createRecord(
       {
+        repo,
         collection,
         record,
         rkey,
       }: {
-        collection: (typeof COLLECTIONS)[keyof typeof COLLECTIONS]
+        repo?: string
+        collection: ChapchapCollection
         record: unknown
         rkey?: string
       },
       accessToken: string,
     ) {
       const profile = await profileForUser(c, accessToken)
+      if (
+        repo &&
+        repo !== didForUser(profile.id) &&
+        repo !== profile.handle &&
+        repo !== 'self'
+      ) {
+        throw new Error('Cannot write to another repository')
+      }
       const authorDid = didForUser(profile.id)
-      const id = rkey ?? crypto.randomUUID()
+      const id =
+        collection === COLLECTIONS.chatDeclaration
+          ? 'self'
+          : (rkey ??
+            (collection === COLLECTIONS.block
+              ? TID.nextStr()
+              : crypto.randomUUID()))
+      if (collection === COLLECTIONS.block && !isValidTid(id)) {
+        throw new Error('CHAPCHAP_CHAT_INVALID_REQUEST')
+      }
       const now = toDatetimeString(new Date())
 
       if (collection === COLLECTIONS.post) {
@@ -1827,9 +4018,10 @@ export function createChapchapData(
           createdAt: postRecord.createdAt || now,
         }
         const {rootId, parentId} = replyIds(fullRecord.reply)
+        const quoteId = quotePostId(fullRecord.embed)
 
-        // Look the parent up before inserting, so a reply to a missing post
-        // fails cleanly instead of leaving an orphan row behind.
+        // Resolve reply/quote targets before insertion, so invalid references
+        // cannot leave an orphan post behind.
         let parentAuthorId: string | null = null
         if (parentId) {
           const parent = await request<{author_id: string}[]>(
@@ -1838,11 +4030,19 @@ export function createChapchapData(
             {},
             accessToken,
           )
-          if (!parent?.[0]) {
-            // Mapped to a 4xx by the session's fetch handler.
-            throw new Error('Reply parent post not found')
-          }
+          if (!parent?.[0]) throw new Error('Reply parent post not found')
           parentAuthorId = parent[0].author_id
+        }
+        let quoteAuthorId: string | null = null
+        if (quoteId) {
+          const quoted = await request<{author_id: string}[]>(
+            c,
+            `/rest/v1/chapchap_posts?select=author_id&id=eq.${encodeURIComponent(quoteId)}&limit=1`,
+            {},
+            accessToken,
+          )
+          if (!quoted?.[0]) throw new Error('Quoted post not found')
+          quoteAuthorId = quoted[0].author_id
         }
 
         await request(
@@ -1860,6 +4060,7 @@ export function createChapchapData(
                 feed_topic: 'general',
                 root_id: rootId,
                 reply_to_id: parentId,
+                quote_id: quoteId,
                 // Counters are owned by the triggers in migration 013; writing
                 // them from here was both denied by the column grants and wrong
                 // under concurrency.
@@ -1869,24 +4070,81 @@ export function createChapchapData(
           },
           accessToken,
         )
-        // Notify the parent post's author of a reply.
+
+        const uri = `at://${authorDid}/app.bsky.feed.post/${id}`
+        const alreadyNotified = new Set<string>()
         if (parentId && parentAuthorId) {
           await notify(c, accessToken, {
             recipientId: parentAuthorId,
             actorId: profile.id,
             postId: id,
             kind: 'reply',
-            reasonSubject: `at://${authorDid}/app.bsky.feed.post/${id}`,
+            notificationUri: uri,
+            record: fullRecord,
+            reasonSubject: `at://${didForUser(parentAuthorId)}/app.bsky.feed.post/${parentId}`,
           })
+          alreadyNotified.add(parentAuthorId)
         }
-        const uri = `at://${authorDid}/app.bsky.feed.post/${id}`
+        if (quoteId && quoteAuthorId && !alreadyNotified.has(quoteAuthorId)) {
+          await notify(c, accessToken, {
+            recipientId: quoteAuthorId,
+            actorId: profile.id,
+            postId: id,
+            kind: 'quote',
+            notificationUri: uri,
+            record: fullRecord,
+            reasonSubject: `at://${didForUser(quoteAuthorId)}/app.bsky.feed.post/${quoteId}`,
+          })
+          alreadyNotified.add(quoteAuthorId)
+        }
+        const mentioned = mentionDids(fullRecord)
+        if (mentioned.length) {
+          const {rows: networkRows} = await networkProfiles(c, accessToken)
+          const byDid = new Map<string, ProfileRow>(
+            networkRows.map(row => [didForUser(row.id), row]),
+          )
+          for (const mentionedDid of mentioned) {
+            const recipient = byDid.get(mentionedDid)
+            if (!recipient || alreadyNotified.has(recipient.id)) continue
+            await notify(c, accessToken, {
+              recipientId: recipient.id,
+              actorId: profile.id,
+              postId: id,
+              kind: 'mention',
+              notificationUri: uri,
+              record: fullRecord,
+              reasonSubject: parentId
+                ? `at://${parentAuthorId ? didForUser(parentAuthorId) : authorDid}/app.bsky.feed.post/${parentId}`
+                : null,
+            })
+            alreadyNotified.add(recipient.id)
+          }
+        }
         return {uri, cid: await cidFor(fullRecord)}
       }
 
       if (collection === COLLECTIONS.like) {
-        const like = record as {subject: unknown; createdAt: string}
+        const like = record as {subject: unknown; createdAt?: string}
         const postId = subjectRefId(like.subject)
         if (!postId) throw new Error('Invalid like subject')
+        const targetRows = await request<{author_id: string}[]>(
+          c,
+          `/rest/v1/chapchap_posts?select=author_id&id=eq.${encodeURIComponent(postId)}&limit=1`,
+          {},
+          accessToken,
+        )
+        const target = targetRows?.[0]
+        if (!target) throw new Error('NotFound')
+        const fullLike = {
+          ...like,
+          $type: 'app.bsky.feed.like',
+          createdAt: like.createdAt || now,
+        }
+        try {
+          app.bsky.feed.like.$validate(fullLike)
+        } catch {
+          throw new Error('Invalid like subject')
+        }
         await request(
           c,
           `/rest/v1/chapchap_post_likes?on_conflict=actor_id,post_id`,
@@ -1896,33 +4154,47 @@ export function createChapchapData(
               {
                 actor_id: profile.id,
                 post_id: postId,
-                created_at: like.createdAt || now,
+                created_at: fullLike.createdAt,
               },
             ]),
           },
           accessToken,
         )
-        const likePost = await request<{author_id: string}[]>(
+        const uri = `at://${authorDid}/app.bsky.feed.like/${id}`
+        await notify(c, accessToken, {
+          recipientId: target.author_id,
+          actorId: profile.id,
+          postId,
+          kind: 'like',
+          notificationUri: uri,
+          record: fullLike,
+          reasonSubject: `at://${didForUser(target.author_id)}/app.bsky.feed.post/${postId}`,
+        })
+        return {uri, cid: await cidFor(fullLike)}
+      }
+
+      if (collection === COLLECTIONS.repost) {
+        const repost = record as {subject: unknown; createdAt?: string}
+        const postId = subjectRefId(repost.subject)
+        if (!postId) throw new Error('Invalid repost subject')
+        const targetRows = await request<{author_id: string}[]>(
           c,
           `/rest/v1/chapchap_posts?select=author_id&id=eq.${encodeURIComponent(postId)}&limit=1`,
           {},
           accessToken,
         )
-        await notify(c, accessToken, {
-          recipientId: likePost?.[0]?.author_id ?? '',
-          actorId: profile.id,
-          postId,
-          kind: 'like',
-          reasonSubject: `at://${authorDid}/app.bsky.feed.like/${id}`,
-        })
-        const uri = `at://${authorDid}/app.bsky.feed.like/${id}`
-        return {uri, cid: await cidFor(like)}
-      }
-
-      if (collection === COLLECTIONS.repost) {
-        const repost = record as {subject: unknown; createdAt: string}
-        const postId = subjectRefId(repost.subject)
-        if (!postId) throw new Error('Invalid repost subject')
+        const target = targetRows?.[0]
+        if (!target) throw new Error('NotFound')
+        const fullRepost = {
+          ...repost,
+          $type: 'app.bsky.feed.repost',
+          createdAt: repost.createdAt || now,
+        }
+        try {
+          app.bsky.feed.repost.$validate(fullRepost)
+        } catch {
+          throw new Error('Invalid repost subject')
+        }
         await request(
           c,
           `/rest/v1/chapchap_post_reposts?on_conflict=actor_id,post_id`,
@@ -1932,31 +4204,41 @@ export function createChapchapData(
               {
                 actor_id: profile.id,
                 post_id: postId,
-                created_at: repost.createdAt || now,
+                created_at: fullRepost.createdAt,
               },
             ]),
           },
           accessToken,
         )
-        const repostPost = await request<{author_id: string}[]>(
-          c,
-          `/rest/v1/chapchap_posts?select=author_id&id=eq.${encodeURIComponent(postId)}&limit=1`,
-          {},
-          accessToken,
-        )
+        const uri = `at://${authorDid}/app.bsky.feed.repost/${id}`
         await notify(c, accessToken, {
-          recipientId: repostPost?.[0]?.author_id ?? '',
+          recipientId: target.author_id,
           actorId: profile.id,
           postId,
           kind: 'repost',
-          reasonSubject: `at://${authorDid}/app.bsky.feed.repost/${id}`,
+          notificationUri: uri,
+          record: fullRepost,
+          reasonSubject: `at://${didForUser(target.author_id)}/app.bsky.feed.post/${postId}`,
         })
-        const uri = `at://${authorDid}/app.bsky.feed.repost/${id}`
-        return {uri, cid: await cidFor(repost)}
+        return {uri, cid: await cidFor(fullRepost)}
       }
 
       if (collection === COLLECTIONS.follow) {
-        const follow = record as {subject: string; createdAt: string}
+        const follow = record as {subject: string; createdAt?: string}
+        const {rows: profiles} = await networkProfiles(c, accessToken)
+        const target = resolveActor(follow.subject, profiles)
+        if (!target) throw new Error('NotFound')
+        const fullFollow = {
+          ...follow,
+          $type: 'app.bsky.graph.follow',
+          subject: didForUser(target.id),
+          createdAt: follow.createdAt || now,
+        }
+        try {
+          app.bsky.graph.follow.$validate(fullFollow)
+        } catch {
+          throw new Error('Invalid follow subject')
+        }
         await request(
           c,
           `/rest/v1/chapchap_follows?on_conflict=follower_id,followed_id`,
@@ -1965,22 +4247,69 @@ export function createChapchapData(
             body: JSON.stringify([
               {
                 follower_id: profile.id,
-                followed_id: follow.subject,
-                created_at: follow.createdAt || now,
+                followed_id: target.id,
+                created_at: fullFollow.createdAt,
               },
             ]),
           },
           accessToken,
         )
+        const uri = `at://${authorDid}/app.bsky.graph.follow/${id}`
         await notify(c, accessToken, {
-          recipientId: follow.subject,
+          recipientId: target.id,
           actorId: profile.id,
           postId: null,
           kind: 'follow',
-          reasonSubject: `at://${authorDid}/app.bsky.graph.follow/${id}`,
+          notificationUri: uri,
+          record: fullFollow,
+          reasonSubject: null,
         })
-        const uri = `at://${authorDid}/app.bsky.graph.follow/${id}`
-        return {uri, cid: await cidFor(follow)}
+        return {uri, cid: await cidFor(fullFollow)}
+      }
+
+      if (collection === COLLECTIONS.chatDeclaration) {
+        if (rkey && rkey !== 'self') {
+          throw new Error('CHAPCHAP_CHAT_INVALID_REQUEST')
+        }
+        const declaration = validateChatDeclaration(record)
+        await request(
+          c,
+          '/rest/v1/rpc/chapchap_chat_put_declaration',
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              p_allow_incoming: declaration.allowIncoming,
+              p_allow_group_invites: declaration.allowGroupInvites ?? null,
+            }),
+          },
+          accessToken,
+        )
+        const uri = `at://${authorDid}/chat.bsky.actor.declaration/self`
+        return {uri, cid: await cidFor(declaration)}
+      }
+
+      if (collection === COLLECTIONS.block) {
+        const fullRecord = validateBlockRecord(record, now)
+        const {rows} = await networkProfiles(c, accessToken)
+        const target = resolveActor(fullRecord.subject, rows)
+        if (!target || target.school_id !== profile.school_id) {
+          throw new Error('CHAPCHAP_CHAT_RECIPIENT_NOT_FOUND')
+        }
+        await request(
+          c,
+          '/rest/v1/rpc/chapchap_block_actor',
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              p_target: target.id,
+              p_rkey: id,
+              p_created_at: fullRecord.createdAt,
+            }),
+          },
+          accessToken,
+        )
+        const uri = `at://${authorDid}/app.bsky.graph.block/${id}`
+        return {uri, cid: await cidFor(fullRecord)}
       }
 
       if (collection === COLLECTIONS.profile) {
@@ -1993,20 +4322,57 @@ export function createChapchapData(
     },
 
     /**
-     * Read a record. Only the owner's profile record is stored as a record
-     * here; posts are rows in `chapchap_posts` and are read through the feed
-     * endpoints. Anything else answers NotFound, which is what the client's
-     * `getRecord(...).catch(() => undefined)` expects for a fresh account.
+     * Read the owner's profile or self-keyed chat declaration record. Posts
+     * are rows in `chapchap_posts` and are read through feed endpoints; other
+     * collections answer NotFound, which lets the client treat a missing
+     * declaration on a fresh account as an unset preference.
      */
     async getRecord(
-      {collection, rkey}: {repo?: string; collection: string; rkey: string},
+      {
+        repo,
+        collection,
+        rkey,
+      }: {
+        repo?: string
+        collection: string
+        rkey: string
+      },
       accessToken: string,
     ) {
-      if (collection !== COLLECTIONS.profile) throw new Error('NotFound')
+      if (
+        collection !== COLLECTIONS.chatDeclaration &&
+        collection !== COLLECTIONS.profile
+      ) {
+        throw new Error('NotFound')
+      }
+      const profile = await profileForUser(c, accessToken)
+      if (
+        repo &&
+        repo !== didForUser(profile.id) &&
+        repo !== profile.handle &&
+        repo !== 'self'
+      ) {
+        throw new Error('NotFound')
+      }
+      if (collection === COLLECTIONS.chatDeclaration) {
+        if (rkey !== 'self') throw new Error('NotFound')
+        const declarations = await chatDeclarationsFor(c, accessToken, [
+          profile.id,
+        ])
+        const declaration = declarations.get(profile.id)
+        if (!declaration) throw new Error('NotFound')
+        const value: chat.bsky.actor.declaration.Main = {
+          $type: 'chat.bsky.actor.declaration',
+          allowIncoming: declaration.allow_incoming,
+          allowGroupInvites: declaration.allow_group_invites ?? undefined,
+        }
+        const uri = `at://${didForUser(profile.id)}/chat.bsky.actor.declaration/self`
+        return {uri, cid: await cidFor(value), value}
+      }
       const rows = await request<ProfileRow[]>(
         c,
         `/rest/v1/chapchap_profiles?select=*&id=eq.${encodeURIComponent(
-          (await profileForUser(c, accessToken)).id,
+          profile.id,
         )}&limit=1`,
         {},
         accessToken,
@@ -2021,15 +4387,44 @@ export function createChapchapData(
     /** Delete a record owned by the current user. */
     async deleteRecord(
       {
+        repo,
         collection,
         rkey,
       }: {
-        collection: (typeof COLLECTIONS)[keyof typeof COLLECTIONS]
+        repo?: string
+        collection: ChapchapCollection
         rkey: string
       },
       accessToken: string,
     ) {
       const profile = await profileForUser(c, accessToken)
+      if (
+        repo &&
+        repo !== didForUser(profile.id) &&
+        repo !== profile.handle &&
+        repo !== 'self'
+      ) {
+        throw new Error('Cannot write to another repository')
+      }
+      if (collection === COLLECTIONS.chatDeclaration) {
+        if (rkey !== 'self') throw new Error('CHAPCHAP_CHAT_INVALID_REQUEST')
+        await request(
+          c,
+          '/rest/v1/rpc/chapchap_chat_delete_declaration',
+          {method: 'POST', body: '{}'},
+          accessToken,
+        )
+        return {}
+      }
+      if (collection === COLLECTIONS.block) {
+        await request(
+          c,
+          '/rest/v1/rpc/chapchap_unblock_actor',
+          {method: 'POST', body: JSON.stringify({p_rkey: rkey})},
+          accessToken,
+        )
+        return {}
+      }
       let path: string
       if (collection === COLLECTIONS.post) {
         path = `/rest/v1/chapchap_posts?id=eq.${encodeURIComponent(rkey)}&author_id=eq.${encodeURIComponent(profile.id)}`
@@ -2046,7 +4441,7 @@ export function createChapchapData(
       return {}
     },
 
-    /** Replace a post record, or the owner's profile record. */
+    /** Replace a post, profile, or self-keyed chat declaration record. */
     async putRecord(
       {
         repo,
@@ -2055,7 +4450,10 @@ export function createChapchapData(
         record,
       }: {
         repo?: string
-        collection: typeof COLLECTIONS.post | typeof COLLECTIONS.profile
+        collection:
+          | typeof COLLECTIONS.post
+          | typeof COLLECTIONS.profile
+          | typeof COLLECTIONS.chatDeclaration
         rkey: string
         record: unknown
       },
@@ -2072,6 +4470,26 @@ export function createChapchapData(
         repo !== 'self'
       ) {
         throw new Error('Cannot write to another repository')
+      }
+      if (collection === COLLECTIONS.chatDeclaration) {
+        if (rkey !== 'self') throw new Error('CHAPCHAP_CHAT_INVALID_REQUEST')
+        const declaration = validateChatDeclaration(record)
+        await request(
+          c,
+          '/rest/v1/rpc/chapchap_chat_put_declaration',
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              p_allow_incoming: declaration.allowIncoming,
+              p_allow_group_invites: declaration.allowGroupInvites ?? null,
+            }),
+          },
+          accessToken,
+        )
+        return {
+          uri: `at://${didForUser(profile.id)}/chat.bsky.actor.declaration/self`,
+          cid: await cidFor(declaration),
+        }
       }
       if (collection === COLLECTIONS.profile) {
         await writeProfileRow(c, accessToken, profile, record)
@@ -2113,7 +4531,20 @@ export function createChapchapData(
      * failure mode - a request the engine cannot serve at all - is refused
      * before anything is written.
      */
-    async applyWrites({writes}: {writes: ApplyWrite[]}, accessToken: string) {
+    async applyWrites(
+      {repo, writes}: {repo?: string; writes: ApplyWrite[]},
+      accessToken: string,
+    ) {
+      if (repo) {
+        const profile = await profileForUser(c, accessToken)
+        if (
+          repo !== didForUser(profile.id) &&
+          repo !== profile.handle &&
+          repo !== 'self'
+        ) {
+          throw new Error('Cannot write to another repository')
+        }
+      }
       const results: ApplyWriteResult[] = []
       for (const write of writes) {
         const kind = writeKind(write)

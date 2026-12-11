@@ -3,7 +3,7 @@ import {type app} from '#/lexicons'
 import {FollowingFeedAPI} from './following'
 import {type FeedAPI, type FeedAPIResponse, type FeedSource} from './types'
 
-/** Home uses Following only. There is no ChapChap Discover feed yet. */
+/** Home uses the chronological Following timeline; no ChapChap Discover exists. */
 export class HomeFeedAPI implements FeedAPI {
   private following: FollowingFeedAPI
 
@@ -11,8 +11,7 @@ export class HomeFeedAPI implements FeedAPI {
     this.following = new FollowingFeedAPI({client})
   }
 
-  async peekLatest({source}: {source?: FeedSource} = {}) {
-    if (source === 'discover') return undefined
+  async peekLatest(_: {source?: FeedSource} = {}) {
     return this.following.peekLatest()
   }
 
@@ -29,9 +28,14 @@ export class HomeFeedAPI implements FeedAPI {
     limit: number
     signal?: AbortSignal
   }): Promise<FeedAPIResponse> {
-    // A persisted/legacy Discover page must not fall back to an upstream feed.
-    if (source === 'discover') return {feed: []}
     void signal
-    return this.following.fetch({cursor, since, limit})
+    // A stale Discover page has an incompatible cursor. Restart chronologically
+    // rather than requesting the inherited upstream generator or showing blank.
+    const isFollowingFallback = source === 'discover'
+    return this.following.fetch({
+      cursor: isFollowingFallback ? undefined : cursor,
+      since: isFollowingFallback ? undefined : since,
+      limit,
+    })
   }
 }

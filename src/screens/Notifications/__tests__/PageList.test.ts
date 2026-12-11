@@ -37,11 +37,12 @@ describe('getPlaceholderRow', () => {
     )
   })
 
-  it('shows the error over everything else', () => {
+  it('shows an error only when there is no cached empty result', () => {
     expect(getPlaceholderRow({isError: true, isEmpty: false}).type).toBe(
       'error',
     )
-    expect(getPlaceholderRow({isError: true, isEmpty: true}).type).toBe('error')
+    // A successful empty page remains the correct view if a later refresh fails.
+    expect(getPlaceholderRow({isError: true, isEmpty: true}).type).toBe('empty')
   })
 })
 

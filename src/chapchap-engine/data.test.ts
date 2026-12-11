@@ -1,7 +1,7 @@
 jest.unmock('multiformats/cid')
 jest.unmock('multiformats/hashes/hasher')
 
-import {type app} from '#/lexicons'
+import {app} from '#/lexicons'
 
 import {createChapchapData} from './data'
 import {didForUser} from './auth'
@@ -9,8 +9,28 @@ import {didForUser} from './auth'
 const URL = 'https://proj.supabase.co'
 const ANON = 'anon'
 const TOKEN = 'user-token'
+const BOB_TOKEN = 'bob-token'
 const USER_ID = '11111111-1111-4111-8111-111111111111'
+const BOB_ID = '33333333-3333-4333-8333-333333333333'
 const SCHOOL_ID = 'school-1'
+const ALICE_PROFILE_ROW = {
+  id: USER_ID,
+  school_id: SCHOOL_ID,
+  handle: 'alice.naalyass.ug',
+  display_name: 'Alice',
+  role: 'student',
+  verified: false,
+  created_at: '2026-12-07T00:00:00Z',
+}
+const BOB_PROFILE_ROW = {
+  id: BOB_ID,
+  school_id: SCHOOL_ID,
+  handle: 'bob.naalyass.ug',
+  display_name: 'Bob',
+  role: 'student',
+  verified: false,
+  created_at: '2026-12-07T00:00:00Z',
+}
 const PROFILE: app.bsky.actor.defs.ProfileViewBasic = {
   $type: 'app.bsky.actor.defs#profileViewBasic',
   did: 'did:plc:user1',
@@ -18,7 +38,7 @@ const PROFILE: app.bsky.actor.defs.ProfileViewBasic = {
   displayName: 'Alice',
 }
 
-type Captured = {method: string; path: string; body?: unknown; token?: string}
+type Captured = {method: string; path: string; body?: any; token?: string}
 
 function pathOf(input: RequestInfo | URL): string {
   const s = typeof input === 'string' ? input : String(input)
@@ -36,9 +56,24 @@ function queryParam(input: RequestInfo | URL, name: string): string | null {
   return null
 }
 
-function makeFetch() {
+function makeFetch({
+  profiles = [ALICE_PROFILE_ROW],
+  profileCounts = [],
+  blobRows = [],
+  postRows = [],
+  notificationRows = [],
+}: {
+  profiles?: unknown[]
+  profileCounts?: unknown[]
+  blobRows?: unknown[]
+  postRows?: unknown[]
+  notificationRows?: unknown[]
+} = {}) {
   const captured: Captured[] = []
-  const posts: Record<string, any> = {}
+  const posts: Record<string, any> = Object.fromEntries(
+    (postRows as any[]).map(row => [row.id, row]),
+  )
+  const notifications: Record<string, any>[] = [...(notificationRows as any[])]
   const likes: Record<string, boolean> = {}
   const reposts: Record<string, boolean> = {}
   const follows: Record<string, boolean> = {}
@@ -68,23 +103,35 @@ function makeFetch() {
         headers: {'Content-Type': 'application/json'},
       })
 
-    if (path === '/auth/v1/user' && method === 'GET')
-      return ok({id: USER_ID, email: 'alice@example.test'})
+    if (path === '/auth/v1/user' && method === 'GET') {
+      const userId = token?.endsWith(BOB_TOKEN) ? BOB_ID : USER_ID
+      return ok({
+        id: userId,
+        email: userId === BOB_ID ? 'bob@example.test' : 'alice@example.test',
+      })
+    }
     if (path.startsWith('/rest/v1/chapchap_profiles') && method === 'GET') {
-      return ok([
-        {
-          id: USER_ID,
-          school_id: SCHOOL_ID,
-          handle: 'alice.naalyass.ug',
-          display_name: 'Alice',
-          role: 'student',
-          verified: false,
-          created_at: '2026-12-07T00:00:00Z',
-        },
-      ])
+      const id = queryParam(input, 'id')
+      return ok(
+        id?.startsWith('eq.')
+          ? (profiles as any[]).filter(row => row.id === id.slice(3))
+          : profiles,
+      )
+    }
+    if (path === '/rest/v1/rpc/chapchap_profile_counts' && method === 'POST') {
+      return ok(profileCounts)
+    }
+    if (
+      path.startsWith('/rest/v1/chapchap_chat_declarations') &&
+      method === 'GET'
+    ) {
+      return ok([])
+    }
+    if (path.startsWith('/rest/v1/chapchap_blobs') && method === 'GET') {
+      return ok(blobRows)
     }
     if (path.startsWith('/rest/v1/chapchap_schools') && method === 'GET') {
-      return ok([{id: SCHOOL_ID, network_id: 'net-1'}])
+      return ok([{id: SCHOOL_ID, name: 'Naalya SS', network_id: 'net-1'}])
     }
     if (path.startsWith('/rest/v1/chapchap_preferences') && method === 'GET') {
       const rows = Object.entries(preferences).map(([key, value]) => ({
@@ -117,7 +164,7 @@ function makeFetch() {
     }
     if (path.startsWith('/rest/v1/chapchap_posts') && method === 'DELETE') {
       const id = queryParam(input, 'id')?.replace('eq.', '')
-      delete posts[id]
+      if (id) delete posts[id]
       return ok([{id}])
     }
     if (path.startsWith('/rest/v1/chapchap_post_likes') && method === 'GET') {
@@ -178,18 +225,57 @@ function makeFetch() {
       path.startsWith('/rest/v1/chapchap_notifications') &&
       method === 'POST'
     ) {
+      for (const row of body as any[]) {
+        const sequence = String(notifications.length + 1).padStart(12, '0')
+        notifications.push({
+          id: `55555555-5555-4555-8555-${sequence}`,
+          read_at: null,
+          ...row,
+        })
+      }
       return ok([])
+    }
+    if (
+      path.startsWith('/rest/v1/chapchap_notifications') &&
+      method === 'HEAD'
+    ) {
+      let matching = notifications
+      const recipient = queryParam(input, 'recipient_id')
+      if (recipient?.startsWith('eq.')) {
+        matching = matching.filter(
+          row => row.recipient_id === recipient.slice(3),
+        )
+      }
+      if (path.includes('read_at=is.null')) {
+        matching = matching.filter(row => row.read_at == null)
+      }
+      return new Response(null, {
+        status: 200,
+        headers: {'Content-Range': `*/${matching.length}`},
+      })
     }
     if (
       path.startsWith('/rest/v1/chapchap_notifications') &&
       method === 'GET'
     ) {
-      return ok([])
+      const recipient = queryParam(input, 'recipient_id')
+      return ok(
+        recipient?.startsWith('eq.')
+          ? notifications.filter(row => row.recipient_id === recipient.slice(3))
+          : notifications,
+      )
     }
     if (
       path.startsWith('/rest/v1/chapchap_notifications') &&
       method === 'PATCH'
     ) {
+      const seenAt = (body as any)?.read_at
+      const recipient = queryParam(input, 'recipient_id')?.replace('eq.', '')
+      for (const row of notifications) {
+        if (row.recipient_id === recipient && row.read_at == null) {
+          row.read_at = seenAt
+        }
+      }
       return ok([])
     }
     if (path.startsWith('/rest/v1/chapchap_blobs') && method === 'POST') {
@@ -207,6 +293,7 @@ function makeFetch() {
     follows,
     blobs,
     preferences: () => preferences,
+    notifications,
   }
 }
 
@@ -273,8 +360,17 @@ function makeGuestFetch() {
       if (own === `eq.${GUEST_ID}`) return ok([])
       return ok([profile])
     }
+    if (
+      path.startsWith('/rest/v1/chapchap_chat_declarations') &&
+      method === 'GET'
+    ) {
+      return ok([])
+    }
     if (path.startsWith('/rest/v1/chapchap_schools') && method === 'GET') {
       return ok([{id: SCHOOL_ID, name: 'Naalya SS', network_id: 'net-1'}])
+    }
+    if (path === '/rest/v1/rpc/chapchap_profile_counts' && method === 'POST') {
+      return ok([])
     }
     if (path.startsWith('/rest/v1/chapchap_posts') && method === 'GET') {
       return ok([post])
@@ -320,7 +416,7 @@ describe('ChapChap Supabase data layer', () => {
   })
 
   it('creates, reads, likes, reposts, follows, and deletes records', async () => {
-    const m = makeFetch()
+    const m = makeFetch({profiles: [ALICE_PROFILE_ROW, BOB_PROFILE_ROW]})
     globalThis.fetch = m.fetch as any
     const data = createChapchapData(URL, ANON)
 
@@ -336,21 +432,24 @@ describe('ChapChap Supabase data layer', () => {
     const postCall = m.captured.find(
       c => c.path.includes('chapchap_posts') && c.method === 'POST',
     )
-    expect(postCall!.body[0].text).toBe('Hello ChapChap')
-    expect(postCall!.token).toBe(`Bearer ${TOKEN}`)
+    expect(postCall?.body?.[0]?.text).toBe('Hello ChapChap')
+    expect(postCall?.token).toBe(`Bearer ${TOKEN}`)
 
     // getPosts
     const got = await data.getPosts({uris: [created.uri]}, TOKEN)
     expect(got.posts.length).toBe(1)
     expect(got.posts[0].record.text).toBe('Hello ChapChap')
-    expect(got.posts[0].author.handle).toBe('alice.naalyass.ug')
-    expect(got.posts[0].viewer.like).toBeUndefined()
-    expect(got.posts[0].viewer.repost).toBeUndefined()
+    expect(got.posts[0]?.author.handle).toBe('alice.naalyass.ug')
+    expect(got.posts[0]?.viewer?.like).toBeUndefined()
+    expect(got.posts[0]?.viewer?.repost).toBeUndefined()
 
     // like
     const likeRecord: app.bsky.feed.like.Main = {
       $type: 'app.bsky.feed.like',
-      subject: {__atproto_ref__: {cid: created.uri.split('/').pop()!}},
+      subject: {
+        uri: created.uri as app.bsky.feed.like.Main['subject']['uri'],
+        cid: created.cid,
+      },
       createdAt: '2026-12-07T10:01:00Z',
     }
     await data.createRecord(
@@ -363,7 +462,7 @@ describe('ChapChap Supabase data layer', () => {
     expect(likeCall).toBeTruthy()
 
     const got2 = await data.getPosts({uris: [created.uri]}, TOKEN)
-    expect(got2.posts[0].viewer.like).not.toBeNull()
+    expect(got2.posts[0]?.viewer?.like).not.toBeNull()
 
     // unlike
     await data.deleteRecord(
@@ -378,7 +477,10 @@ describe('ChapChap Supabase data layer', () => {
     // repost
     const repostRecord: app.bsky.feed.repost.Main = {
       $type: 'app.bsky.feed.repost',
-      subject: {__atproto_ref__: {cid: created.uri.split('/').pop()!}},
+      subject: {
+        uri: created.uri as app.bsky.feed.repost.Main['subject']['uri'],
+        cid: created.cid,
+      },
       createdAt: '2026-12-07T10:02:00Z',
     }
     await data.createRecord(
@@ -386,22 +488,32 @@ describe('ChapChap Supabase data layer', () => {
       TOKEN,
     )
     const got3 = await data.getPosts({uris: [created.uri]}, TOKEN)
-    expect(got3.posts[0].viewer.repost).not.toBeNull()
+    expect(got3.posts[0]?.viewer?.repost).not.toBeNull()
 
     // follow
     const followRecord: app.bsky.graph.follow.Main = {
       $type: 'app.bsky.graph.follow',
-      subject: 'did:plc:bob',
+      subject: didForUser(BOB_ID),
       createdAt: '2026-12-07T10:03:00Z',
     }
-    await data.createRecord(
+    const followed = await data.createRecord(
       {collection: 'app.bsky.graph.follow', record: followRecord},
       TOKEN,
     )
     const followCall = m.captured.find(
       c => c.path.includes('chapchap_follows') && c.method === 'POST',
     )
-    expect(followCall!.body[0].followed_id).toBe('did:plc:bob')
+    expect(followCall?.body?.[0]?.followed_id).toBe(BOB_ID)
+    expect(m.notifications[0]).toMatchObject({
+      recipient_id: BOB_ID,
+      kind: 'follow',
+      notification_uri: followed.uri,
+      record: {
+        $type: 'app.bsky.graph.follow',
+        subject: didForUser(BOB_ID),
+      },
+      reason_subject: null,
+    })
 
     // delete own post
     await data.deleteRecord(
@@ -414,6 +526,127 @@ describe('ChapChap Supabase data layer', () => {
     expect(postDel).toBeTruthy()
   })
 
+  it('writes lexicon-valid like, repost, and follow notifications', async () => {
+    const m = makeFetch({profiles: [ALICE_PROFILE_ROW, BOB_PROFILE_ROW]})
+    globalThis.fetch = m.fetch as any
+    const data = createChapchapData(URL, ANON)
+    const targetId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    const target = await data.createRecord(
+      {
+        collection: 'app.bsky.feed.post',
+        rkey: targetId,
+        record: {
+          $type: 'app.bsky.feed.post',
+          text: 'Bob post',
+          createdAt: '2026-12-07T10:00:00Z',
+        },
+      },
+      BOB_TOKEN,
+    )
+    const subject = {
+      uri: target.uri as app.bsky.feed.like.Main['subject']['uri'],
+      cid: target.cid,
+    }
+    const likeRkey = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+    const repostRkey = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+    const followRkey = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'
+
+    await data.createRecord(
+      {
+        collection: 'app.bsky.feed.like',
+        rkey: likeRkey,
+        record: {
+          $type: 'app.bsky.feed.like',
+          subject,
+          createdAt: '2026-12-07T10:01:00Z',
+        } satisfies app.bsky.feed.like.Main,
+      },
+      TOKEN,
+    )
+    await data.createRecord(
+      {
+        collection: 'app.bsky.feed.repost',
+        rkey: repostRkey,
+        record: {
+          $type: 'app.bsky.feed.repost',
+          subject: {
+            uri: subject.uri as app.bsky.feed.repost.Main['subject']['uri'],
+            cid: subject.cid,
+          },
+          createdAt: '2026-12-07T10:02:00Z',
+        } satisfies app.bsky.feed.repost.Main,
+      },
+      TOKEN,
+    )
+    await data.createRecord(
+      {
+        collection: 'app.bsky.graph.follow',
+        rkey: followRkey,
+        record: {
+          $type: 'app.bsky.graph.follow',
+          subject: didForUser(BOB_ID),
+          createdAt: '2026-12-07T10:03:00Z',
+        } satisfies app.bsky.graph.follow.Main,
+      },
+      TOKEN,
+    )
+
+    const bobDid = didForUser(BOB_ID)
+    const aliceDid = didForUser(USER_ID)
+    expect(m.notifications.map(row => row.kind)).toEqual([
+      'like',
+      'repost',
+      'follow',
+    ])
+    expect(m.notifications).toMatchObject([
+      {
+        recipient_id: BOB_ID,
+        actor_id: USER_ID,
+        post_id: targetId,
+        kind: 'like',
+        notification_uri: `at://${aliceDid}/app.bsky.feed.like/${likeRkey}`,
+        record: {
+          $type: 'app.bsky.feed.like',
+          subject: {uri: target.uri, cid: target.cid},
+        },
+        reason_subject: target.uri,
+      },
+      {
+        recipient_id: BOB_ID,
+        actor_id: USER_ID,
+        post_id: targetId,
+        kind: 'repost',
+        notification_uri: `at://${aliceDid}/app.bsky.feed.repost/${repostRkey}`,
+        record: {
+          $type: 'app.bsky.feed.repost',
+          subject: {uri: target.uri, cid: target.cid},
+        },
+        reason_subject: target.uri,
+      },
+      {
+        recipient_id: BOB_ID,
+        actor_id: USER_ID,
+        post_id: null,
+        kind: 'follow',
+        notification_uri: `at://${aliceDid}/app.bsky.graph.follow/${followRkey}`,
+        record: {
+          $type: 'app.bsky.graph.follow',
+          subject: bobDid,
+        },
+        reason_subject: null,
+      },
+    ])
+    expect(app.bsky.feed.like.$validate(m.notifications[0]?.record)).toBe(
+      m.notifications[0]?.record,
+    )
+    expect(app.bsky.feed.repost.$validate(m.notifications[1]?.record)).toBe(
+      m.notifications[1]?.record,
+    )
+    expect(app.bsky.graph.follow.$validate(m.notifications[2]?.record)).toBe(
+      m.notifications[2]?.record,
+    )
+  })
+
   it('getTimeline returns posts from the same network', async () => {
     const m = makeFetch()
     globalThis.fetch = m.fetch as any
@@ -424,15 +657,105 @@ describe('ChapChap Supabase data layer', () => {
     expect(schoolCall).toBeTruthy()
   })
 
-  it('getProfile returns the profile with school/role labels', async () => {
+  it('getProfile resolves the requested handle and DID to a lexicon-valid detailed view', async () => {
+    const avatarPath = `${USER_ID}/avatar.png`
+    const bannerPath = `${USER_ID}/banner.png`
+    const m = makeFetch({
+      profiles: [
+        {
+          id: USER_ID,
+          school_id: SCHOOL_ID,
+          handle: 'able.bweyogerere.naalyass.ug',
+          display_name: 'Able',
+          role: 'student',
+          verified: true,
+          created_at: '2026-12-07T00:00:00Z',
+          description: 'Learner and creator',
+          avatar_path: avatarPath,
+          banner_path: bannerPath,
+        },
+      ],
+      profileCounts: [
+        {
+          profile_id: USER_ID,
+          followers_count: 11,
+          follows_count: 7,
+          posts_count: 24,
+        },
+      ],
+      blobRows: [avatarPath, bannerPath].map(path => ({
+        path,
+        content_type: 'image/png',
+        bytes: '\\x89504e470d0a1a0a',
+      })),
+    })
+    globalThis.fetch = m.fetch as any
+    const data = createChapchapData(URL, ANON)
+    const did = didForUser(USER_ID)
+    const view = await data.getProfile(
+      {actor: 'able.bweyogerere.naalyass.ug'},
+      TOKEN,
+    )
+
+    expect(view).toMatchObject({
+      $type: 'app.bsky.actor.defs#profileViewDetailed',
+      did,
+      handle: 'able.bweyogerere.naalyass.ug',
+      displayName: 'Able',
+      description: 'Learner and creator',
+      avatar: expect.stringMatching(/^data:image\/png;base64,/),
+      banner: expect.stringMatching(/^data:image\/png;base64,/),
+      followersCount: 11,
+      followsCount: 7,
+      postsCount: 24,
+      indexedAt: '2026-12-07T00:00:00Z',
+      labels: expect.arrayContaining([
+        expect.objectContaining({val: 'Naalya SS'}),
+      ]),
+      viewer: expect.objectContaining({
+        $type: 'app.bsky.actor.defs#viewerState',
+      }),
+    })
+    expect(app.bsky.actor.defs.profileViewDetailed.$validate(view)).toBe(view)
+
+    const byDid = await data.getProfile({actor: did}, TOKEN)
+    expect(byDid.$type).toBe('app.bsky.actor.defs#profileViewDetailed')
+    expect(byDid.did).toBe(did)
+    expect(byDid.handle).toBe('able.bweyogerere.naalyass.ug')
+    expect(app.bsky.actor.defs.profileViewDetailed.$validate(byDid)).toBe(byDid)
+    expect(
+      m.captured.some(c => c.path === '/rest/v1/rpc/chapchap_profile_counts'),
+    ).toBe(true)
+  })
+
+  it('getProfiles is detailed while search and follower views stay compact', async () => {
     const m = makeFetch()
     globalThis.fetch = m.fetch as any
     const data = createChapchapData(URL, ANON)
-    const view = await data.getProfile({actor: 'alice.naalyass.ug'}, TOKEN)
-    expect(view.handle).toBe('alice.naalyass.ug')
-    expect(view.did).toBe(didForUser(USER_ID))
-    const schoolCall = m.captured.find(c => c.path.includes('chapchap_schools'))
-    expect(schoolCall).toBeTruthy()
+    const {profiles} = await data.getProfiles(
+      {actors: ['alice.naalyass.ug']},
+      TOKEN,
+    )
+    expect(profiles).toHaveLength(1)
+    expect(profiles[0]?.$type).toBe('app.bsky.actor.defs#profileViewDetailed')
+    expect(app.bsky.actor.defs.profileViewDetailed.$validate(profiles[0])).toBe(
+      profiles[0],
+    )
+
+    const search = await data.searchActors({q: 'alice'}, TOKEN)
+    expect(search.actors[0]?.$type).toBe('app.bsky.actor.defs#profileView')
+    expect(app.bsky.actor.defs.profileView.$validate(search.actors[0])).toBe(
+      search.actors[0],
+    )
+
+    const followers = await data.getFollowers(
+      {actor: 'alice.naalyass.ug'},
+      TOKEN,
+    )
+    expect(followers.subject.$type).toBe('app.bsky.actor.defs#profileView')
+    expect(app.bsky.actor.defs.profileView.$validate(followers.subject)).toBe(
+      followers.subject,
+    )
   })
 
   it('searchActorsTypeahead filters by handle', async () => {
@@ -453,9 +776,226 @@ describe('ChapChap Supabase data layer', () => {
     const data = createChapchapData(URL, ANON)
     const listed = await data.listNotifications({limit: 10}, TOKEN)
     expect(Array.isArray(listed.notifications)).toBe(true)
+    const grouped = await data.getGroupedNotifications({}, TOKEN)
+    expect(grouped.groups).toEqual([])
+    expect(grouped.relatedViews).toEqual([])
     const count = await data.getUnreadCount({}, TOKEN)
     expect(typeof count.count).toBe('number')
     await data.updateSeen({seenAt: '2026-12-07T10:00:00Z'}, TOKEN)
+  })
+
+  it('returns lexicon-valid grouped and legacy views for supported notification records', async () => {
+    const m = makeFetch({profiles: [ALICE_PROFILE_ROW, BOB_PROFILE_ROW]})
+    globalThis.fetch = m.fetch as any
+    const data = createChapchapData(URL, ANON)
+    const targetId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    const target = await data.createRecord(
+      {
+        collection: 'app.bsky.feed.post',
+        rkey: targetId,
+        record: {
+          $type: 'app.bsky.feed.post',
+          text: 'Original post',
+          createdAt: '2026-12-07T10:00:00Z',
+        },
+      },
+      TOKEN,
+    )
+    const bobDid = didForUser(BOB_ID)
+    const replyId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+    const mentionId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+    const quoteId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'
+    const replyRecord: app.bsky.feed.post.Main = {
+      $type: 'app.bsky.feed.post',
+      text: 'A reply',
+      createdAt: '2026-12-07T10:01:00Z',
+      reply: {
+        root: {
+          uri: target.uri as app.bsky.feed.post.ReplyRef['root']['uri'],
+          cid: target.cid,
+        },
+        parent: {
+          uri: target.uri as app.bsky.feed.post.ReplyRef['parent']['uri'],
+          cid: target.cid,
+        },
+      },
+    }
+    const mentionRecord: app.bsky.feed.post.Main = {
+      $type: 'app.bsky.feed.post',
+      text: '@Alice',
+      createdAt: '2026-12-07T10:02:00Z',
+      facets: [
+        {
+          index: {byteStart: 0, byteEnd: 6},
+          features: [
+            {
+              $type: 'app.bsky.richtext.facet#mention',
+              did: didForUser(USER_ID),
+            },
+          ],
+        },
+      ],
+    }
+    const quoteRecord: app.bsky.feed.post.Main = {
+      $type: 'app.bsky.feed.post',
+      text: 'A quote',
+      createdAt: '2026-12-07T10:03:00Z',
+      embed: {
+        $type: 'app.bsky.embed.record',
+        record: {
+          uri: target.uri as app.bsky.embed.record.Main['record']['uri'],
+          cid: target.cid,
+        },
+      },
+    }
+    const makePostRow = (
+      id: string,
+      record: app.bsky.feed.post.Main,
+      fields: {
+        root_id?: string | null
+        reply_to_id?: string | null
+        quote_id?: string | null
+      } = {},
+    ) => ({
+      id,
+      author_id: BOB_ID,
+      body: record.text,
+      text: record.text,
+      record,
+      feed_topic: 'general',
+      root_id: fields.root_id ?? null,
+      reply_to_id: fields.reply_to_id ?? null,
+      quote_id: fields.quote_id ?? null,
+      like_count: 0,
+      repost_count: 0,
+      reply_count: 0,
+      created_at: record.createdAt,
+    })
+    m.posts[replyId] = makePostRow(replyId, replyRecord, {
+      root_id: targetId,
+      reply_to_id: targetId,
+    })
+    m.posts[mentionId] = makePostRow(mentionId, mentionRecord)
+    m.posts[quoteId] = makePostRow(quoteId, quoteRecord, {quote_id: targetId})
+
+    const likeId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
+    const repostId = 'ffffffff-ffff-4fff-8fff-ffffffffffff'
+    const followId = '11111111-aaaa-4aaa-8aaa-111111111111'
+    const actionAt = '2026-12-07T10:04:00Z'
+    const subject = {uri: target.uri, cid: target.cid}
+    const activityRows = [
+      {
+        id: likeId,
+        recipient_id: USER_ID,
+        actor_id: BOB_ID,
+        post_id: targetId,
+        kind: 'like',
+        notification_uri: `at://${bobDid}/app.bsky.feed.like/${likeId}`,
+        record: {$type: 'app.bsky.feed.like', subject, createdAt: actionAt},
+        reason_subject: target.uri,
+        created_at: actionAt,
+        read_at: null,
+      },
+      {
+        id: repostId,
+        recipient_id: USER_ID,
+        actor_id: BOB_ID,
+        post_id: targetId,
+        kind: 'repost',
+        notification_uri: `at://${bobDid}/app.bsky.feed.repost/${repostId}`,
+        record: {$type: 'app.bsky.feed.repost', subject, createdAt: actionAt},
+        reason_subject: target.uri,
+        created_at: actionAt,
+        read_at: null,
+      },
+      {
+        id: followId,
+        recipient_id: USER_ID,
+        actor_id: BOB_ID,
+        post_id: null,
+        kind: 'follow',
+        notification_uri: `at://${bobDid}/app.bsky.graph.follow/${followId}`,
+        record: {
+          $type: 'app.bsky.graph.follow',
+          subject: didForUser(USER_ID),
+          createdAt: actionAt,
+        },
+        reason_subject: null,
+        created_at: actionAt,
+        read_at: null,
+      },
+      {
+        id: replyId,
+        recipient_id: USER_ID,
+        actor_id: BOB_ID,
+        post_id: replyId,
+        kind: 'reply',
+        notification_uri: `at://${bobDid}/app.bsky.feed.post/${replyId}`,
+        record: replyRecord,
+        reason_subject: target.uri,
+        created_at: actionAt,
+        read_at: null,
+      },
+      {
+        id: mentionId,
+        recipient_id: USER_ID,
+        actor_id: BOB_ID,
+        post_id: mentionId,
+        kind: 'mention',
+        notification_uri: `at://${bobDid}/app.bsky.feed.post/${mentionId}`,
+        record: mentionRecord,
+        reason_subject: null,
+        created_at: actionAt,
+        read_at: null,
+      },
+      {
+        id: quoteId,
+        recipient_id: USER_ID,
+        actor_id: BOB_ID,
+        post_id: quoteId,
+        kind: 'quote',
+        notification_uri: `at://${bobDid}/app.bsky.feed.post/${quoteId}`,
+        record: quoteRecord,
+        reason_subject: target.uri,
+        created_at: actionAt,
+        read_at: null,
+      },
+    ]
+    m.notifications.push(...activityRows)
+
+    const legacy = await data.listNotifications({limit: 20}, TOKEN)
+    expect(
+      legacy.notifications.map(notification => notification.reason).sort(),
+    ).toEqual(['follow', 'like', 'mention', 'quote', 'reply', 'repost'])
+    for (const notification of legacy.notifications) {
+      expect(
+        app.bsky.notification.listNotifications.notification.$validate(
+          notification as any,
+        ),
+      ).toBe(notification)
+    }
+
+    const grouped = await data.getGroupedNotifications({}, TOKEN)
+    expect(grouped.groups.map(group => group.kind.$type).sort()).toEqual(
+      [
+        'app.bsky.notification.getGroupedNotifications#followGroup',
+        'app.bsky.notification.getGroupedNotifications#likeGroup',
+        'app.bsky.notification.getGroupedNotifications#mentionNotification',
+        'app.bsky.notification.getGroupedNotifications#quoteNotification',
+        'app.bsky.notification.getGroupedNotifications#replyNotification',
+        'app.bsky.notification.getGroupedNotifications#repostGroup',
+      ].sort(),
+    )
+    for (const group of grouped.groups) {
+      expect(
+        app.bsky.notification.getGroupedNotifications.group.$validate(
+          group as any,
+        ),
+      ).toBe(group)
+    }
+    expect(await data.getUnreadCount({}, TOKEN)).toEqual({count: 6})
+    await data.updateSeen({seenAt: '2026-12-08T00:00:00Z'}, TOKEN)
+    expect(m.notifications.every(row => row.read_at)).toBe(true)
   })
 
   it('uploadBlob stores base64 bytes and returns a blob ref', async () => {
@@ -474,10 +1014,10 @@ describe('ChapChap Supabase data layer', () => {
     const up = m.captured.find(
       c => c.path.includes('chapchap_blobs') && c.method === 'POST',
     )
-    expect(up!.body[0].bytes).toBe('AQIDBA==')
-    expect(up!.body[0].size).toBe(4)
-    expect(up!.body[0].owner_id).toBe(USER_ID)
-    expect(up!.body[0].path).toMatch(
+    expect(up?.body?.[0]?.bytes).toBe('AQIDBA==')
+    expect(up?.body?.[0]?.size).toBe(4)
+    expect(up?.body?.[0]?.owner_id).toBe(USER_ID)
+    expect(up?.body?.[0]?.path).toMatch(
       new RegExp(`^${USER_ID}/[a-f0-9]{64}\\.png$`),
     )
   })

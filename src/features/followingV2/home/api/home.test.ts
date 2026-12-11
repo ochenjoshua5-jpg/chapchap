@@ -13,8 +13,8 @@ function post(uri: string) {
 }
 
 describe('HomeFeedAPI', () => {
-  it('uses Following and never requests an inherited Discover generator', async () => {
-    const call = jest.fn(async (method: unknown) => {
+  it('restarts a stale Discover page on Following, never an upstream generator', async () => {
+    const call = jest.fn(async (method: unknown, _params?: unknown) => {
       if (method === app.bsky.feed.getTimeline) {
         return {cursor: undefined, feed: [post('following-post')]}
       }
@@ -30,13 +30,31 @@ describe('HomeFeedAPI', () => {
       feed: [post('following-post')],
     })
     await expect(
-      api.fetch({cursor: 'stale-cursor', source: 'discover', limit: 30}),
-    ).resolves.toEqual({feed: []})
-    await expect(api.peekLatest({source: 'discover'})).resolves.toBeUndefined()
+      api.fetch({
+        cursor: 'stale-cursor',
+        since: 'stale-since',
+        source: 'discover',
+        limit: 30,
+      }),
+    ).resolves.toEqual({
+      cursor: undefined,
+      startCursor: undefined,
+      feed: [post('following-post')],
+    })
+    await expect(api.peekLatest({source: 'discover'})).resolves.toEqual(
+      post('following-post'),
+    )
 
     expect(call.mock.calls.map(([method]) => method)).toEqual([
       app.bsky.feed.getTimeline,
+      app.bsky.feed.getTimeline,
+      app.bsky.feed.getTimeline,
     ])
+    expect(call.mock.calls[1][1]).toEqual({
+      cursor: undefined,
+      since: undefined,
+      limit: 30,
+    })
     expect(call).not.toHaveBeenCalledWith(
       app.bsky.feed.getFeed,
       expect.anything(),

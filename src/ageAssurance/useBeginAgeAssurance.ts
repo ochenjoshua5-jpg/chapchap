@@ -7,6 +7,7 @@ import {createLexClient} from '#/lib/lexClient'
 import {isNetworkError} from '#/lib/network-error'
 import {usePdsClient} from '#/state/session'
 import {usePatchAgeAssuranceServerState} from '#/ageAssurance'
+import {AGE_ASSURANCE_ENABLED} from '#/ageAssurance/const'
 import {logger} from '#/ageAssurance/logger'
 import {useAnalytics} from '#/analytics'
 import {CHAPCHAP_PROXY_DID} from '#/env'
@@ -28,6 +29,11 @@ export function useBeginAgeAssurance() {
         'countryCode' | 'regionCode'
       >,
     ) {
+      if (!AGE_ASSURANCE_ENABLED) {
+        patchAgeAssuranceStateResponse({status: 'unknown', access: 'full'})
+        return
+      }
+
       const countryCode = geolocation?.countryCode?.toUpperCase()
       const regionCode = geolocation?.regionCode?.toUpperCase()
       if (!countryCode) {

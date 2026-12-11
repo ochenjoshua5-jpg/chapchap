@@ -49,7 +49,9 @@ module.exports = function (_config) {
    * inside it. Set EXPO_PUBLIC_UPDATES_URL after creating the EAS project.
    */
   const UPDATES_URL = process.env.EXPO_PUBLIC_UPDATES_URL
-  const UPDATES_CONFIGURED = Boolean(UPDATES_URL && !UPDATES_URL.includes('TODO'))
+  const UPDATES_CONFIGURED = Boolean(
+    UPDATES_URL && !UPDATES_URL.includes('TODO'),
+  )
   const UPDATES_ENABLED =
     (IS_TESTFLIGHT || IS_PRODUCTION) &&
     UPDATES_CONFIGURED &&
@@ -162,7 +164,9 @@ module.exports = function (_config) {
         entitlements: {
           'com.apple.developer.kernel.increased-memory-limit': true,
           'com.apple.developer.kernel.extended-virtual-addressing': true,
-          'com.apple.security.application-groups': ['group.ochenjoshua.company.chapchap'],
+          'com.apple.security.application-groups': [
+            'group.ochenjoshua.company.chapchap',
+          ],
           'com.apple.developer.usernotifications.communication': true,
           // 'com.apple.developer.device-information.user-assigned-device-name': true,
           'com.apple.developer.declared-age-range': true,
@@ -223,11 +227,9 @@ module.exports = function (_config) {
         icon: './assets/chapchap/icon.png',
         adaptiveIcon: {
           /*
-           * The ChapChap mark sits on the artwork's own near-black tile, so the
-           * adaptive background is that same tile colour rather than a brand
-           * accent. The foreground is the mark alone (transparent), sized to the
-           * inner 66dp safe circle, and the monochrome layer is the same mark as
-           * a white silhouette so themed icons tint correctly on Android 13+.
+           * The transparent ChapChap mark is centered with generous padding
+           * for Android's adaptive-icon safe zone. The monochrome layer is the
+           * same mark as a white silhouette for themed icons on Android 13+.
            */
           foregroundImage: './assets/icon-android-foreground.png',
           monochromeImage: './assets/icon-android-monochrome.png',
@@ -508,24 +510,28 @@ module.exports = function (_config) {
           {
             ios: {
               enableFullScreenImage_legacy: true, // iOS only
-              backgroundColor: '#5635B5',
-              image: './assets/chapchap/splash-icon.png',
+              backgroundColor: '#F8F7FC',
+              image: './assets/chapchap/splash.png',
               resizeMode: 'contain',
               dark: {
                 enableFullScreenImage_legacy: true, // iOS only
-                backgroundColor: '#000000',
-                image: './assets/chapchap/splash-icon.png',
+                backgroundColor: '#0A0915',
+                image: './assets/chapchap/splash.png',
                 resizeMode: 'contain',
               },
             },
             android: {
-              backgroundColor: '#5635B5',
-              image: './assets/chapchap/splash-icon.png',
-              imageWidth: 102, // even division of 306px
+              backgroundColor: '#F8F7FC',
+              image: './assets/chapchap/splash.png',
+              /*
+               * The source square has generous transparency; use the full
+               * 288dp splash canvas so the visible mark remains legible.
+               */
+              imageWidth: 288,
               dark: {
-                backgroundColor: '#000000',
-                image: './assets/chapchap/splash-icon.png',
-                imageWidth: 102,
+                backgroundColor: '#0A0915',
+                image: './assets/chapchap/splash.png',
+                imageWidth: 288,
               },
             },
           },
@@ -548,7 +554,7 @@ module.exports = function (_config) {
             },
 
             /**
-             * Bluesky+ core set
+             * ChapChap theme set
              */
             core_aurora: {
               ios: './assets/app-icons/ios_icon_core_aurora.png',
@@ -626,7 +632,8 @@ module.exports = function (_config) {
                 appExtensions: [
                   {
                     targetName: 'Share-with-ChapChap',
-                    bundleIdentifier: 'ochenjoshua.company.chapchap.Share-with-ChapChap',
+                    bundleIdentifier:
+                      'ochenjoshua.company.chapchap.Share-with-ChapChap',
                     entitlements: {
                       'com.apple.security.application-groups': [
                         'group.ochenjoshua.company.chapchap',
@@ -635,7 +642,8 @@ module.exports = function (_config) {
                   },
                   {
                     targetName: 'ChapChapNSE',
-                    bundleIdentifier: 'ochenjoshua.company.chapchap.ChapChapNSE',
+                    bundleIdentifier:
+                      'ochenjoshua.company.chapchap.ChapChapNSE',
                     entitlements: {
                       'com.apple.security.application-groups': [
                         'group.ochenjoshua.company.chapchap',

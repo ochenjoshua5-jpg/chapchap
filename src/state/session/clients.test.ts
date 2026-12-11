@@ -1,3 +1,4 @@
+import {AGE_ASSURANCE_ENABLED} from '#/ageAssurance/const'
 import {app, com} from '#/lexicons'
 import {i18n} from '@lingui/core'
 import {cleanError} from '#/lib/strings/errors'
@@ -43,6 +44,18 @@ describe('the logged-out client', () => {
     expect(fetchMock).not.toHaveBeenCalled()
     expect(global.fetch).not.toHaveBeenCalled()
   })
+
+  if (!AGE_ASSURANCE_ENABLED) {
+    it('serves a no-restrictions age config locally', async () => {
+      const client = getPublicAppviewClient()
+
+      const config = await client.call(app.bsky.ageassurance.getConfig)
+
+      expect(config.regions).toEqual([])
+      expect(fetchMock).not.toHaveBeenCalled()
+      expect(global.fetch).not.toHaveBeenCalled()
+    })
+  }
 
   it('answers every data read with the same friendly, local error', async () => {
     const client = getPublicAppviewClient()
