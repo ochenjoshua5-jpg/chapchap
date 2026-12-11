@@ -1,6 +1,7 @@
 import {View} from 'react-native'
 import {Trans, useLingui} from '@lingui/react/macro'
 
+import {MESSAGES_ENABLED} from '#/state/queries/messages/feature-gate'
 import {
   isChatPreferenceName,
   type NotificationSettingsPreferenceName,
@@ -16,7 +17,6 @@ import * as Dialog from '#/components/Dialog'
 import {type Props as SVGIconProps} from '#/components/icons/common'
 import {Text} from '#/components/Typography'
 import {IS_NATIVE} from '#/env'
-import {MESSAGES_ENABLED} from '#/state/queries/messages/feature-gate'
 
 type NotificationSettingsDialogProps = {
   control: Dialog.DialogControlProps

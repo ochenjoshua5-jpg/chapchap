@@ -5,7 +5,6 @@ import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query'
 
 import {networkRetry, retry} from '#/lib/async/retry'
 import {UnsupportedFeatureError} from '#/lib/errors'
-import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 import {isRecordNotFoundError} from '#/lib/xrpc-error'
 import {logger} from '#/logger'
 import {updatePostShadow} from '#/state/cache/post-shadow'
@@ -18,6 +17,7 @@ import {
   POSTGATE_COLLECTION,
 } from '#/state/queries/postgate/util'
 import {usePdsClient} from '#/state/session'
+import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 import {app, com} from '#/lexicons'
 import * as bsky from '#/types/bsky'
 

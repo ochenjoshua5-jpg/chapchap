@@ -61,9 +61,9 @@ export function useHandleAvailabilityQuery(
 
 export async function checkHandleAvailability(
   handle: string,
-  serviceDid: string,
+  _serviceDid: string,
   {
-    email,
+    email: _email,
     birthDate,
   }: {
     email?: string
