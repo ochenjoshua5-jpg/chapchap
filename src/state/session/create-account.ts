@@ -67,7 +67,7 @@ export async function createSessionBundleAndCreateAccount(
     {
       email,
       password,
-      handle: handle as `${string}.${string}`,
+      handle,
       inviteCode,
       verificationPhone,
       verificationCode,

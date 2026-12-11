@@ -13,7 +13,8 @@ function createSession() {
       email: 'tester@example.com',
       emailConfirmed: true,
       active: true,
-    } as never,
+      service: 'https://example.supabase.co',
+    },
     {} as never,
   )
 }
@@ -27,9 +28,15 @@ function callXrpc(session: ChapChapSession, nsid: string) {
 
 describe('ChapChapSession stub XRPC handling', () => {
   let warn: jest.SpyInstance
+  let warningMessages: string[]
 
   beforeEach(() => {
-    warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+    warningMessages = []
+    warn = jest
+      .spyOn(console, 'warn')
+      .mockImplementation((message: unknown) => {
+        if (typeof message === 'string') warningMessages.push(message)
+      })
   })
 
   afterEach(() => {
@@ -126,11 +133,10 @@ describe('ChapChapSession stub XRPC handling', () => {
     await callXrpc(session, 'app.bsky.graph.getLists')
     await callXrpc(session, 'chat.bsky.convo.listConvos')
 
-    const messages = warn.mock.calls.map(args => String(args[0]))
-    const listWarnings = messages.filter(m =>
+    const listWarnings = warningMessages.filter(m =>
       m.includes('app.bsky.graph.getLists'),
     )
-    const chatWarnings = messages.filter(m =>
+    const chatWarnings = warningMessages.filter(m =>
       m.includes('chat.bsky.convo.listConvos'),
     )
 

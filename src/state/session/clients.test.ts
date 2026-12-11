@@ -31,7 +31,7 @@ describe('the logged-out client', () => {
     fetchMock.mockResolvedValue(jsonResponse([{handle_suffix: 'naalya.ug'}]))
     global.fetch = jest.fn(() => {
       throw new Error('global fetch must not be used')
-    }) as unknown as typeof fetch
+    })
   })
 
   it('sends no request at all for a feed read', async () => {
@@ -84,8 +84,13 @@ describe('the logged-out client', () => {
 
     expect(res).toHaveProperty('did')
     expect(fetchMock).toHaveBeenCalled()
-    expect(String(fetchMock.mock.calls[0]?.[0])).toMatch(
-      /\/rest\/v1\/chapchap_schools/,
-    )
+    const request = fetchMock.mock.calls[0]?.[0]
+    const requestUrl =
+      typeof request === 'string'
+        ? request
+        : request instanceof URL
+          ? request.href
+          : request?.url
+    expect(requestUrl).toMatch(/\/rest\/v1\/chapchap_schools/)
   })
 })

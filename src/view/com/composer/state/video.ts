@@ -292,6 +292,8 @@ export function processVideo(
     })
     return Promise.resolve()
   } catch (error) {
-    return Promise.reject(error)
+    return Promise.reject(
+      error instanceof Error ? error : new Error(String(error)),
+    )
   }
 }

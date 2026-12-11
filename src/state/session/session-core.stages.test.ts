@@ -68,7 +68,7 @@ describe('sign-in stages', () => {
 
   beforeEach(() => {
     mockLogin.mockReset()
-    ;(logger.error as jest.Mock).mockClear()
+    logger.error.mockClear()
   })
 
   afterEach(() => {

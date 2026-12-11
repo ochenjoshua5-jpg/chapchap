@@ -27,9 +27,9 @@ export function readLastActiveAccount() {
  * failure resolves with the stored tokens, which are the same ones the old agent
  * path would have sent. Definitively dead sessions drop out of the settled list.
  */
-export async function createTemporaryClientsAndResume(
+export function createTemporaryClientsAndResume(
   _accounts: SessionAccount[],
 ): Promise<TemporaryPushClient[]> {
   // Push-token revocation is not implemented in the ChapChap Supabase backend.
-  return []
+  return Promise.resolve([])
 }
