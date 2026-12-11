@@ -6,8 +6,8 @@ import {
 } from '@tanstack/react-query'
 
 import {STALE} from '#/state/queries'
-import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 import {useAppviewClient} from '#/state/session'
+import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 import {app} from '#/lexicons'
 
 export const RQKEY_ROOT = 'starter-pack-search'

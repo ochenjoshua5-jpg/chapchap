@@ -1,11 +1,10 @@
 import {ScrollView, View} from 'react-native'
 import {useSafeAreaInsets} from 'react-native-safe-area-context'
 
-import {atoms as a, useTheme, web} from '#/alf'
 import {BUILD_STAMP, IS_PRODUCTION_BUILD} from '#/lib/buildInfo'
 import {useWebMediaQueries} from '#/lib/hooks/useWebMediaQueries'
+import {atoms as a, useTheme, web} from '#/alf'
 import {Text} from '#/components/Typography'
-import {IS_WEB} from '#/env'
 import {authTokens} from './tokens'
 
 /**

@@ -133,6 +133,7 @@ export const ForgotPasswordForm = ({
         <TextLink
           testID="skipSendEmailButton"
           label={l`Already have a code?`}
+          accessibilityHint={l`Opens the form to enter your reset code`}
           onPress={onEmailSent}>
           <Trans>Already have a code?</Trans>
         </TextLink>
