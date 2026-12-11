@@ -38,13 +38,19 @@ const OTHER_SCHOOL = '33333333-3333-4333-8333-333333333333'
 
 type Row = Record<string, unknown>
 
+function inputUrl(input: RequestInfo | URL): string {
+  if (typeof input === 'string') return input
+  if ('url' in input) return input.url
+  return input.href
+}
+
 function pathOf(input: RequestInfo | URL) {
-  const s = typeof input === 'string' ? input : String(input)
+  const s = inputUrl(input)
   const m = s.match(/(?:\/rest\/v1|\/auth\/v1)\/[^?]*/)
   return m ? m[0] : s
 }
 function queryOf(input: RequestInfo | URL) {
-  const s = typeof input === 'string' ? input : String(input)
+  const s = inputUrl(input)
   const [, query = ''] = s.split('?')
   const params = new URLSearchParams(query)
   if (params.toString() === '' && query.includes('%')) {
@@ -114,12 +120,17 @@ function makeFake(options: FakeOptions) {
       headers: {'Content-Type': 'application/json'},
     })
 
-  const fetch: typeof globalThis.fetch = async (input, init) => {
+  const fetchResponse = (
+    input: RequestInfo | URL,
+    init?: RequestInit,
+  ): Response => {
     const path = pathOf(input)
     const params = queryOf(input)
     const method = (init?.method ?? 'GET').toUpperCase()
     let body: unknown
-    if (init?.body) body = JSON.parse(String(init.body))
+    if (typeof init?.body === 'string' && init.body) {
+      body = JSON.parse(init.body)
+    }
     state.captured.push({method, path, params: params.toString(), body})
 
     if (path === '/auth/v1/user' && method === 'GET') {
@@ -225,6 +236,8 @@ function makeFake(options: FakeOptions) {
 
     return new Response('not found', {status: 404})
   }
+  const fetch: typeof globalThis.fetch = (input, init) =>
+    Promise.resolve().then(() => fetchResponse(input, init))
 
   return {fetch, state}
 }

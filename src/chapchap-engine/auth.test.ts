@@ -8,6 +8,15 @@ import {createAuthRouter, describeAuthFailure, didForUser} from './auth'
 import {jsonResponse} from './http'
 
 type User = {id: string; email: string; handle: string; password: string}
+type AuthRequestBody = {
+  email?: string
+  password?: string
+  refresh_token?: string
+  data?: {
+    chapchap_invite_code?: string
+    chapchap_username?: string
+  }
+}
 
 function mockSupabase() {
   const users: User[] = []
@@ -15,9 +24,18 @@ function mockSupabase() {
   let serial = 0
   const json = (value: unknown, status = 200) => jsonResponse(value, status)
   const fetcher: typeof fetch = async (input, init) => {
-    const u = new URL(String(input))
+    const inputUrl =
+      typeof input === 'string'
+        ? input
+        : 'url' in input
+          ? input.url
+          : input.href
+    const u = new URL(inputUrl)
     hosts.push(u.origin)
-    const data = init?.body ? JSON.parse(String(init.body)) : {}
+    const data: AuthRequestBody =
+      typeof init?.body === 'string' && init.body
+        ? (JSON.parse(init.body) as AuthRequestBody)
+        : {}
     const headers = new Headers(init?.headers)
     const token = headers.get('authorization')?.replace('Bearer ', '')
     if (u.pathname === '/rest/v1/chapchap_schools') {
@@ -26,16 +44,26 @@ function mockSupabase() {
     if (u.pathname === '/auth/v1/signup') {
       // Mimics the database signup trigger. This is NOT an integration test.
       // What the Supabase signup trigger raises for a bad code.
-      if (data.data.chapchap_invite_code !== 'valid')
+      const signupData = data.data
+      const email = data.email
+      const password = data.password
+      const username = signupData?.chapchap_username
+      if (
+        signupData?.chapchap_invite_code !== 'valid' ||
+        !email ||
+        !password ||
+        !username
+      ) {
         return json(
           {code: 'P0001', message: 'Invalid school or access code'},
           400,
         )
+      }
       const user = {
         id: `00000000-0000-4000-8000-${String(++serial).padStart(12, '0')}`,
-        email: data.email,
-        handle: `${data.data.chapchap_username}.naalyass.ug`,
-        password: data.password,
+        email,
+        handle: `${username}.naalyass.ug`,
+        password,
       }
       users.push(user)
       return json({
