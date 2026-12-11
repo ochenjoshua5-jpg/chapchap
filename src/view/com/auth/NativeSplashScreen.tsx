@@ -1,147 +1,167 @@
-import {useMemo} from 'react'
-import {View} from 'react-native'
-import Animated, {FadeIn, FadeOut} from 'react-native-reanimated'
+import {useEffect} from 'react'
+import {ScrollView, View} from 'react-native'
+import {Asset} from 'expo-asset'
+import {Image} from 'expo-image'
 import {BlurView} from 'expo-blur'
 import {LinearGradient} from 'expo-linear-gradient'
-import {msg} from '@lingui/core/macro'
-import {useLingui} from '@lingui/react'
+import {useLingui} from '@lingui/react/macro'
 import {Trans} from '@lingui/react/macro'
 
+import {useSafeAreaInsets} from 'react-native-safe-area-context'
+
 import {useHaptics} from '#/lib/haptics'
-import {atoms as a, useBreakpoints, useTheme} from '#/alf'
+import {atoms as a, useBreakpoints, web} from '#/alf'
 import {AuthLogo} from '#/components/auth/AuthLogo'
 import {Button, ButtonText} from '#/components/Button'
+import {InlineLinkText} from '#/components/Link'
 import {Text} from '#/components/Typography'
+import {IS_WEB} from '#/env'
 
+const welcomeBackground = require('../../../../assets/chapchap/welcome-bg.webp')
+const NAVY = '#0B1033'
+const PURPLE = '#7B2FF7'
+
+/**
+ * First-run welcome and the two entry points into the existing ChapChap auth
+ * flow. The locally bundled photo is cached before it is needed by navigation.
+ */
 export function NativeSplashScreen({
   onPressSignin,
   onPressCreateAccount,
+  onPressExploreGuest,
 }: {
   onPressSignin: () => void
   onPressCreateAccount: () => void
+  onPressExploreGuest: () => void
 }) {
-  const t = useTheme()
+  const {t: l} = useLingui()
+  const insets = useSafeAreaInsets()
   const {gtPhone} = useBreakpoints()
-  const {_} = useLingui()
-  const isDarkMode = t.name !== 'light'
-
   const haptics = useHaptics()
 
-  const styles = useMemo(() => {
-    const logoFill = isDarkMode ? 'white' : t.palette.primary_500
-    return {
-      logoFill,
-      logoShadow: isDarkMode
-        ? [
-            {
-              shadowColor: logoFill,
-              shadowRadius: 8,
-              shadowOpacity: 0.5,
-              shadowOffset: {
-                width: 0,
-                height: 0,
-              },
-            },
-          ]
-        : [],
-    }
-  }, [t, isDarkMode])
+  useEffect(() => {
+    void Asset.fromModule(welcomeBackground).downloadAsync()
+  }, [])
 
   return (
-    <>
-      <View style={[a.absolute, a.inset_0]} pointerEvents="none">
-        <LinearGradient
-          colors={
-            isDarkMode
-              ? ['#0A0915', '#151428', '#101A24']
-              : ['#FCFBFF', '#F0EAFB', '#F4FBFF']
-          }
-          locations={[0, 0.62, 1]}
-          start={{x: 0, y: 0}}
-          end={{x: 1, y: 1}}
-          style={[a.absolute, a.inset_0]}
-        />
-        <View
-          style={{
-            position: 'absolute',
-            top: '14%',
-            right: -135,
-            width: 340,
-            height: 340,
-            borderRadius: 170,
-            backgroundColor: isDarkMode
-              ? 'rgba(86, 53, 181, 0.16)'
-              : 'rgba(86, 53, 181, 0.07)',
-          }}
-        />
-        <View
-          style={{
-            position: 'absolute',
-            bottom: '24%',
-            left: -155,
-            width: 360,
-            height: 360,
-            borderRadius: 180,
-            backgroundColor: isDarkMode
-              ? 'rgba(45, 231, 211, 0.06)'
-              : 'rgba(45, 231, 211, 0.08)',
-          }}
-        />
-      </View>
+    <View
+      testID="welcomeScreen"
+      style={[a.flex_1, a.w_full, {minHeight: IS_WEB ? '100dvh' : '100%'}]}>
+      <Image
+        source={welcomeBackground}
+        contentFit="cover"
+        contentPosition="top"
+        accessibilityLabel={l`Four smiling students looking at a phone together`}
+        accessibilityIgnoresInvertColors
+        style={[a.absolute, a.inset_0]}
+      />
+      <LinearGradient
+        pointerEvents="none"
+        colors={['rgba(255,255,255,0.18)', 'rgba(255,255,255,0)']}
+        locations={[0, 1]}
+        start={{x: 0.5, y: 0}}
+        end={{x: 0.5, y: 0.28}}
+        style={[a.absolute, a.inset_0]}
+      />
+      <LinearGradient
+        pointerEvents="none"
+        colors={[
+          'rgba(11,16,51,0)',
+          'rgba(11,16,51,0)',
+          'rgba(11,16,51,0.55)',
+          'rgba(11,16,51,0.92)',
+          NAVY,
+        ]}
+        locations={[0, 0.38, 0.52, 0.66, 0.78]}
+        start={{x: 0.5, y: 0}}
+        end={{x: 0.5, y: 1}}
+        style={[a.absolute, a.inset_0]}
+      />
+      <LinearGradient
+        pointerEvents="none"
+        colors={['rgba(123,47,247,0.18)', 'rgba(123,47,247,0)']}
+        locations={[0, 1]}
+        start={{x: 0.5, y: 1}}
+        end={{x: 0.5, y: 0}}
+        style={[a.absolute, a.bottom_0, a.w_full, {height: 180}]}
+      />
 
-      <Animated.View
-        entering={FadeIn.duration(90)}
-        exiting={FadeOut.duration(90)}
-        style={[a.flex_1]}>
+      <ScrollView
+        style={[a.flex_1, a.w_full]}
+        contentContainerStyle={[
+          a.flex_grow,
+          {paddingBottom: insets.bottom + 20},
+        ]}
+        showsVerticalScrollIndicator={false}
+        bounces={false}>
         <View
-          style={[a.justify_center, a.align_center, {gap: 10, paddingTop: 46}]}>
-          <AuthLogo size={72} />
+          style={[
+            a.flex_row,
+            a.align_center,
+            {gap: 12, paddingTop: insets.top + 22, paddingHorizontal: 24},
+          ]}>
+          <AuthLogo size={48} />
           <Text
             style={[
-              a.text_4xl,
-              a.font_bold,
-              {color: styles.logoFill, letterSpacing: -0.5},
-              styles.logoShadow,
+              a.text_md,
+              a.font_semi_bold,
+              {color: 'white', letterSpacing: 0.2},
             ]}>
-            ChapChap
+            <Trans>Connect • Share • Belong</Trans>
           </Text>
         </View>
 
-        <View style={[a.flex_1]} />
+        <View style={[a.flex_1, {minHeight: 120}]} />
 
         <View
           testID="signinOrCreateAccount"
           style={[
-            a.px_5xl,
-            a.gap_md,
-            gtPhone ? a.pb_xl : a.pb_sm,
-            gtPhone && [a.w_full, a.self_center, {maxWidth: 600}],
+            a.w_full,
+            a.self_center,
+            {maxWidth: 520, gap: 16, paddingHorizontal: 24},
           ]}>
+          <View style={{gap: 8}}>
+            <Text
+              accessibilityRole="header"
+              style={{
+                color: 'white',
+                fontSize: 30,
+                fontWeight: '800',
+                lineHeight: 36,
+                letterSpacing: -0.6,
+              }}>
+              <Trans>
+                Your school community in one{' '}
+                <Text style={{color: '#D5BCFF'}}>app</Text>
+              </Trans>
+            </Text>
+            <Text
+              style={{
+                color: 'rgba(255,255,255,0.9)',
+                fontSize: 15,
+                lineHeight: 21,
+              }}>
+              <Trans>Your school, all in one place.</Trans>
+            </Text>
+          </View>
+
           <Button
             testID="createAccountButton"
             onPress={() => {
-              onPressCreateAccount()
               haptics.tap()
+              onPressCreateAccount()
             }}
-            label={_(msg`Create new account`)}
-            accessibilityHint={_(
-              msg`Opens flow to create a new ChapChap account`,
-            )}
+            label={l`Create account`}
+            accessibilityHint={l`Opens the account creation sheet`}
             size="large"
-            color={isDarkMode ? 'secondary_inverted' : 'secondary'}
-            style={[
-              {
-                shadowColor: t.palette.black,
-                shadowRadius: 8,
-                shadowOpacity: 0.1,
-                shadowOffset: {
-                  width: 0,
-                  height: 5,
-                },
-                elevation: 16,
-              },
-            ]}>
-            <ButtonText>
+            color="primary"
+            style={{
+              minHeight: 52,
+              borderRadius: 16,
+              backgroundColor: PURPLE,
+              borderColor: PURPLE,
+            }}>
+            <ButtonText style={{color: 'white'}}>
               <Trans>Create account</Trans>
             </ButtonText>
           </Button>
@@ -149,21 +169,22 @@ export function NativeSplashScreen({
           <Button
             testID="signInButton"
             onPress={() => {
-              onPressSignin()
               haptics.tap()
+              onPressSignin()
             }}
-            label={_(msg`Sign in`)}
-            accessibilityHint={_(
-              msg`Opens flow to sign in to your existing ChapChap account`,
-            )}
+            label={l`Sign in`}
+            accessibilityHint={l`Opens the sign-in sheet`}
             size="large"
-            style={[
-              a.overflow_hidden,
-              {backgroundColor: 'rgba(0, 0, 0, 0.45)'},
-            ]}
-            hoverStyle={{opacity: 0.5}}>
+            style={{
+              minHeight: 52,
+              borderRadius: 16,
+              borderWidth: 1.5,
+              borderColor: 'rgba(255,255,255,0.6)',
+              backgroundColor: 'rgba(11,16,51,0.35)',
+              overflow: 'hidden',
+            }}>
             <BlurView
-              intensity={20}
+              intensity={28}
               tint="dark"
               style={[a.absolute, a.inset_0]}
             />
@@ -171,8 +192,57 @@ export function NativeSplashScreen({
               <Trans>Sign in</Trans>
             </ButtonText>
           </Button>
+
+          <Button
+            testID="welcomeModalGuestButton"
+            onPress={() => {
+              haptics.tap()
+              onPressExploreGuest()
+            }}
+            label={l`Explore with school code`}
+            accessibilityHint={l`Opens a read-only school-code sign-in form`}
+            size="large"
+            style={{
+              minHeight: 52,
+              borderRadius: 16,
+              borderWidth: 1,
+              borderColor: 'rgba(255,255,255,0.45)',
+              backgroundColor: 'rgba(11,16,51,0.24)',
+            }}>
+            <ButtonText style={{color: 'white'}}>
+              <Trans>Explore with school code</Trans>
+            </ButtonText>
+          </Button>
+
+          <Text
+            style={{
+              color: 'rgba(255,255,255,0.9)',
+              fontSize: 12,
+              lineHeight: 18,
+              textAlign: 'center',
+              marginTop: 2,
+              ...(gtPhone ? {maxWidth: 440, alignSelf: 'center'} : {}),
+            }}>
+            <Trans>
+              By continuing, you agree to our{' '}
+              <InlineLinkText
+                to="/support/tos"
+                label={l`Terms of Service`}
+                style={{color: 'white', textDecorationLine: 'underline'}}>
+                Terms
+              </InlineLinkText>
+              {' and '}
+              <InlineLinkText
+                to="/support/privacy"
+                label={l`Privacy Policy`}
+                style={{color: 'white', textDecorationLine: 'underline'}}>
+                Privacy Policy
+              </InlineLinkText>
+              .
+            </Trans>
+          </Text>
         </View>
-      </Animated.View>
-    </>
+      </ScrollView>
+    </View>
   )
 }

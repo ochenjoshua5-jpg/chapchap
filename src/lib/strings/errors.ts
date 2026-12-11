@@ -51,6 +51,8 @@ export function cleanError(e: unknown): string {
   if (
     str.includes('Upstream Failure') ||
     str.includes('UpstreamFailure') ||
+    str.includes('Session refresh temporarily unavailable') ||
+    str.includes('Session resume timed out') ||
     str.includes('NotEnoughResources') ||
     str.includes('pipethrough network error')
   ) {
@@ -67,6 +69,9 @@ export function cleanError(e: unknown): string {
   }
   if (str.includes('Bad token scope') || str.includes('Bad token method')) {
     return t`This feature is not available while using an App Password. Please sign in with your main password.`
+  }
+  if (str.includes('ExpiredToken') || str.includes('InvalidToken')) {
+    return t`Sorry! Your session expired. Please sign in again.`
   }
   if (str.includes('Account has been suspended')) {
     return t`Account has been suspended`

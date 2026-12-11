@@ -129,6 +129,27 @@ describe('cleanError', () => {
     expect(cleanError(e)).toBe('Sign in to continue')
   })
 
+  it.each([
+    'Session refresh temporarily unavailable',
+    'Session resume timed out',
+  ])(
+    'maps transient session failures to the server retry message: %s',
+    error => {
+      expect(cleanError(new Error(error))).toBe(
+        'The server appears to be experiencing issues. Please try again in a few moments.',
+      )
+    },
+  )
+
+  it.each(['ExpiredToken', 'InvalidToken'])(
+    'maps %s to the existing safe expired-session message',
+    error => {
+      expect(cleanError(xrpcResponseError(error, ''))).toBe(
+        'Sorry! Your session expired. Please sign in again.',
+      )
+    },
+  )
+
   it('replaces the engine 501 with a plain-English message', () => {
     const e = xrpcResponseError(
       'MethodNotImplemented',

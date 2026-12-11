@@ -176,18 +176,22 @@ export function ChapChapLoginForm({
         // unmounts, so `processing` is intentionally left on.
       } catch (err) {
         setProcessing(false)
+        const code =
+          err instanceof Error && 'code' in err && typeof err.code === 'string'
+            ? err.code
+            : undefined
         // Auth failures carry a student-facing message and a stable code when
         // the screen has a specific follow-up action for that failure.
         setError(
-          err instanceof Error && err.message
-            ? err.message
-            : l`Sign in failed. Try again.`,
+          code === 'Timeout'
+            ? l`Couldn't reach ChapChap. Check your connection and try again.`
+            : code === 'AccessCodeWrong' || code === 'InvalidAccessCode'
+              ? l`That school access code was not accepted. Check it and try again.`
+              : err instanceof Error && err.message
+                ? err.message
+                : l`Sign in failed. Try again.`,
         )
-        setErrorCode(
-          err instanceof Error && 'code' in err && typeof err.code === 'string'
-            ? err.code
-            : undefined,
-        )
+        setErrorCode(code)
       }
     },
     [clearFormError, l, onAuthSuccess],

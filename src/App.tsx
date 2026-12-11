@@ -109,6 +109,19 @@ void prefetchAgeAssuranceConfig()
 void prefetchLiveEvents()
 void prefetchAppConfig()
 
+function resumeWithDeadline<T>(resume: Promise<T>, milliseconds: number) {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error('Session resume timed out')),
+      milliseconds,
+    )
+  })
+  return Promise.race([resume, deadline]).finally(() => {
+    if (timer) clearTimeout(timer)
+  })
+}
+
 function InnerApp() {
   const [isReady, setIsReady] = useState(false)
   const {currentAccount} = useSession()
@@ -122,7 +135,7 @@ function InnerApp() {
     async function onLaunch(account?: SessionAccount) {
       try {
         if (account) {
-          await resumeSession(account)
+          await resumeWithDeadline(resumeSession(account), 15_000)
         } else {
           await features.init
         }

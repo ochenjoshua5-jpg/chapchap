@@ -92,6 +92,7 @@ function SplashPreview({onClose}: {onClose: () => void}) {
       <NativeSplashScreen
         onPressSignin={() => {}}
         onPressCreateAccount={() => {}}
+        onPressExploreGuest={() => {}}
       />
     </View>
   )

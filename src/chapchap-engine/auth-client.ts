@@ -73,25 +73,40 @@ async function request<T>(
   else headers.set('Authorization', `Bearer ${anonKey}`)
   if (init.body && !headers.has('Content-Type'))
     headers.set('Content-Type', 'application/json')
-  let res: Response
+  const controller = new AbortController()
+  let timedOut = false
+  const timeout = setTimeout(() => {
+    timedOut = true
+    controller.abort()
+  }, 15_000)
   try {
-    res = await fetch(`${origin}${path}`, {...init, headers})
+    const res = await fetch(`${origin}${path}`, {
+      ...init,
+      headers,
+      signal: controller.signal,
+    })
+    if (!res.ok) {
+      // Same wording as the auth router so both paths read the same to students,
+      // while retaining the discriminator for cases with a follow-up action.
+      const body = await res.json().catch(() => ({}))
+      const failure = describeAuthFailure(res.status, body)
+      throw new AuthClientFailure(failure.code, failure.message)
+    }
+    if (res.status === 204) return undefined as T
+    // GoTrue answers some calls (password recovery, for one) with 200 and no
+    // body, so a successful response is not always JSON.
+    const text = await res.text()
+    return (text ? JSON.parse(text) : undefined) as T
   } catch (error) {
+    if (timedOut) {
+      throw new AuthClientFailure('Timeout', 'Request timed out')
+    }
     if (error instanceof Error && error.name === 'AbortError') throw error
+    if (error instanceof AuthClientFailure) throw error
     throw userFacingError(NETWORK_ERROR_MESSAGE)
+  } finally {
+    clearTimeout(timeout)
   }
-  if (!res.ok) {
-    // Same wording as the auth router so both paths read the same to students,
-    // while retaining the discriminator for cases with a follow-up action.
-    const body = await res.json().catch(() => ({}))
-    const failure = describeAuthFailure(res.status, body)
-    throw new AuthClientFailure(failure.code, failure.message)
-  }
-  if (res.status === 204) return undefined as T
-  // GoTrue answers some calls (password recovery, for one) with 200 and no
-  // body, so a successful response is not always JSON.
-  const text = await res.text()
-  return (text ? JSON.parse(text) : undefined) as T
 }
 
 export async function listSchools(): Promise<ChapchapSchool[]> {

@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useState} from 'react'
-import {View} from 'react-native'
+import {useWindowDimensions, View} from 'react-native'
 import {useSafeAreaInsets} from 'react-native-safe-area-context'
+import {BlurView} from 'expo-blur'
 import {useLingui} from '@lingui/react/macro'
 import {useQueryClient} from '@tanstack/react-query'
 
@@ -18,11 +19,25 @@ import {ErrorBoundary} from '#/view/com/util/ErrorBoundary'
 import {Login} from '#/screens/Login'
 import {JoinRequest} from '#/screens/Messages/JoinRequest'
 import {LandingScreen} from '#/screens/StarterPack/StarterPackLandingScreen'
-import {atoms as a, native, tokens, useTheme} from '#/alf'
+import {
+  ThemeProvider as AlfThemeProvider,
+  atoms as a,
+  native,
+  tokens,
+  useTheme,
+  web,
+} from '#/alf'
+import {
+  Outer as DialogOuter,
+  ScrollableInner as DialogInner,
+  useDialogControl,
+} from '#/components/Dialog'
 import {Button, ButtonIcon} from '#/components/Button'
 import {TimesLarge_Stroke2_Corner0_Rounded as XIcon} from '#/components/icons/Times'
 import {useAnalytics} from '#/analytics'
 import {app} from '#/lexicons'
+import {NativeSplashScreen} from './NativeSplashScreen'
+import {WelcomeAuthSheetContent} from './WelcomeAuthSheetContent'
 import {SplashScreen} from './SplashScreen'
 
 enum ScreenState {
@@ -63,6 +78,11 @@ export function LoggedOut({onDismiss}: {onDismiss?: () => void}) {
   const initialScreenState = getInitialScreenState(requestedAccountSwitchTo)
   const [screenState, setScreenState] =
     useState<ScreenState>(initialScreenState)
+  const [authSheetMode, setAuthSheetMode] = useState<
+    'signin' | 'signup' | 'guest'
+  >('signin')
+  const authSheetControl = useDialogControl()
+  const {height: windowHeight} = useWindowDimensions()
   const {clearRequestedAccount} = useLoggedOutViewControls()
   const setActiveLanding = useSetActiveLanding()
 
@@ -91,6 +111,31 @@ export function LoggedOut({onDismiss}: {onDismiss?: () => void}) {
     if (!requestedAccountSwitchTo) return
     setScreenState(getInitialScreenState(requestedAccountSwitchTo))
   }, [requestedAccountSwitchTo])
+
+  const isWelcomeEntry =
+    initialScreenState === ScreenState.S_LoginOrCreateAccount
+  const authSheetHeight = Math.max(
+    0,
+    Math.min(
+      windowHeight - insets.top - insets.bottom,
+      windowHeight * 0.9,
+      780,
+    ),
+  )
+
+  const openAuthSheet = useCallback(
+    (mode: 'signin' | 'signup' | 'guest') => {
+      setAuthSheetMode(mode)
+      authSheetControl.open()
+    },
+    [authSheetControl],
+  )
+
+  const closeAuthSheet = useCallback(() => {
+    authSheetControl.close(() => {
+      setScreenState(ScreenState.S_LoginOrCreateAccount)
+    })
+  }, [authSheetControl])
 
   const onPressDismiss = useCallback(() => {
     if (onDismiss) {
@@ -133,7 +178,10 @@ export function LoggedOut({onDismiss}: {onDismiss?: () => void}) {
       style={[
         a.util_screen_outer,
         t.atoms.bg,
-        {paddingTop: insets.top, paddingBottom: insets.bottom},
+        {
+          paddingTop: isWelcomeEntry ? 0 : insets.top,
+          paddingBottom: isWelcomeEntry ? 0 : insets.bottom,
+        },
       ]}>
       <ErrorBoundary>
         {onDismiss && screenState === ScreenState.S_LoginOrCreateAccount ? (
@@ -162,18 +210,33 @@ export function LoggedOut({onDismiss}: {onDismiss?: () => void}) {
         ) : screenState === ScreenState.S_GroupChatJoinRequest ? (
           <JoinRequest setScreenState={setScreenState} />
         ) : screenState === ScreenState.S_LoginOrCreateAccount ? (
-          <SplashScreen
-            onPressSignin={() => {
-              setScreenState(ScreenState.S_Login)
-              ax.metric('splash:signInPressed', {})
-            }}
-            onPressCreateAccount={() => {
-              setScreenState(ScreenState.S_CreateAccount)
-              ax.metric('splash:createAccountPressed', {})
-            }}
-          />
+          isWelcomeEntry ? (
+            <NativeSplashScreen
+              onPressSignin={() => {
+                openAuthSheet('signin')
+                ax.metric('splash:signInPressed', {})
+              }}
+              onPressCreateAccount={() => {
+                openAuthSheet('signup')
+                ax.metric('splash:createAccountPressed', {})
+              }}
+              onPressExploreGuest={() => openAuthSheet('guest')}
+            />
+          ) : (
+            <SplashScreen
+              onPressSignin={() => {
+                setScreenState(ScreenState.S_Login)
+                ax.metric('splash:signInPressed', {})
+              }}
+              onPressCreateAccount={() => {
+                setScreenState(ScreenState.S_CreateAccount)
+                ax.metric('splash:createAccountPressed', {})
+              }}
+              onPressExploreGuest={() => setScreenState(ScreenState.S_Guest)}
+            />
+          )
         ) : undefined}
-        {screenState === ScreenState.S_Login ? (
+        {screenState === ScreenState.S_Login && !isWelcomeEntry ? (
           <Login
             onPressBack={onPressBack}
             onPressCreateAccount={() => {
@@ -192,10 +255,7 @@ export function LoggedOut({onDismiss}: {onDismiss?: () => void}) {
             initialMode="guest"
           />
         ) : undefined}
-        {screenState === ScreenState.S_CreateAccount ? (
-          // One signup UI: the Supabase-aware ChapChap form, opened on its
-          // signup side. The Signup/ steps need a PDS host, a captcha and a
-          // birthdate, and none of those exist in this backend.
+        {screenState === ScreenState.S_CreateAccount && !isWelcomeEntry ? (
           <Login
             onPressBack={onPressBack}
             onPressCreateAccount={() =>
@@ -204,6 +264,57 @@ export function LoggedOut({onDismiss}: {onDismiss?: () => void}) {
             initialMode="signup"
           />
         ) : undefined}
+
+        {isWelcomeEntry ? (
+          <DialogOuter
+            control={authSheetControl}
+            nativeOptions={{backgroundColor: 'transparent'}}
+            webOptions={{alignCenter: true}}
+            onClose={() => setScreenState(ScreenState.S_LoginOrCreateAccount)}>
+            <DialogInner
+              label={l`Sign in, create account, or explore with a school code`}
+              style={[
+                a.w_full,
+                a.overflow_hidden,
+                {
+                  backgroundColor: 'rgba(11,16,51,0.92)',
+                  borderColor: 'rgba(255,255,255,0.22)',
+                  borderRadius: 16,
+                },
+                web({maxWidth: 520, maxHeight: '90dvh'}),
+              ]}
+              contentContainerStyle={[a.p_0, {flexGrow: 1}]}>
+              <WelcomeAuthSheetContent
+                height={authSheetHeight}
+                onDismiss={closeAuthSheet}>
+                <View
+                  testID="welcomeAuthSheet"
+                  style={[a.flex_1, a.w_full, a.overflow_hidden]}
+                  accessibilityViewIsModal>
+                  <View pointerEvents="none" style={[a.absolute, a.inset_0]}>
+                    <BlurView intensity={38} tint="dark" style={[a.flex_1]} />
+                  </View>
+                  <AlfThemeProvider theme="dark">
+                    <View
+                      style={[
+                        a.flex_1,
+                        {backgroundColor: 'rgba(11,16,51,0.72)'},
+                      ]}>
+                      <Login
+                        key={authSheetMode}
+                        onPressBack={closeAuthSheet}
+                        onPressCreateAccount={() => {
+                          setAuthSheetMode('signup')
+                        }}
+                        initialMode={authSheetMode}
+                      />
+                    </View>
+                  </AlfThemeProvider>
+                </View>
+              </WelcomeAuthSheetContent>
+            </DialogInner>
+          </DialogOuter>
+        ) : null}
       </ErrorBoundary>
     </View>
   )

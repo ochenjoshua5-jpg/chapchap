@@ -1,7 +1,11 @@
-import {app} from '#/lexicons'
-import {ChapChapSession} from './ChapChapSession'
+jest.unmock('multiformats/cid')
+jest.unmock('multiformats/hashes/hasher')
 
-function createSession() {
+import {app} from '#/lexicons'
+import {feedUri} from './feeds'
+import {ChapChapSession, parseXrpcParams} from './ChapChapSession'
+
+function createSession(fetch: typeof globalThis.fetch = globalThis.fetch) {
   process.env.EXPO_PUBLIC_SUPABASE_URL = 'https://example.supabase.co'
   process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY = 'test-anon-key'
 
@@ -15,7 +19,7 @@ function createSession() {
       emailConfirmed: true,
       active: true,
     } as never,
-    {} as never,
+    {fetch} as never,
   )
 }
 
@@ -61,7 +65,6 @@ describe('ChapChapSession stub XRPC handling', () => {
     // `com.atproto.repo.applyWrites` is implemented now (see
     // apply-writes.test.ts), so the unimplemented list no longer includes it.
     for (const nsid of [
-      'app.bsky.feed.getFeedGenerator',
       'app.bsky.graph.getStarterPack',
       'app.bsky.graph.getList',
     ]) {
@@ -72,6 +75,31 @@ describe('ChapChapSession stub XRPC handling', () => {
         message: nsid,
       })
     }
+  })
+
+  it('serves metadata for a ChapChap-owned feed screen', async () => {
+    const session = createSession()
+    const feed = feedUri('all-naalya')
+
+    const response = await callXrpc(
+      session,
+      `app.bsky.feed.getFeedGenerator?feed=${encodeURIComponent(feed)}`,
+    )
+
+    expect(response.status).toBe(200)
+    const body = await response.json()
+    expect(body.view.uri).toBe(feed)
+    expect(body.view.$type).toBe('app.bsky.feed.defs#generatorView')
+    expect(app.bsky.feed.defs.generatorView.$validate(body.view)).toBe(
+      body.view,
+    )
+
+    const unknown = await callXrpc(
+      session,
+      `app.bsky.feed.getFeedGenerator?feed=${encodeURIComponent(feedUri('unknown'))}`,
+    )
+    expect(unknown.status).toBe(404)
+    await expect(unknown.json()).resolves.toMatchObject({error: 'NotFound'})
   })
 
   it('serves no-restrictions age assurance responses', async () => {
@@ -98,6 +126,102 @@ describe('ChapChapSession stub XRPC handling', () => {
       status: 'unknown',
       access: 'full',
     })
+  })
+
+  it('returns valid empty feed discovery responses rather than 501', async () => {
+    const session = createSession()
+
+    const suggested = await callXrpc(
+      session,
+      'app.bsky.unspecced.getSuggestedFeeds',
+    )
+    expect(suggested.status).toBe(200)
+    expect(await suggested.json()).toEqual({feeds: []})
+
+    const popular = await callXrpc(
+      session,
+      'app.bsky.unspecced.getPopularFeedGenerators',
+      {method: 'GET'},
+    )
+    expect(popular.status).toBe(200)
+    expect(await popular.json()).toEqual({feeds: []})
+  })
+
+  it('serves feed and notification screen reads with successful empty payloads', async () => {
+    const fetch: typeof globalThis.fetch = async input => {
+      const url = String(input)
+      if (url.includes('/auth/v1/user')) {
+        return new Response(
+          JSON.stringify({
+            id: '11111111-1111-4111-8111-111111111111',
+            is_anonymous: true,
+          }),
+          {status: 200, headers: {'Content-Type': 'application/json'}},
+        )
+      }
+      if (url.includes('/rest/v1/chapchap_profiles')) {
+        return new Response('[]', {
+          status: 200,
+          headers: {'Content-Type': 'application/json'},
+        })
+      }
+      if (url.includes('/rest/v1/chapchap_schools')) {
+        return new Response('[]', {
+          status: 200,
+          headers: {'Content-Type': 'application/json'},
+        })
+      }
+      throw new Error(`Unexpected test request: ${url}`)
+    }
+    const session = createSession(fetch)
+    const calls: Array<[string, RequestInit | undefined, unknown]> = [
+      ['app.bsky.feed.getTimeline', undefined, {feed: []}],
+      [
+        'app.bsky.notification.listNotifications?reasons=reply',
+        undefined,
+        {notifications: []},
+      ],
+      [
+        'app.bsky.notification.getGroupedNotifications',
+        undefined,
+        {groups: [], relatedViews: []},
+      ],
+      ['app.bsky.notification.getUnreadCount', undefined, {count: 0}],
+      [
+        'app.bsky.notification.updateSeen',
+        {
+          method: 'POST',
+          body: JSON.stringify({seenAt: '2026-12-11T10:00:00Z'}),
+        },
+        {},
+      ],
+    ]
+
+    for (const [nsid, init, body] of calls) {
+      const response = await session.fetchHandler(`/xrpc/${nsid}`, init)
+      expect(response.status).toBe(200)
+      expect(await response.json()).toEqual(body)
+    }
+  })
+
+  it('parses single and repeated array XRPC query parameters as arrays', () => {
+    expect(
+      parseXrpcParams(
+        '/xrpc/app.bsky.actor.getProfiles?actors=alice&members=a&members=b&reasons=reply&uris=one&feeds=feed',
+      ).params,
+    ).toEqual({
+      actors: ['alice'],
+      members: ['a', 'b'],
+      reasons: ['reply'],
+      uris: ['one'],
+      feeds: ['feed'],
+    })
+    expect(
+      parseXrpcParams('/xrpc/app.bsky.actor.getProfiles', {
+        method: 'POST',
+        body: JSON.stringify({actors: ['alice']}),
+      }).params,
+    ).toEqual({actors: ['alice']})
   })
 
   it('reports push registration as unsupported', async () => {
