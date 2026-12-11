@@ -23,10 +23,12 @@ export const SplashScreen = ({
   onDismiss,
   onPressSignin,
   onPressCreateAccount,
+  onPressExploreGuest,
 }: {
   onDismiss?: () => void
   onPressSignin: () => void
   onPressCreateAccount: () => void
+  onPressExploreGuest: () => void
 }) => {
   const {_} = useLingui()
   const t = useTheme()
@@ -113,6 +115,18 @@ export const SplashScreen = ({
                 color="primary">
                 <ButtonText>
                   <Trans>Create account</Trans>
+                </ButtonText>
+              </Button>
+              <Button
+                testID="welcomeModalGuestButton"
+                onPress={onPressExploreGuest}
+                label={_(msg`Explore with school code`)}
+                accessibilityHint={_(msg`Opens a read-only school-code form`)}
+                size="large"
+                variant="solid"
+                color="secondary">
+                <ButtonText>
+                  <Trans>Explore with school code</Trans>
                 </ButtonText>
               </Button>
               <Button

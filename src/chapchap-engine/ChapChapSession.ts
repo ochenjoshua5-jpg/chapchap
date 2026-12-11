@@ -14,13 +14,25 @@ import {
 } from './data'
 import {createAuthRouter} from './auth'
 import {signInAsGuest} from './auth-client'
-import {jsonResponse} from './http'
+import {jsonResponse, SessionTokenError} from './http'
 import {GUEST_READ_ONLY_MESSAGE} from './guest'
 import {NO_RESTRICTIONS_AGE_ASSURANCE_CONFIG} from '#/ageAssurance/const'
 
 // Fake JWT so `isSignupQueued` (jwt-decode based) returns false without
 // throwing on ChapChap's non-JWT access tokens.
 const FAKE_JWT = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.e30.fakesig'
+
+class RefreshResponseError extends Error {
+  constructor(readonly status: number) {
+    super('Session refresh failed')
+  }
+}
+
+class RefreshUnavailableError extends Error {
+  constructor() {
+    super('Session refresh temporarily unavailable')
+  }
+}
 
 /**
  * ChapChap session with the same public surface as `PasswordSession` as used
@@ -46,6 +58,7 @@ export class ChapChapSession {
   #auth: ReturnType<typeof createAuthRouter>
   #hooks: PasswordSessionOptions
   #destroyed = false
+  #refreshPromise: Promise<string> | undefined
   /** XRPC methods already reported as unimplemented, so each warns once. */
   #warnedUnimplemented = new Set<string>()
 
@@ -62,7 +75,9 @@ export class ChapChapSession {
     const {url, anonKey} = assertSupabaseConfig()
     // `hooks.fetch` is the session's injected fetch (networkAwareFetch in
     // production), so Supabase requests share the app's reachability signal.
-    this.#engine = createChapchapData(url, anonKey, hooks.fetch)
+    this.#engine = createChapchapData(url, anonKey, hooks.fetch, token =>
+      this.#refreshAccessToken(token),
+    )
     this.#auth = createAuthRouter({url, anonKey, fetch: hooks.fetch})
   }
 
@@ -405,6 +420,14 @@ export class ChapChapSession {
           )
           return jsonResponse(result)
         }
+        case 'app.bsky.feed.getFeedGenerator': {
+          const {nsid: _nsid, params} = parseXrpcParams(path, init)
+          const result = await this.#engine.getFeedGenerator(
+            {feed: params.feed as string},
+            accessToken,
+          )
+          return jsonResponse(result)
+        }
         case 'app.bsky.feed.getFeedGenerators': {
           const {nsid: _nsid, params} = parseXrpcParams(path, init)
           const result = await this.#engine.getFeedGenerators(
@@ -493,7 +516,10 @@ export class ChapChapSession {
             {actor: params.actor as string},
             accessToken,
           )
-          return jsonResponse(result)
+          return jsonResponse({
+            ...result,
+            $type: 'app.bsky.actor.defs#profileViewDetailed',
+          })
         }
         case 'app.bsky.actor.getProfiles': {
           const {nsid: _nsid, params} = parseXrpcParams(path, init)
@@ -501,7 +527,13 @@ export class ChapChapSession {
             {actors: (params.actors as string[]) || []},
             accessToken,
           )
-          return jsonResponse(result)
+          return jsonResponse({
+            ...result,
+            profiles: result.profiles.map(profile => ({
+              ...profile,
+              $type: 'app.bsky.actor.defs#profileViewDetailed',
+            })),
+          })
         }
         case 'app.bsky.actor.searchActors': {
           const {nsid: _nsid, params} = parseXrpcParams(path, init)
@@ -538,6 +570,12 @@ export class ChapChapSession {
             accessToken,
           )
           return jsonResponse(result)
+        }
+        case 'app.bsky.unspecced.getSuggestedFeeds':
+        case 'app.bsky.unspecced.getPopularFeedGenerators': {
+          // ChapChap has no community feed-generator directory. An empty
+          // lexicon-valid result is preferable to presenting discovery as broken.
+          return jsonResponse({feeds: []})
         }
         case 'app.bsky.notification.getGroupedNotifications': {
           const {params} = parseXrpcParams(path, init)
@@ -726,6 +764,12 @@ export class ChapChapSession {
         }
       }
     } catch (e) {
+      if (e instanceof SessionTokenError) {
+        return jsonResponse({error: e.code}, e.status)
+      }
+      if (e instanceof RefreshUnavailableError) {
+        return jsonResponse({error: 'UpstreamFailure'}, 503)
+      }
       const msg = e instanceof Error ? e.message : String(e)
       const chatError = [
         ['CHAPCHAP_CHAT_NOT_AUTHORIZED', 'AuthenticationRequired'],
@@ -786,25 +830,65 @@ export class ChapChapSession {
     }
   }
 
-  /**
-   * Rotate tokens and return fresh session data.
-   */
+  /** Rotate tokens once even when several expired requests arrive together. */
+  async #refreshAccessToken(expiredAccessToken: string): Promise<string> {
+    if (expiredAccessToken !== this.#accessToken) return this.#accessToken
+    if (!this.#refreshPromise) {
+      const pending = (async () => {
+        try {
+          const res = await this.#auth(
+            '/xrpc/com.atproto.server.refreshSession',
+            {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${this.#refreshToken}`,
+              },
+            },
+          )
+          if (!res.ok) throw new RefreshResponseError(res.status)
+          const data = (await res.json()) as SessionData
+          this.#accessToken = data.accessJwt || FAKE_JWT
+          this.#refreshToken = data.refreshJwt || FAKE_JWT
+          this.#did = data.did
+          this.#handle = data.handle
+          this.#email = data.email ?? ''
+          this.#emailConfirmed = Boolean(data.emailConfirmed)
+          const hookThis = this as unknown as ThisParameterType<
+            NonNullable<PasswordSessionOptions['onUpdated']>
+          >
+          await this.#hooks.onUpdated?.call(hookThis, this.session)
+          return this.#accessToken
+        } catch (error) {
+          // Only an explicit client rejection means the refresh token is no
+          // longer usable. Network failures and server errors are transient;
+          // do not erase a student's stored session for those.
+          if (!(error instanceof RefreshResponseError) || error.status >= 500) {
+            throw new RefreshUnavailableError()
+          }
+          const code = error.status === 400 ? 'ExpiredToken' : 'InvalidToken'
+          const status = code === 'ExpiredToken' ? 400 : 401
+          this.#destroyed = true
+          const hookThis = this as unknown as ThisParameterType<
+            NonNullable<PasswordSessionOptions['onDeleted']>
+          >
+          await this.#hooks.onDeleted?.call(hookThis, this.session)
+          throw new SessionTokenError(code, status)
+        }
+      })()
+      this.#refreshPromise = pending
+      void pending
+        .finally(() => {
+          if (this.#refreshPromise === pending) this.#refreshPromise = undefined
+        })
+        .catch(() => {})
+    }
+    return this.#refreshPromise
+  }
+
+  /** Rotate tokens and return fresh session data. */
   async refresh(): Promise<SessionData> {
-    const res = await this.#auth('/xrpc/com.atproto.server.refreshSession', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${this.#refreshToken}`,
-      },
-    })
-    if (!res.ok) throw new Error('Refresh failed')
-    const data = (await res.json()) as SessionData
-    this.#accessToken = data.accessJwt || FAKE_JWT
-    this.#refreshToken = data.refreshJwt || FAKE_JWT
-    this.#did = data.did
-    this.#handle = data.handle
-    this.#email = data.email ?? ''
-    this.#emailConfirmed = Boolean(data.emailConfirmed)
+    await this.#refreshAccessToken(this.#accessToken)
     return this.session
   }
 
@@ -921,7 +1005,25 @@ export class ChapChapSession {
     sessionData: SessionData,
     hooks: PasswordSessionOptions,
   ): Promise<ChapChapSession> {
-    return new ChapChapSession(sessionData, hooks)
+    const session = new ChapChapSession(sessionData, hooks)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      await Promise.race([
+        session.refresh(),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(
+            () => reject(new Error('Session resume timed out')),
+            10_000,
+          )
+        }),
+      ])
+      return session
+    } catch (error) {
+      session.dispose()
+      throw error
+    } finally {
+      if (timer) clearTimeout(timer)
+    }
   }
 
   /**
@@ -956,7 +1058,49 @@ export class ChapChapSession {
   }
 }
 
-function parseXrpcParams(
+const ARRAY_XRPC_PARAMS = new Set([
+  'accounts',
+  'actors',
+  'alsoKnownAs',
+  'authors',
+  'cids',
+  'codes',
+  'contacts',
+  'convoIds',
+  'dids',
+  'domains',
+  'embeddedAtUris',
+  'excludeAuthors',
+  'excludeDomains',
+  'excludeEmbeddedAtUris',
+  'excludeHashtags',
+  'excludeLanguages',
+  'excludeMentions',
+  'excludeUrls',
+  'feeds',
+  'forAccounts',
+  'hashtags',
+  'interactions',
+  'items',
+  'langs',
+  'languages',
+  'members',
+  'mentions',
+  'others',
+  'purposes',
+  'reasons',
+  'records',
+  'rotationKeys',
+  'sections',
+  'sources',
+  'tag',
+  'uriPatterns',
+  'uris',
+  'urls',
+  'writes',
+])
+
+export function parseXrpcParams(
   path: string,
   init?: RequestInit,
 ): {nsid: string; params: Record<string, unknown>} {
@@ -967,7 +1111,7 @@ function parseXrpcParams(
   if (match[2]) {
     for (const [k, v] of new URLSearchParams(match[2].slice(1))) {
       const existing = params[k]
-      if (existing === undefined) params[k] = v
+      if (existing === undefined) params[k] = ARRAY_XRPC_PARAMS.has(k) ? [v] : v
       else if (Array.isArray(existing)) params[k] = [...existing, v]
       else params[k] = [existing, v]
     }

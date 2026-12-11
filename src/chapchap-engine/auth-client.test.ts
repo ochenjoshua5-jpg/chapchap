@@ -71,6 +71,31 @@ describe('Supabase auth client', () => {
     ])
   })
 
+  it('aborts a request after fifteen seconds with a timeout code', async () => {
+    jest.useFakeTimers()
+    fetchMock.mockImplementation(
+      (_input, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            reject(new DOMException('Aborted', 'AbortError'))
+          })
+        }),
+    )
+
+    try {
+      const pending = signIn({email: 'person@example.test', password: 'secret'})
+      const rejection = expect(pending).rejects.toMatchObject({
+        code: 'Timeout',
+        message: 'Request timed out',
+      })
+      await jest.advanceTimersByTimeAsync(15_000)
+      await rejection
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
   it('surfaces invalid credentials in student-friendly words', async () => {
     fetchMock.mockResolvedValueOnce(
       response({msg: 'Invalid login credentials'}, 400),

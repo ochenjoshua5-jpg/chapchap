@@ -22,6 +22,7 @@ import {
 } from './feeds'
 import {didForUser} from './auth'
 import {GUEST_HANDLE, GUEST_READ_ONLY_MESSAGE} from './guest'
+import {SessionTokenError} from './http'
 
 type ProfileRow = {
   id: string
@@ -214,12 +215,63 @@ function replyIds(reply: unknown): {
   return {rootId: postIdFromUri(r.root?.uri) ?? parentId, parentId}
 }
 
-function cfg(url: string, anonKey: string, fetch?: typeof globalThis.fetch) {
+function cfg(
+  url: string,
+  anonKey: string,
+  fetch?: typeof globalThis.fetch,
+  refreshAccessToken?: (accessToken: string) => Promise<string>,
+) {
   return {
     origin: new URL(url).origin,
     anonKey,
     fetch: fetch ?? globalThis.fetch,
+    refreshAccessToken,
   }
+}
+
+async function isExpiredTokenResponse(response: Response): Promise<boolean> {
+  if (response.status === 401) return true
+  try {
+    const body = (await response.clone().json()) as {
+      code?: string
+      error?: string
+      message?: string
+      msg?: string
+    }
+    const text = `${body.code ?? ''} ${body.error ?? ''} ${body.message ?? ''} ${body.msg ?? ''}`
+    return /PGRST30[13]|JWT expired|token is expired|invalid JWT/i.test(text)
+  } catch {
+    return false
+  }
+}
+
+async function supabaseFetch(
+  c: ReturnType<typeof cfg>,
+  path: string,
+  init: RequestInit,
+  accessToken?: string,
+): Promise<Response> {
+  const run = (token?: string) => {
+    const headers = new Headers(init.headers)
+    headers.set('apikey', c.anonKey)
+    headers.set('Authorization', `Bearer ${token || c.anonKey}`)
+    if (init.body && !headers.has('Content-Type'))
+      headers.set('Content-Type', 'application/json')
+    return c.fetch(`${c.origin}${path}`, {...init, headers})
+  }
+  let response = await run(accessToken)
+  if (
+    accessToken &&
+    c.refreshAccessToken &&
+    (await isExpiredTokenResponse(response))
+  ) {
+    const refreshedToken = await c.refreshAccessToken(accessToken)
+    response = await run(refreshedToken)
+    if (await isExpiredTokenResponse(response)) {
+      throw new SessionTokenError('InvalidToken', 401)
+    }
+  }
+  return response
 }
 
 async function request<T>(
@@ -228,13 +280,7 @@ async function request<T>(
   init: RequestInit = {},
   accessToken?: string,
 ): Promise<T> {
-  const headers = new Headers(init.headers)
-  headers.set('apikey', c.anonKey)
-  if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`)
-  else headers.set('Authorization', `Bearer ${c.anonKey}`)
-  if (init.body && !headers.has('Content-Type'))
-    headers.set('Content-Type', 'application/json')
-  const res = await c.fetch(`${c.origin}${path}`, {...init, headers})
+  const res = await supabaseFetch(c, path, init, accessToken)
   if (!res.ok) {
     let message = `Supabase request failed (${res.status})`
     try {
@@ -262,7 +308,12 @@ async function requestCount(
     Range: '0-0',
     'Range-Unit': 'items',
   })
-  const res = await c.fetch(`${c.origin}${path}`, {method: 'HEAD', headers})
+  const res = await supabaseFetch(
+    c,
+    path,
+    {method: 'HEAD', headers},
+    accessToken,
+  )
   if (!res.ok) throw new Error(`Supabase request failed (${res.status})`)
   const match = res.headers.get('content-range')?.match(/\/(\d+|\*)$/)
   if (match && match[1] !== '*') return Number(match[1])
@@ -272,10 +323,12 @@ async function requestCount(
   const fallbackHeaders = new Headers(headers)
   fallbackHeaders.delete('Range')
   fallbackHeaders.delete('Range-Unit')
-  const fallback = await c.fetch(`${c.origin}${path}`, {
-    method: 'GET',
-    headers: fallbackHeaders,
-  })
+  const fallback = await supabaseFetch(
+    c,
+    path,
+    {method: 'GET', headers: fallbackHeaders},
+    accessToken,
+  )
   if (!fallback.ok)
     throw new Error(`Supabase request failed (${fallback.status})`)
   const fallbackCount = fallback.headers
@@ -2304,8 +2357,9 @@ export function createChapchapData(
   url: string,
   anonKey: string,
   fetch?: typeof globalThis.fetch,
+  refreshAccessToken?: (accessToken: string) => Promise<string>,
 ) {
-  const c = cfg(url, anonKey, fetch)
+  const c = cfg(url, anonKey, fetch, refreshAccessToken)
 
   const engine = {
     c,
@@ -3735,6 +3789,13 @@ export function createChapchapData(
         posts.push(await postView(c, row, author, ctx, accessToken))
       }
       return {posts}
+    },
+
+    /** Get metadata for a single ChapChap-owned feed generator. */
+    async getFeedGenerator({feed}: {feed: string}, _accessToken?: string) {
+      const [view] = await engineGetFeedGenerators([feed])
+      if (!view) throw new Error('NotFound')
+      return {view}
     },
 
     /** Get metadata for a list of feed generators. */

@@ -38,7 +38,13 @@ const PROFILE: app.bsky.actor.defs.ProfileViewBasic = {
   displayName: 'Alice',
 }
 
-type Captured = {method: string; path: string; body?: any; token?: string}
+type Captured = {
+  method: string
+  path: string
+  url: string
+  body?: any
+  token?: string
+}
 
 function pathOf(input: RequestInfo | URL): string {
   const s = typeof input === 'string' ? input : String(input)
@@ -95,7 +101,7 @@ function makeFetch({
     }
     let body: unknown
     if (init?.body) body = JSON.parse(String(init.body))
-    captured.push({method, path, body, token})
+    captured.push({method, path, url: String(input), body, token})
 
     const ok = (data: unknown, status = 200) =>
       new Response(JSON.stringify(data), {
@@ -343,7 +349,7 @@ function makeGuestFetch() {
     }
     let body: unknown
     if (init?.body) body = JSON.parse(String(init.body))
-    captured.push({method, path, body, token})
+    captured.push({method, path, url: String(input), body, token})
     const ok = (data: unknown) =>
       new Response(JSON.stringify(data), {
         status: 200,
@@ -782,6 +788,21 @@ describe('ChapChap Supabase data layer', () => {
     const count = await data.getUnreadCount({}, TOKEN)
     expect(typeof count.count).toBe('number')
     await data.updateSeen({seenAt: '2026-12-07T10:00:00Z'}, TOKEN)
+  })
+
+  it('filters listNotifications when a single reason is supplied', async () => {
+    const m = makeFetch()
+    globalThis.fetch = m.fetch as any
+    const data = createChapchapData(URL, ANON)
+
+    await data.listNotifications({limit: 10, reasons: ['reply']}, TOKEN)
+
+    const notificationRequest = m.captured.find(item =>
+      item.path.startsWith('/rest/v1/chapchap_notifications'),
+    )
+    expect(decodeURIComponent(notificationRequest?.url ?? '')).toContain(
+      'kind=in.(reply)',
+    )
   })
 
   it('returns lexicon-valid grouped and legacy views for supported notification records', async () => {

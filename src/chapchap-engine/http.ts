@@ -53,3 +53,14 @@ export function isUserFacingError(error: unknown): boolean {
     (error as Record<string, unknown>)[USER_FACING] === true
   )
 }
+
+/** A safe XRPC error used after Supabase rejects an expired/invalid session. */
+export class SessionTokenError extends Error {
+  constructor(
+    readonly code: 'ExpiredToken' | 'InvalidToken',
+    readonly status: 400 | 401,
+  ) {
+    super(code)
+    this.name = 'SessionTokenError'
+  }
+}

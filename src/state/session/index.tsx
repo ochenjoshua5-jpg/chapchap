@@ -18,6 +18,7 @@ import {useGlobalDialogsControlContext} from '#/components/dialogs/Context'
 import {AnalyticsContext, useAnalyticsBase, utils} from '#/analytics'
 import {IS_WEB} from '#/env'
 import {GUEST_HANDLE} from '#/chapchap-engine/guest'
+import {SessionTokenError} from '#/chapchap-engine/http'
 import {openGuestAccountSheet} from '#/lib/guestAccountSheet'
 import {com} from '#/lexicons'
 import {emitSessionDropped} from '../events'
@@ -453,10 +454,22 @@ export function Provider({children}: React.PropsWithChildren<{}>) {
         account: redactAccount(storedAccount),
       })
       const signal = cancelPendingTask()
-      const {bundle, account} = await createSessionBundleAndResume(
-        storedAccount,
-        onSessionChange,
-      )
+      let resumed: Awaited<ReturnType<typeof createSessionBundleAndResume>>
+      try {
+        resumed = await createSessionBundleAndResume(
+          storedAccount,
+          onSessionChange,
+        )
+      } catch (error) {
+        if (error instanceof SessionTokenError) {
+          store.dispatch({
+            type: 'removed-account',
+            accountDid: storedAccount.did,
+          })
+        }
+        throw error
+      }
+      const {bundle, account} = resumed
 
       if (signal.aborted) {
         // The factory returns an armed bundle, so a superseded resume must dispose it.
