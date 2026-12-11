@@ -1,13 +1,15 @@
 import {
+  ACCESS_CODE_EXPIRED_MESSAGE,
   ACCESS_CODE_LOCKED_MESSAGE,
   ACCESS_CODE_REJECTED_MESSAGE,
   ACCESS_CODE_TRIAL_ONLY_MESSAGE,
+  ACCESS_CODE_WRONG_SCHOOL_MESSAGE,
   isUniversalAccessCode,
   normalizeAccessCode,
 } from '#/lib/accessCode'
 import {assertSupabaseConfig} from '#/lib/supabaseConfig'
 import {describeAuthFailure, didForUser, NETWORK_ERROR_MESSAGE} from './auth'
-import {userFacingError} from './http'
+import {markUserFacing, userFacingError} from './http'
 import {GUEST_HANDLE} from './guest'
 
 export type ChapchapSchool = {id: string; name: string; handle_suffix: string}
@@ -31,6 +33,26 @@ type AuthTokens = {
   access_token?: string
   refresh_token?: string
   user?: AuthUser
+}
+
+/** Keeps the provider's stable failure code alongside its safe display copy. */
+class AuthClientFailure extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message)
+    this.name = 'AuthClientFailure'
+    markUserFacing(this)
+  }
+}
+
+function errorCodeOf(error: unknown): string | undefined {
+  return error instanceof Error &&
+    'code' in error &&
+    typeof error.code === 'string'
+    ? error.code
+    : undefined
 }
 
 function config() {
@@ -59,9 +81,11 @@ async function request<T>(
     throw userFacingError(NETWORK_ERROR_MESSAGE)
   }
   if (!res.ok) {
-    // Same wording as the auth router so both paths read the same to students.
+    // Same wording as the auth router so both paths read the same to students,
+    // while retaining the discriminator for cases with a follow-up action.
     const body = await res.json().catch(() => ({}))
-    throw userFacingError(describeAuthFailure(res.status, body).message)
+    const failure = describeAuthFailure(res.status, body)
+    throw new AuthClientFailure(failure.code, failure.message)
   }
   if (res.status === 204) return undefined as T
   // GoTrue answers some calls (password recovery, for one) with 200 and no
@@ -186,56 +210,71 @@ async function createAnonymousUser(): Promise<{
  * failure row it just recorded, and an exception would roll it back. Migration
  * 011 adds a `locked` flag to that answer, so the fifth failure — the one that
  * uses up the budget — reaches the screen as the lockout instead of "not
- * accepted". An already-locked caller still gets an exception, mapped to the
- * same wording by `describeAuthFailure` (the failure path below re-applies the
- * older wording for an invalid code, which is what a database without 010
- * raises).
+ * accepted". Migration 016 appends a machine-readable failure_code to the
+ * non-raising answer, so wrong-school and expired codes stay distinct without
+ * rolling back the recorded guess.
  */
 async function redeemGuestGrant(
   accessToken: string,
   schoolId: string,
   code: string,
 ): Promise<void> {
-  try {
-    const granted = await request<
-      {granted?: boolean; locked?: boolean; school_id?: string}[]
-    >(
-      '/rest/v1/rpc/chapchap_guest_redeem',
-      {
-        method: 'POST',
-        // The grant table stores sha256(lowercase code), so the code has to be
-        // normalised exactly here, on the way out.
-        body: JSON.stringify({
-          p_school: schoolId,
-          p_code: normalizeAccessCode(code),
-        }),
-      },
-      accessToken,
+  const granted = await request<
+    {
+      granted?: boolean
+      locked?: boolean
+      school_id?: string
+      failure_code?: string | null
+    }[]
+  >(
+    '/rest/v1/rpc/chapchap_guest_redeem',
+    {
+      method: 'POST',
+      // The grant table stores sha256(lowercase code), so the code has to be
+      // normalised exactly here, on the way out.
+      body: JSON.stringify({
+        p_school: schoolId,
+        p_code: normalizeAccessCode(code),
+      }),
+    },
+    accessToken,
+  )
+  // One row comes back for a caller who was allowed to try: `granted` for an
+  // accepted code, `granted: false` with `locked: true` on the fifth failure.
+  const answer = Array.isArray(granted) ? granted[0] : undefined
+  if (!answer) {
+    throw new AuthClientFailure(
+      'InvalidAccessCode',
+      ACCESS_CODE_REJECTED_MESSAGE,
     )
-    // One row comes back for a caller who was allowed to try: `granted` for an
-    // accepted code, `granted: false` with `locked: true` when that failure was
-    // the fifth. No rows at all is a plain rejection.
-    const answer = Array.isArray(granted) ? granted[0] : undefined
-    if (!answer) {
+  }
+  if (answer.locked) {
+    throw userFacingError(ACCESS_CODE_LOCKED_MESSAGE)
+  }
+  // Migration 011 answers with an explicit `granted` flag; the revision before
+  // it answered with the granted row itself, so a non-null `school_id` is just
+  // as good a yes and keeps the deployed site working on either schema.
+  const accepted =
+    answer.granted === true ||
+    (answer.granted === undefined && Boolean(answer.school_id))
+  if (!accepted) {
+    if (answer.failure_code === 'wrong_school') {
+      throw userFacingError(ACCESS_CODE_WRONG_SCHOOL_MESSAGE)
+    }
+    if (answer.failure_code === 'expired_code') {
+      throw userFacingError(ACCESS_CODE_EXPIRED_MESSAGE)
+    }
+    if (answer.failure_code) {
+      // Migration 016 supplied a specific result; do not treat a disabled or
+      // revoked universal code as the pre-migration trial fallback.
       throw userFacingError(ACCESS_CODE_REJECTED_MESSAGE)
     }
-    if (answer.locked) {
-      throw userFacingError(ACCESS_CODE_LOCKED_MESSAGE)
-    }
-    // Migration 011 answers with an explicit `granted` flag; the revision before
-    // it answered with the granted row itself, so a non-null `school_id` is just
-    // as good a yes and keeps the deployed site working on either schema.
-    const accepted =
-      answer.granted === true ||
-      (answer.granted === undefined && Boolean(answer.school_id))
-    if (!accepted) {
-      throw userFacingError(ACCESS_CODE_REJECTED_MESSAGE)
-    }
-  } catch (error) {
-    if (error instanceof Error && /access code/i.test(error.message)) {
-      throw userFacingError(ACCESS_CODE_REJECTED_MESSAGE)
-    }
-    throw error
+    // Older RPCs returned a generic false row with no failure_code. Preserve
+    // the trial fallback only for that legacy response.
+    throw new AuthClientFailure(
+      'InvalidAccessCode',
+      ACCESS_CODE_REJECTED_MESSAGE,
+    )
   }
 }
 
@@ -283,15 +322,15 @@ export async function signInAsGuest(params: {
     }
     /*
      * The universal trial code (`src/lib/accessCode.ts`) is accepted for every
-     * school by migration 012. Until that migration is applied to a deployment,
-     * the database still answers "not accepted" for it, and the visitor would
-     * be locked out of a code we publish on purpose. In that case the anonymous
-     * session is kept and used as a read-only trial: the app opens, reads
-     * whatever the policies allow (nothing, without a grant) and every write is
-     * refused by the engine long before it reaches the network. Once 012 is
-     * applied the redeem succeeds and this branch is never taken.
+     * school by migration 012. On an older schema the rejection is generic, so
+     * a visitor could otherwise be locked out of the published read-only trial.
+     * Migration 016 supplies explicit outcomes; those never enter this fallback,
+     * so an expired or revoked code is not silently treated as a trial.
      */
-    if (isUniversalAccessCode(params.code)) {
+    if (
+      isUniversalAccessCode(params.code) &&
+      errorCodeOf(error) === 'InvalidAccessCode'
+    ) {
       logRejectedAccessCode(params, 'universal_code_trial_fallback', error)
       forgetPendingGuest()
       return sessionFromTokens(accessToken, refreshToken)
@@ -312,7 +351,9 @@ export async function signInAsGuest(params: {
 function describeCodeRejection(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error)
   if (/Too many attempts/i.test(message)) return 'locked'
-  if (/not accepted/i.test(message)) return 'wrong_code'
+  if (/different school/i.test(message)) return 'wrong_school'
+  if (/expired/i.test(message)) return 'expired_code'
+  if (/incorrect|not accepted/i.test(message)) return 'wrong_code'
   if (/unavailable/i.test(message)) return 'guest_access_unavailable'
   return 'unknown'
 }
@@ -375,14 +416,13 @@ export async function signUp(params: {
     /*
      * The universal code enrolls at every school once migration 012 is applied
      * (the signup trigger uses the same `chapchap_code_accepted` as the guest
-     * path). On a backend without it the account cannot be created from that
-     * code, and "not accepted" would be misleading — the code *is* accepted,
-     * just not for enrollment yet.
+     * path). Older deployments answer a rejected universal code generically,
+     * so that legacy InvalidAccessCode result keeps the read-only trial copy.
+     * Migration 016's explicit wrong/expired/wrong-school outcomes bypass it.
      */
     if (
       isUniversalAccessCode(params.inviteCode) &&
-      error instanceof Error &&
-      /access code|Invalid school/i.test(error.message)
+      errorCodeOf(error) === 'InvalidAccessCode'
     ) {
       logRejectedAccessCode(
         {schoolId: params.schoolId, code: params.inviteCode},

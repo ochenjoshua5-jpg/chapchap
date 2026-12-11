@@ -1,9 +1,11 @@
 import {beforeEach, describe, expect, it, jest} from '@jest/globals'
 
 import {
+  ACCESS_CODE_EXPIRED_MESSAGE,
   ACCESS_CODE_LOCKED_MESSAGE,
   ACCESS_CODE_REJECTED_MESSAGE,
   ACCESS_CODE_TRIAL_ONLY_MESSAGE,
+  ACCESS_CODE_WRONG_SCHOOL_MESSAGE,
 } from '#/lib/accessCode'
 import {
   forgetPendingGuest,
@@ -101,6 +103,69 @@ describe('Supabase auth client', () => {
       'An account with this email already exists. Try signing in.',
     )
   })
+
+  it('keeps duplicate email and username signup responses distinct', async () => {
+    const params = {
+      email: 'person@example.test',
+      password: 'secret',
+      schoolId: 'school',
+      username: 'person',
+      inviteCode: 'code',
+    }
+
+    fetchMock.mockResolvedValueOnce(
+      response(
+        {
+          error_code: 'user_already_exists',
+          msg: 'User already registered',
+        },
+        422,
+      ),
+    )
+    await expect(signUp(params)).rejects.toMatchObject({
+      code: 'AccountExists',
+      message: 'An account with this email already exists. Try signing in.',
+    })
+
+    fetchMock.mockResolvedValueOnce(
+      response({code: 'CH004', message: 'CHAPCHAP_USERNAME_TAKEN'}, 500),
+    )
+    await expect(signUp(params)).rejects.toMatchObject({
+      code: 'UsernameTaken',
+      message: 'That username is already taken. Choose another one.',
+    })
+  })
+
+  it.each([
+    {
+      name: 'expired',
+      code: 'CH002',
+      marker: 'CHAPCHAP_ACCESS_CODE_EXPIRED',
+      resultCode: 'AccessCodeExpired',
+      message: ACCESS_CODE_EXPIRED_MESSAGE,
+    },
+    {
+      name: 'issued for another school',
+      code: 'CH003',
+      marker: 'CHAPCHAP_ACCESS_CODE_WRONG_SCHOOL',
+      resultCode: 'WrongSchool',
+      message: ACCESS_CODE_WRONG_SCHOOL_MESSAGE,
+    },
+  ])(
+    'shows the specific $name code message',
+    async ({code, marker, resultCode, message}) => {
+      fetchMock.mockResolvedValueOnce(response({code, message: marker}, 400))
+      await expect(
+        signUp({
+          email: 'person@example.test',
+          password: 'secret',
+          schoolId: 'school',
+          username: 'person',
+          inviteCode: 'school-code',
+        }),
+      ).rejects.toMatchObject({code: resultCode, message})
+    },
+  )
 
   it('reports a signup that still needs the email confirmed', async () => {
     // GoTrue answers 200, with the user and no session, when confirmation is on.
@@ -254,7 +319,7 @@ describe('Supabase auth client', () => {
     await expect(
       signInAsGuest({schoolId: 'school-1', code: 'wrong'}),
     ).rejects.toThrow(
-      'That school access code was not accepted. Check it and try again.',
+      'That access code is incorrect. Check it with your school and try again.',
     )
 
     // The anonymous user is kept: migration 010 counts failures per user, so
@@ -300,6 +365,42 @@ describe('Supabase auth client', () => {
         schoolId: 'school-1',
       }),
     )
+    warn.mockRestore()
+  })
+
+  it('does not open the trial session for an explicitly expired universal code', async () => {
+    const guestUser = {
+      id: '33333333-3333-4333-8333-333333333333',
+      is_anonymous: true,
+    }
+    fetchMock
+      .mockResolvedValueOnce(
+        response({
+          access_token: validJwt,
+          refresh_token: 'guest-refresh',
+          user: guestUser,
+        }),
+      )
+      .mockResolvedValueOnce(
+        response([
+          {
+            granted: false,
+            locked: false,
+            failure_code: 'expired_code',
+          },
+        ]),
+      )
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+
+    await expect(
+      signInAsGuest({schoolId: 'school-1', code: '123abc'}),
+    ).rejects.toThrow(ACCESS_CODE_EXPIRED_MESSAGE)
+    expect(fetchMock.mock.calls).toHaveLength(2)
+    expect(warn).toHaveBeenCalledWith(
+      '[chapchap] access code rejected',
+      expect.objectContaining({reason: 'expired_code'}),
+    )
+
     warn.mockRestore()
   })
 
@@ -354,6 +455,44 @@ describe('Supabase auth client', () => {
     warn.mockRestore()
   })
 
+  it('does not downgrade an explicit wrong universal code to trial-only', async () => {
+    fetchMock.mockResolvedValueOnce(
+      response({code: 'CH001', message: 'CHAPCHAP_ACCESS_CODE_WRONG'}, 400),
+    )
+
+    await expect(
+      signUp({
+        email: 'person@example.test',
+        password: 'secret',
+        schoolId: 'school-1',
+        username: 'person',
+        inviteCode: '123ABC',
+      }),
+    ).rejects.toMatchObject({
+      code: 'AccessCodeWrong',
+      message: ACCESS_CODE_REJECTED_MESSAGE,
+    })
+  })
+
+  it('does not downgrade an explicitly expired universal code to trial-only', async () => {
+    fetchMock.mockResolvedValueOnce(
+      response({code: 'CH002', message: 'CHAPCHAP_ACCESS_CODE_EXPIRED'}, 400),
+    )
+
+    await expect(
+      signUp({
+        email: 'person@example.test',
+        password: 'secret',
+        schoolId: 'school-1',
+        username: 'person',
+        inviteCode: '123ABC',
+      }),
+    ).rejects.toMatchObject({
+      code: 'AccessCodeExpired',
+      message: ACCESS_CODE_EXPIRED_MESSAGE,
+    })
+  })
+
   it('reads an empty redeem result as a rejected code', async () => {
     const guestUser = {
       id: '33333333-3333-4333-8333-333333333333',
@@ -381,6 +520,46 @@ describe('Supabase auth client', () => {
       'https://test.supabase.co/rest/v1/rpc/chapchap_guest_redeem',
     ])
   })
+
+  it.each([
+    {
+      failureCode: 'wrong_school',
+      message: ACCESS_CODE_WRONG_SCHOOL_MESSAGE,
+    },
+    {failureCode: 'expired_code', message: ACCESS_CODE_EXPIRED_MESSAGE},
+  ])(
+    'keeps the guest $failureCode response specific',
+    async ({failureCode, message}) => {
+      const guestUser = {
+        id: '33333333-3333-4333-8333-333333333333',
+        is_anonymous: true,
+      }
+      fetchMock
+        .mockResolvedValueOnce(
+          response({
+            access_token: validJwt,
+            refresh_token: 'guest-refresh',
+            user: guestUser,
+          }),
+        )
+        .mockResolvedValueOnce(
+          response([
+            {
+              granted: false,
+              locked: false,
+              failure_code: failureCode,
+            },
+          ]),
+        )
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+
+      await expect(
+        signInAsGuest({schoolId: 'school-1', code: 'access-code'}),
+      ).rejects.toThrow(message)
+
+      warn.mockRestore()
+    },
+  )
 
   it('answers the fifth wrong code with the lockout itself', async () => {
     const guestUser = {

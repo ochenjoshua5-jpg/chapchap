@@ -2,13 +2,11 @@
  * ChapChap school access codes.
  *
  * Codes are short PINs such as `123abc`, stored server-side as
- * `sha256(lowercase(code))` (see migration 001's signup trigger and
- * `chapchap_guest_redeem` in migration 009). Nothing on the server trims or
- * case-folds what the app sends, so every code must be normalised exactly once,
- * at the edge, before it is put on the wire.
- *
- * This module is the only place allowed to do that. It deliberately has no
- * imports so both the engine (node-side tests) and the UI can use it.
+ * `sha256(lowercase(code))`. The client normalises before sending and the
+ * database independently applies the same rule in
+ * `chapchap_normalize_code` (migration 012), so direct API callers cannot
+ * bypass it. This module is the shared client-side normalizer; it deliberately
+ * has no imports so the engine and UI can both use it.
  */
 
 /**
@@ -22,7 +20,15 @@ export function normalizeAccessCode(raw: string): string {
 
 /** Shown when the school does not recognise the code the visitor typed. */
 export const ACCESS_CODE_REJECTED_MESSAGE =
-  'That school access code was not accepted. Check it and try again.'
+  'That access code is incorrect. Check it with your school and try again.'
+
+/** Shown when the supplied code is valid but belongs to another school. */
+export const ACCESS_CODE_WRONG_SCHOOL_MESSAGE =
+  'That code belongs to a different school. Select the school it was issued for.'
+
+/** Shown when the matching school code has passed its configured expiry. */
+export const ACCESS_CODE_EXPIRED_MESSAGE =
+  'That access code has expired. Ask your school for a current code.'
 
 /** Shown when the field was submitted without a code. */
 export const ACCESS_CODE_REQUIRED_MESSAGE = 'Enter your school access code.'

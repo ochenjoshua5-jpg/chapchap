@@ -1,8 +1,10 @@
 import {isValidDid, isValidHandle} from '@atproto/syntax'
 
 import {
+  ACCESS_CODE_EXPIRED_MESSAGE,
   ACCESS_CODE_LOCKED_MESSAGE,
   ACCESS_CODE_REJECTED_MESSAGE,
+  ACCESS_CODE_WRONG_SCHOOL_MESSAGE,
 } from '#/lib/accessCode'
 import {createAuthRouter, describeAuthFailure, didForUser} from './auth'
 import {jsonResponse} from './http'
@@ -190,12 +192,32 @@ describe('friendly auth failures', () => {
       message: 'Wrong email or password.',
     },
     {
-      name: 'duplicate account',
+      name: 'duplicate email account',
       status: 422,
       body: {error_code: 'user_already_exists', msg: 'User already registered'},
       nsid: 'com.atproto.server.createAccount',
       code: 'AccountExists',
       message: 'An account with this email already exists. Try signing in.',
+    },
+    {
+      name: 'duplicate username',
+      status: 500,
+      body: {code: 'CH004', message: 'CHAPCHAP_USERNAME_TAKEN'},
+      nsid: 'com.atproto.server.createAccount',
+      code: 'UsernameTaken',
+      message: 'That username is already taken. Choose another one.',
+    },
+    {
+      name: 'duplicate handle constraint',
+      status: 500,
+      body: {
+        code: '23505',
+        message:
+          'duplicate key value violates unique constraint "chapchap_profiles_handle_key"',
+      },
+      nsid: 'com.atproto.server.createAccount',
+      code: 'UsernameTaken',
+      message: 'That username is already taken. Choose another one.',
     },
     {
       name: 'unconfirmed email',
@@ -212,7 +234,33 @@ describe('friendly auth failures', () => {
       nsid: 'com.atproto.server.createAccount',
       code: 'InvalidAccessCode',
       message:
-        'That school access code was not accepted. Check it and try again.',
+        'That access code is incorrect. Check it with your school and try again.',
+    },
+    {
+      name: 'explicit wrong access code',
+      status: 400,
+      body: {code: 'CH001', message: 'CHAPCHAP_ACCESS_CODE_WRONG'},
+      nsid: 'com.atproto.server.createAccount',
+      code: 'AccessCodeWrong',
+      message: ACCESS_CODE_REJECTED_MESSAGE,
+    },
+    {
+      name: 'wrong school access code',
+      status: 400,
+      body: {code: 'CH003', message: 'CHAPCHAP_ACCESS_CODE_WRONG_SCHOOL'},
+      nsid: 'com.atproto.server.createAccount',
+      code: 'WrongSchool',
+      message:
+        'That code belongs to a different school. Select the school it was issued for.',
+    },
+    {
+      name: 'expired access code',
+      status: 400,
+      body: {code: 'CH002', message: 'CHAPCHAP_ACCESS_CODE_EXPIRED'},
+      nsid: 'com.atproto.server.createAccount',
+      code: 'AccessCodeExpired',
+      message:
+        'That access code has expired. Ask your school for a current code.',
     },
     {
       name: 'weak password',
@@ -335,6 +383,21 @@ describe('friendly auth failures', () => {
 })
 
 describe('describeAuthFailure', () => {
+  it('keeps duplicate email and username failures distinct', () => {
+    const duplicateEmail = describeAuthFailure(422, {
+      error_code: 'user_already_exists',
+      msg: 'User already registered',
+    })
+    const duplicateUsername = describeAuthFailure(500, {
+      code: 'CH004',
+      message: 'CHAPCHAP_USERNAME_TAKEN',
+    })
+
+    expect(duplicateEmail.code).toBe('AccountExists')
+    expect(duplicateUsername.code).toBe('UsernameTaken')
+    expect(duplicateUsername.message).not.toContain('email already exists')
+  })
+
   it('maps the code-guessing lockout to its own line', () => {
     expect(
       describeAuthFailure(400, {

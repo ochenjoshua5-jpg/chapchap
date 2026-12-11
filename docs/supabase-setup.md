@@ -103,10 +103,23 @@ code)`, used by guest redemption, enrollment and the signup trigger:
 * the universal code needs a real school, but never a per-school code;
 * a school's own `invite_code_hash` still works and is still optional;
 * every refusal is recorded in `chapchap_code_attempts` with a `reason`
-  (`no_school`, `empty_code`, `wrong_code`), so a support question can be
-  answered without logging the code that was typed;
+  (`no_school`, `empty_code`, `wrong_code`, `wrong_school`, or `expired_code`),
+  so a support question can be answered without logging the code that was typed;
 * the 010/011 guess limit is unchanged — five wrong codes in 15 minutes still
   lock the session out, universal code included.
+
+After migrations 001–013, apply `016_chapchap_signup_feedback.sql`. It defines
+when a specific message is truthful. A school code is expired only when its hash is still stored and its
+`invite_code_expires_at` is at or before the current time; `NULL` means no
+scheduled expiry. The universal code uses the same rule with
+`chapchap_access_config.universal_code_expires_at`. A live code hash owned by a
+different school is `wrong_school`. Active matches for the selected school or
+the enabled universal code win; a disabled/revoked code without an expiry and
+an unknown code remain `wrong_code`. The signup trigger returns stable SQLSTATEs
+`CH001` (wrong), `CH002` (expired), `CH003` (wrong school), and `CH004`
+(username taken), paired with `CHAPCHAP_*` message markers. Supabase Auth's
+email-collision response remains GoTrue's `user_already_exists`, so the client
+can show “Sign in instead” only for an email collision.
 
 One deployment detail: an app built before migration 012 was applied still
 recognises the universal code. If the database answers "not accepted" for it, the
@@ -118,9 +131,9 @@ never taken.
 
 ### School access codes
 
-Access codes are short PINs such as `123abc`. A school row stores only `sha256(lowercase(code))` — see the signup triggers in `001_chapchap.sql`/`003_chapchap_signup.sql` and `chapchap_guest_redeem` in `009_chapchap_guest_access.sql` — and the server never trims or case-folds what the app sends. The app therefore normalises the code exactly once, in `normalizeAccessCode` (`trim().toLowerCase()`) in `src/lib/accessCode.ts`, on every path that sends one: signup (`signUp`/`createAccount`) and the guest redeem RPC. Provision codes in lowercase, and do not add trimming or lowercasing anywhere else — a code that reaches the server with stray spaces or capitals will not match the stored hash. The student-facing messages (`That school access code was not accepted. Check it and try again.`, `Enter your school access code.` and `Too many attempts. Wait 15 minutes, then try again.`) live in the same module.
+Access codes are short PINs such as `123abc`, stored as `sha256(lowercase(code))`. The app normalises each code in `normalizeAccessCode` (`trim().toLowerCase()`) before sending it; the database independently applies the same rule in `chapchap_normalize_code` (migration 012). The student-facing messages for an incorrect code, a code for another school, an expired code, an empty field, and the attempt lockout live in `src/lib/accessCode.ts`. Expiry is opt-in: provision a code hash and its timestamp together, for example by setting `invite_code_expires_at` on `chapchap_schools`; leaving it `NULL` means the code has no scheduled expiry. The universal code uses `universal_code_expires_at` on `chapchap_access_config`. Never expose the hashes or an admin credential to the app.
 
-Guessing is limited per session by migrations 010 and 011: four wrong codes are answered `That school access code was not accepted. Check it and try again.`, the fifth is answered `Too many attempts. Wait 15 minutes, then try again.`, and the session stays locked out of `chapchap_guest_redeem` and `chapchap_enroll` for the rest of the 15-minute window, even with the right code; a success resets the count. The guest form keeps one anonymous user for repeated attempts (`pendingGuest` in `src/chapchap-engine/auth-client.ts`) precisely so the budget is spent rather than reset — every attempt has to count against the same identity, or the limit is unreachable from the UI. That is only the first layer. **Anonymous users are cheap to create**, and nothing stops a script from minting a new one per guess, so the second layer is Supabase's own per-IP anonymous sign-in limit under **Authentication → Rate Limits** (and its signup/email limits for the account path), which must be left at a sane value: together with the 7-day grant and the code length, that is what makes bulk guessing impractical. Neither layer replaces provisioning long, random per-school codes.
+Guessing is limited per session by migrations 010 and 011: each failure is recorded, the fifth is answered `Too many attempts. Wait 15 minutes, then try again.`, and the session stays locked out of `chapchap_guest_redeem` and `chapchap_enroll` for the rest of the 15-minute window, even with the right code; a success resets the count. Migration 016 keeps wrong-code, expired-code, and wrong-school outcomes distinct in the RPC answer while still returning normally so the attempt survives. The guest form keeps one anonymous user for repeated attempts (`pendingGuest` in `src/chapchap-engine/auth-client.ts`) precisely so the budget is spent rather than reset — every attempt has to count against the same identity, or the limit is unreachable from the UI. That is only the first layer. **Anonymous users are cheap to create**, and nothing stops a script from minting a new one per guess, so the second layer is Supabase's own per-IP anonymous sign-in limit under **Authentication → Rate Limits** (and its signup/email limits for the account path), which must be left at a sane value: together with the 7-day grant and the code length, that is what makes bulk guessing impractical. Neither layer replaces provisioning long, random per-school codes.
 
 RLS is enabled and policies/grants are created by these migrations. Do not disable RLS to make the client work. In particular, the school invite-code hash is not publicly readable. The initial school rows have no invite-code hash; an authorized administrator must provision an invite code through a trusted server-side/admin process before new-user enrollment will succeed. Never expose the admin credential or invite-code hash to the app. `scripts/seed-dev.mjs` is a privileged **development-only** seeder requiring `SUPABASE_SERVICE_KEY` in the shell; it bypasses RLS, creates sample admin users, and prints generated passwords. Only consider it against a confirmed disposable development project, and do not put its service key in any `EXPO_PUBLIC_*` variable or client `.env` file.
 
