@@ -2,8 +2,8 @@ import {useQuery} from '@tanstack/react-query'
 
 import {resolveShortLink} from '#/lib/link-meta/resolve-short-link'
 import {parseStarterPackUri} from '#/lib/strings/starter-pack'
-import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 import {STALE} from '#/state/queries/index'
+import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 
 const ROOT_URI = 'https://chapchap.app/'
 

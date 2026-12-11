@@ -1,12 +1,12 @@
 import {useCallback} from 'react'
 import {View} from 'react-native'
-import {Trans, useLingui} from '@lingui/react/macro'
+import {Trans} from '@lingui/react/macro'
 import {useNavigation} from '@react-navigation/native'
+
 import {
   type CommonNavigatorParams,
   type NavigationProp,
 } from '#/lib/routes/types'
-
 import {
   SectionHeading,
   usePeopleEmptyCopy,
@@ -15,13 +15,13 @@ import {
 } from '#/state/queries/chapchap-people'
 import {createFollowingFeedSourceInfo} from '#/state/queries/feed'
 import {useSession} from '#/state/session'
+import {PostFeed} from '#/view/com/posts/PostFeed'
+import {ProfileCardWithFollowBtn} from '#/view/com/profile/ProfileCard'
+import {MainScrollProvider} from '#/view/com/util/MainScrollProvider'
 import {atoms as a, useTheme} from '#/alf'
 import * as Layout from '#/components/Layout'
 import {Text} from '#/components/Typography'
 import {FeedFeedbackProvider, useFeedFeedback} from '#/features/feedFeedback'
-import {PostFeed} from '#/view/com/posts/PostFeed'
-import {ProfileCardWithFollowBtn} from '#/view/com/profile/ProfileCard'
-import {MainScrollProvider} from '#/view/com/util/MainScrollProvider'
 
 /**
  * Explore, on this backend.
@@ -66,7 +66,9 @@ function ExploreHeader() {
   return (
     <View>
       <SectionHeading>
-        <Trans>People to follow</Trans>
+        <Text>
+          <Trans>People to follow</Trans>
+        </Text>
       </SectionHeading>
       {isLoading ? (
         <View style={[a.px_xl, a.py_lg]}>

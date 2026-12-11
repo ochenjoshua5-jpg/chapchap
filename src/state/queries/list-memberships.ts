@@ -11,12 +11,12 @@ import {
 } from '@tanstack/react-query'
 
 import {UnsupportedFeatureError} from '#/lib/errors'
-import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 import {
   RQKEY as LIST_MEMBERS_RQKEY,
   RQKEY_ALL as LIST_MEMBERS_ALL_RQKEY,
 } from '#/state/queries/list-members'
 import {usePdsClient, useSession} from '#/state/session'
+import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 import {app} from '#/lexicons'
 import type * as bsky from '#/types/bsky'
 import {RQKEY_WITH_MEMBERSHIP as STARTER_PACKS_WITH_MEMBERSHIPS_RKEY} from './actor-starter-packs'

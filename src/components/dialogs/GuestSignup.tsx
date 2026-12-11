@@ -1,6 +1,5 @@
 import {useCallback, useEffect} from 'react'
 import {View} from 'react-native'
-import {msg} from '@lingui/core/macro'
 import {Trans, useLingui} from '@lingui/react/macro'
 
 import {GUEST_READ_ONLY_MESSAGE} from '#/lib/constants'

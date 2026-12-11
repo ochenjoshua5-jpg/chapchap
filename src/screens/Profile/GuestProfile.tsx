@@ -1,13 +1,13 @@
 import {View} from 'react-native'
 import {Trans, useLingui} from '@lingui/react/macro'
 
-import {useLoggedOutViewControls} from '#/state/shell/logged-out'
 import {useSession, useSessionApi} from '#/state/session'
+import {useLoggedOutViewControls} from '#/state/shell/logged-out'
 import {UserAvatar} from '#/view/com/util/UserAvatar'
 import {atoms as a, useTheme} from '#/alf'
 import {Button, ButtonText} from '#/components/Button'
-import {Text} from '#/components/Typography'
 import * as Layout from '#/components/Layout'
+import {Text} from '#/components/Typography'
 
 /**
  * The profile route for a guest session.
