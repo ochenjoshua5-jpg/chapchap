@@ -22,37 +22,37 @@ export class MultipartUploadError extends Error {
  * exports typed for existing callers, but fail locally instead of sending an
  * unsupported XRPC request.
  */
-export async function startUpload(_args: {
+export function startUpload(_args: {
   token: string
   video: {size: number; mimeType: string}
   name: string
   signal: AbortSignal
 }): Promise<StartUploadResponse> {
-  throw videoUploadUnavailable()
+  return Promise.reject(videoUploadUnavailable())
 }
 
-export async function finishUpload(
+export function finishUpload(
   _jobId: string,
   _token: string,
   _signal: AbortSignal,
 ): Promise<FinishUploadResponse> {
-  throw videoUploadUnavailable()
+  return Promise.reject(videoUploadUnavailable())
 }
 
-export async function getUploadStatus(
+export function getUploadStatus(
   _jobId: string,
   _token: string,
   _signal?: AbortSignal,
 ): Promise<UploadStatusResponse> {
-  throw videoUploadUnavailable()
+  return Promise.reject(videoUploadUnavailable())
 }
 
-export async function abortUpload(
+export function abortUpload(
   _jobId: string,
   _token: string,
   _signal?: AbortSignal,
 ): Promise<AbortUploadResponse> {
-  throw videoUploadUnavailable()
+  return Promise.reject(videoUploadUnavailable())
 }
 
 export function completedStatus(status: UploadStatusResponse) {

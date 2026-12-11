@@ -8,12 +8,12 @@ import {type app} from '#/lexicons'
  * The ChapChap engine does not yet provide a video upload service. Preserve the
  * multipart API's type contract while failing before token minting or I/O.
  */
-export async function uploadVideoMultipart(_options: {
+export function uploadVideoMultipart(_options: {
   video: CompressedVideo
   client: Client
   dispatchUrl: string | URL
   setProgress: (progress: number) => void
   signal: AbortSignal
 }): Promise<app.bsky.video.defs.JobStatus> {
-  throw videoUploadUnavailable()
+  return Promise.reject(videoUploadUnavailable())
 }

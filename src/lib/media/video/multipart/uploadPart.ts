@@ -6,7 +6,5 @@ export function createUploadPart(
   _jobId: string,
   _getToken: (forceRefresh?: boolean) => Promise<string>,
 ): UploadPartFn {
-  return async _args => {
-    throw videoUploadUnavailable()
-  }
+  return _args => Promise.reject(videoUploadUnavailable())
 }

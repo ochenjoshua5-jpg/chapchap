@@ -6,7 +6,7 @@ import {videoUploadUnavailable} from '#/lib/media/video/unavailable'
 import {type app} from '#/lexicons'
 
 /** Fail locally until the ChapChap engine has a video upload backend. */
-export async function uploadVideo(_options: {
+export function uploadVideo(_options: {
   video: CompressedVideo
   client: Client
   /** The account's PDS/dispatch URL, retained for compatibility with callers. */
@@ -15,5 +15,5 @@ export async function uploadVideo(_options: {
   signal: AbortSignal
   i18n: I18n
 }): Promise<app.bsky.video.defs.JobStatus> {
-  throw videoUploadUnavailable()
+  return Promise.reject(videoUploadUnavailable())
 }
