@@ -1528,8 +1528,8 @@ msgid "Accept this language suggestion"
 msgstr ""
 
 #: src/components/forms/AccessCodeField.tsx:45
-#: src/screens/Login/ChapChapLoginForm.tsx:601
-#: src/screens/Login/ChapChapLoginForm.tsx:665
+#: src/screens/Login/ChapChapLoginForm.tsx:630
+#: src/screens/Login/ChapChapLoginForm.tsx:701
 msgid "Access code"
 msgstr "Access code"
 
@@ -1582,11 +1582,11 @@ msgctxt "toast"
 msgid "Account followed"
 msgstr ""
 
-#: src/lib/strings/errors.ts:72
+#: src/lib/strings/errors.ts:77
 msgid "Account has been suspended"
 msgstr ""
 
-#: src/lib/strings/errors.ts:75
+#: src/lib/strings/errors.ts:80
 msgid "Account is deactivated"
 msgstr ""
 
@@ -2126,15 +2126,15 @@ msgstr ""
 msgid "Allows access to direct messages"
 msgstr ""
 
-#: src/screens/Login/ForgotPasswordForm.tsx:139
-#: src/screens/Login/ForgotPasswordForm.tsx:141
+#: src/screens/Login/ForgotPasswordForm.tsx:135
+#: src/screens/Login/ForgotPasswordForm.tsx:137
 #: src/screens/Settings/components/ChangePasswordDialog.tsx:231
 #: src/screens/Settings/components/ChangePasswordDialog.tsx:237
 msgid "Already have a code?"
 msgstr ""
 
-#: src/screens/Login/ChapChapLoginForm.tsx:632
-#: src/screens/Login/ChapChapLoginForm.tsx:696
+#: src/screens/Login/ChapChapLoginForm.tsx:672
+#: src/screens/Login/ChapChapLoginForm.tsx:732
 msgid "Already have an account?"
 msgstr ""
 
@@ -2664,8 +2664,8 @@ msgstr "Ask apps to hide my posts from algorithmic recommendations"
 msgid "Ask your school for your code"
 msgstr "Ask your school for your code"
 
-#: src/screens/Login/ChapChapLoginForm.tsx:606
-#: src/screens/Login/ChapChapLoginForm.tsx:670
+#: src/screens/Login/ChapChapLoginForm.tsx:635
+#: src/screens/Login/ChapChapLoginForm.tsx:706
 msgid "Ask your school for your code."
 msgstr "Ask your school for your code."
 
@@ -2674,7 +2674,7 @@ msgstr "Ask your school for your code."
 msgid "Assign topic for algo"
 msgstr ""
 
-#: src/screens/Login/ChapChapLoginForm.tsx:578
+#: src/screens/Login/ChapChapLoginForm.tsx:607
 msgid "At least {MIN_PASSWORD_LENGTH} characters."
 msgstr "At least {MIN_PASSWORD_LENGTH} characters."
 
@@ -2774,10 +2774,10 @@ msgstr ""
 msgid "Back to Chats"
 msgstr ""
 
-#: src/screens/Login/ChapChapLoginForm.tsx:338
-#: src/screens/Login/ChapChapLoginForm.tsx:344
-#: src/screens/Login/ChapChapLoginForm.tsx:363
-#: src/screens/Login/ChapChapLoginForm.tsx:369
+#: src/screens/Login/ChapChapLoginForm.tsx:367
+#: src/screens/Login/ChapChapLoginForm.tsx:373
+#: src/screens/Login/ChapChapLoginForm.tsx:392
+#: src/screens/Login/ChapChapLoginForm.tsx:398
 msgid "Back to sign in"
 msgstr "Back to sign in"
 
@@ -3264,6 +3264,10 @@ msgstr "By <0>{ownerDisplayName}</0>"
 msgid "By clicking \"Continue\" you acknowledge that you understand and agree to these updates."
 msgstr ""
 
+#: src/view/com/auth/NativeSplashScreen.tsx:226
+msgid "By continuing, you agree to our <0>Terms</0> and <1>Privacy Policy</1>."
+msgstr "By continuing, you agree to our <0>Terms</0> and <1>Privacy Policy</1>."
+
 #: src/components/contacts/screens/PhoneInput.tsx:297
 msgid "By continuing, you consent to this use. You may change your mind any time by visiting settings. <0>Learn more</0>"
 msgstr ""
@@ -3673,8 +3677,8 @@ msgstr "Check for updates"
 msgid "Check my status"
 msgstr ""
 
-#: src/screens/Login/ChapChapLoginForm.tsx:334
-#: src/screens/Login/ChapChapLoginForm.tsx:359
+#: src/screens/Login/ChapChapLoginForm.tsx:363
+#: src/screens/Login/ChapChapLoginForm.tsx:388
 msgid "Check your email"
 msgstr "Check your email"
 
@@ -3686,11 +3690,11 @@ msgstr ""
 msgid "Child Sexual Abuse Material (CSAM)"
 msgstr ""
 
-#: src/screens/Login/ChapChapLoginForm.tsx:259
+#: src/screens/Login/ChapChapLoginForm.tsx:288
 msgid "Choose a password."
 msgstr "Choose a password."
 
-#: src/screens/Login/ChapChapLoginForm.tsx:252
+#: src/screens/Login/ChapChapLoginForm.tsx:281
 msgid "Choose a username."
 msgstr "Choose a username."
 
@@ -3763,14 +3767,14 @@ msgstr ""
 msgid "Choose your password"
 msgstr ""
 
-#: src/screens/Login/ChapChapLoginForm.tsx:592
-#: src/screens/Login/ChapChapLoginForm.tsx:656
+#: src/screens/Login/ChapChapLoginForm.tsx:621
+#: src/screens/Login/ChapChapLoginForm.tsx:692
 #: src/screens/Login/components/SchoolPickerDialog.tsx:107
 msgid "Choose your school"
 msgstr "Choose your school"
 
-#: src/screens/Login/ChapChapLoginForm.tsx:212
-#: src/screens/Login/ChapChapLoginForm.tsx:264
+#: src/screens/Login/ChapChapLoginForm.tsx:241
+#: src/screens/Login/ChapChapLoginForm.tsx:293
 msgid "Choose your school."
 msgstr "Choose your school."
 
@@ -3993,6 +3997,11 @@ msgstr ""
 msgid "Close scanner"
 msgstr "Close scanner"
 
+#: src/view/com/auth/WelcomeAuthSheetContent.native.tsx:53
+#: src/view/com/auth/WelcomeAuthSheetContent.web.tsx:30
+msgid "Close sign in"
+msgstr "Close sign in"
+
 #: src/screens/Messages/components/RequestStatus.tsx:83
 msgid "Close the incoming requests banner"
 msgstr "Close the incoming requests banner"
@@ -4106,11 +4115,15 @@ msgstr ""
 msgid "Confirmation code"
 msgstr ""
 
-#: src/screens/Login/ForgotPasswordForm.tsx:125
+#: src/view/com/auth/NativeSplashScreen.tsx:110
+msgid "Connect • Share • Belong"
+msgstr "Connect • Share • Belong"
+
+#: src/screens/Login/ForgotPasswordForm.tsx:126
 msgid "Connecting to service…"
 msgstr "Connecting to service…"
 
-#: src/screens/Login/ForgotPasswordForm.tsx:131
+#: src/screens/Login/ForgotPasswordForm.tsx:130
 msgid "Connecting…"
 msgstr "Connecting…"
 
@@ -4251,8 +4264,8 @@ msgstr ""
 msgid "Continue as {0} (currently signed in)"
 msgstr ""
 
-#: src/screens/Login/ChapChapLoginForm.tsx:686
-#: src/screens/Login/ChapChapLoginForm.tsx:690
+#: src/screens/Login/ChapChapLoginForm.tsx:722
+#: src/screens/Login/ChapChapLoginForm.tsx:726
 msgid "Continue as guest"
 msgstr "Continue as guest"
 
@@ -4613,6 +4626,10 @@ msgstr "Couldn’t open {label}"
 msgid "Couldn’t open Instagram"
 msgstr "Couldn’t open Instagram"
 
+#: src/screens/Login/ChapChapLoginForm.tsx:187
+msgid "Couldn't reach ChapChap. Check your connection and try again."
+msgstr "Couldn't reach ChapChap. Check your connection and try again."
+
 #: src/features/postImage/PostImageScreen.tsx:297
 msgid "Couldn’t save the image"
 msgstr "Couldn’t save the image"
@@ -4695,20 +4712,21 @@ msgstr "Create a Starter Pack for me"
 #: src/components/SignedOutFeedPane.tsx:100
 #: src/components/WelcomeModal.tsx:175
 #: src/components/WelcomeModal.tsx:183
-#: src/screens/Login/ChapChapLoginForm.tsx:472
-#: src/screens/Login/ChapChapLoginForm.tsx:478
-#: src/screens/Login/ChapChapLoginForm.tsx:622
-#: src/screens/Login/ChapChapLoginForm.tsx:626
+#: src/screens/Login/ChapChapLoginForm.tsx:501
+#: src/screens/Login/ChapChapLoginForm.tsx:507
+#: src/screens/Login/ChapChapLoginForm.tsx:662
+#: src/screens/Login/ChapChapLoginForm.tsx:666
 #: src/screens/Messages/JoinRequest.tsx:314
 #: src/screens/Signup/index.tsx:139
-#: src/view/com/auth/NativeSplashScreen.tsx:145
-#: src/view/com/auth/SplashScreen.web.tsx:115
+#: src/view/com/auth/NativeSplashScreen.tsx:154
+#: src/view/com/auth/NativeSplashScreen.tsx:165
+#: src/view/com/auth/SplashScreen.web.tsx:117
 #: src/view/shell/bottom-bar/BottomBar.tsx:358
 #: src/view/shell/bottom-bar/BottomBar.tsx:362
 #: src/view/shell/bottom-bar/BottomBarWeb.tsx:261
 #: src/view/shell/bottom-bar/BottomBarWeb.tsx:266
-#: src/view/shell/NavSignupCard.tsx:49
 #: src/view/shell/NavSignupCard.tsx:54
+#: src/view/shell/NavSignupCard.tsx:59
 msgid "Create account"
 msgstr ""
 
@@ -4762,8 +4780,7 @@ msgid "Create moderation list"
 msgstr ""
 
 #: src/screens/Messages/JoinRequest.tsx:308
-#: src/view/com/auth/NativeSplashScreen.tsx:126
-#: src/view/com/auth/SplashScreen.web.tsx:107
+#: src/view/com/auth/SplashScreen.web.tsx:109
 msgid "Create new account"
 msgstr ""
 
@@ -4791,7 +4808,7 @@ msgstr "Create Starter Pack"
 msgid "Create user list"
 msgstr ""
 
-#: src/screens/Login/ChapChapLoginForm.tsx:523
+#: src/screens/Login/ChapChapLoginForm.tsx:552
 #: src/screens/Login/index.tsx:156
 msgid "Create your account"
 msgstr "Create your account"
@@ -5311,8 +5328,8 @@ msgstr ""
 #: src/components/contacts/components/InviteInfo.tsx:79
 #: src/components/contacts/screens/ViewMatches.tsx:403
 #: src/components/contacts/screens/ViewMatches.tsx:420
-#: src/components/dialogs/BirthDateSettings.tsx:193
-#: src/components/dialogs/BirthDateSettings.tsx:200
+#: src/components/dialogs/BirthDateSettings.tsx:191
+#: src/components/dialogs/BirthDateSettings.tsx:198
 #: src/components/dialogs/EmailDialog/screens/Verify.tsx:195
 #: src/components/dialogs/EmailDialog/screens/Verify.tsx:200
 #: src/components/dialogs/LanguageSelectDialog.tsx:327
@@ -5330,8 +5347,8 @@ msgstr ""
 #: src/screens/Login/components/HostingProviderDialog.tsx:255
 #: src/screens/Login/components/SchoolPickerDialog.tsx:88
 #: src/screens/Login/components/SchoolPickerDialog.tsx:90
-#: src/screens/Login/components/SchoolPickerDialog.tsx:158
 #: src/screens/Login/components/SchoolPickerDialog.tsx:160
+#: src/screens/Login/components/SchoolPickerDialog.tsx:162
 #: src/screens/ModerationInbox/components/AccountStatus.tsx:192
 #: src/screens/Onboarding/StepProfile/index.tsx:355
 #: src/screens/Onboarding/StepProfile/index.tsx:358
@@ -5461,7 +5478,7 @@ msgstr "e.g. they/them"
 msgid "e.g. Users that repeatedly reply with ads."
 msgstr ""
 
-#: src/screens/Notifications/components/PageList.tsx:538
+#: src/screens/Notifications/components/PageList.tsx:544
 msgctxt "Notifications section header"
 msgid "Earlier"
 msgstr "Earlier"
@@ -5627,9 +5644,9 @@ msgstr ""
 
 #. Share target that opens the email app
 #: src/components/ShareDialog/SharePlatformIcon.tsx:194
-#: src/screens/Login/ChapChapLoginForm.tsx:391
-#: src/screens/Login/ChapChapLoginForm.tsx:492
-#: src/screens/Login/ChapChapLoginForm.tsx:552
+#: src/screens/Login/ChapChapLoginForm.tsx:420
+#: src/screens/Login/ChapChapLoginForm.tsx:521
+#: src/screens/Login/ChapChapLoginForm.tsx:581
 #: src/screens/Settings/AccountSettings.tsx:69
 #: src/screens/Signup/StepInfo/index.tsx:228
 msgid "Email"
@@ -5797,7 +5814,7 @@ msgstr ""
 msgid "Enter a password"
 msgstr ""
 
-#: src/screens/Login/ChapChapLoginForm.tsx:180
+#: src/screens/Login/ChapChapLoginForm.tsx:209
 msgid "Enter a valid email address."
 msgstr "Enter a valid email address."
 
@@ -5824,7 +5841,7 @@ msgstr ""
 msgid "Enter the domain you want to use"
 msgstr ""
 
-#: src/screens/Login/ChapChapLoginForm.tsx:488
+#: src/screens/Login/ChapChapLoginForm.tsx:517
 msgid "Enter the email you signed up with and we'll send you a link to choose a new password."
 msgstr "Enter the email you signed up with and we'll send you a link to choose a new password."
 
@@ -5832,7 +5849,7 @@ msgstr "Enter the email you signed up with and we'll send you a link to choose a
 msgid "Enter the email you signed up with and we'll send you a reset link."
 msgstr "Enter the email you signed up with and we'll send you a reset link."
 
-#: src/screens/Login/ChapChapLoginForm.tsx:234
+#: src/screens/Login/ChapChapLoginForm.tsx:263
 msgid "Enter the email you signed up with."
 msgstr "Enter the email you signed up with."
 
@@ -5848,8 +5865,8 @@ msgstr ""
 msgid "Enter your email address"
 msgstr ""
 
-#: src/screens/Login/ChapChapLoginForm.tsx:189
-#: src/screens/Login/ChapChapLoginForm.tsx:257
+#: src/screens/Login/ChapChapLoginForm.tsx:218
+#: src/screens/Login/ChapChapLoginForm.tsx:286
 msgid "Enter your email address."
 msgstr "Enter your email address."
 
@@ -5857,7 +5874,7 @@ msgstr "Enter your email address."
 msgid "Enter your password"
 msgstr ""
 
-#: src/screens/Login/ChapChapLoginForm.tsx:191
+#: src/screens/Login/ChapChapLoginForm.tsx:220
 msgid "Enter your password."
 msgstr "Enter your password."
 
@@ -6039,12 +6056,16 @@ msgstr ""
 
 #: src/components/WelcomeModal.tsx:204
 #: src/components/WelcomeModal.tsx:212
-#: src/screens/Login/ChapChapLoginForm.tsx:455
-#: src/screens/Login/ChapChapLoginForm.tsx:463
+#: src/screens/Login/ChapChapLoginForm.tsx:484
+#: src/screens/Login/ChapChapLoginForm.tsx:492
+#: src/view/com/auth/NativeSplashScreen.tsx:202
+#: src/view/com/auth/NativeSplashScreen.tsx:213
+#: src/view/com/auth/SplashScreen.web.tsx:123
+#: src/view/com/auth/SplashScreen.web.tsx:129
 msgid "Explore with school code"
 msgstr "Explore with school code"
 
-#: src/screens/Login/ChapChapLoginForm.tsx:650
+#: src/screens/Login/ChapChapLoginForm.tsx:686
 #: src/screens/Login/index.tsx:158
 msgid "Explore your school"
 msgstr "Explore your school"
@@ -6652,8 +6673,8 @@ msgstr "Find and invite friends"
 msgid "Find Contacts"
 msgstr ""
 
-#: src/screens/Notifications/components/PageList.tsx:594
-#: src/screens/Notifications/components/PageList.tsx:599
+#: src/screens/Notifications/components/PageList.tsx:600
+#: src/screens/Notifications/components/PageList.tsx:605
 msgid "Find friends"
 msgstr "Find friends"
 
@@ -6678,7 +6699,7 @@ msgstr "Find people you know"
 msgid "Find posts, users, and feeds on Bluesky"
 msgstr ""
 
-#: src/screens/Notifications/components/PageList.tsx:588
+#: src/screens/Notifications/components/PageList.tsx:594
 msgid "Find some friends to start getting notifications!"
 msgstr "Find some friends to start getting notifications!"
 
@@ -6967,16 +6988,16 @@ msgstr ""
 msgid "Forget the noise"
 msgstr ""
 
-#: src/screens/Login/ChapChapLoginForm.tsx:429
+#: src/screens/Login/ChapChapLoginForm.tsx:458
 msgid "Forgot password"
 msgstr "Forgot password"
 
-#: src/screens/Login/index.tsx:212
-#: src/screens/Login/index.tsx:228
+#: src/screens/Login/index.tsx:214
+#: src/screens/Login/index.tsx:230
 msgid "Forgot Password"
 msgstr ""
 
-#: src/screens/Login/ChapChapLoginForm.tsx:435
+#: src/screens/Login/ChapChapLoginForm.tsx:464
 msgid "Forgot password?"
 msgstr "Forgot password?"
 
@@ -6984,6 +7005,10 @@ msgstr "Forgot password?"
 #: src/components/dialogs/nuxs/GroupChatsAnnouncement.tsx:147
 msgid "Four message bubbles representing a group chat. First message: \"Did you hear the news? Bluesky has group chats now!\" Second message: \"omg, no way\" Third message: \"Wow, 50 people in one chat!\" Fourth message: \"You can send invite links too!\""
 msgstr "Four message bubbles representing a group chat. First message: \"Did you hear the news? Bluesky has group chats now!\" Second message: \"omg, no way\" Third message: \"Wow, 50 people in one chat!\" Fourth message: \"You can send invite links too!\""
+
+#: src/view/com/auth/NativeSplashScreen.tsx:54
+msgid "Four smiling students looking at a phone together"
+msgstr "Four smiling students looking at a phone together"
 
 #: src/screens/Onboarding/StepFinished/ValuePropositionPager.shared.tsx:22
 msgid "Free your feed"
@@ -7227,8 +7252,8 @@ msgstr ""
 #: src/screens/VideoFeed/components/Header.tsx:166
 #: src/screens/VideoFeed/index.tsx:1356
 #: src/screens/VideoFeed/index.tsx:1360
-#: src/view/com/auth/LoggedOut.tsx:141
-#: src/view/com/auth/SplashScreen.web.tsx:52
+#: src/view/com/auth/LoggedOut.tsx:189
+#: src/view/com/auth/SplashScreen.web.tsx:54
 #: src/view/com/profile/ProfileFollowers.tsx:225
 #: src/view/com/profile/ProfileFollowers.tsx:226
 #: src/view/screens/NotFound.tsx:52
@@ -8245,7 +8270,7 @@ msgstr "Join request rescinded."
 msgid "Join your school on ChapChap"
 msgstr "Join your school on ChapChap"
 
-#: src/screens/Login/ChapChapLoginForm.tsx:524
+#: src/screens/Login/ChapChapLoginForm.tsx:553
 #: src/screens/Login/index.tsx:164
 msgid "Join your school's feed. It takes a minute."
 msgstr "Join your school's feed. It takes a minute."
@@ -8515,8 +8540,8 @@ msgstr ""
 msgid "Let me choose"
 msgstr ""
 
-#: src/screens/Login/index.tsx:213
-#: src/screens/Login/index.tsx:229
+#: src/screens/Login/index.tsx:215
+#: src/screens/Login/index.tsx:231
 msgid "Let's get your password reset!"
 msgstr ""
 
@@ -8524,7 +8549,7 @@ msgstr ""
 msgid "Let's go!"
 msgstr ""
 
-#: src/screens/Login/ChapChapLoginForm.tsx:539
+#: src/screens/Login/ChapChapLoginForm.tsx:568
 msgid "Letters, numbers and underscores only."
 msgstr "Letters, numbers and underscores only."
 
@@ -9751,7 +9776,7 @@ msgstr "New reply from <0/>"
 msgid "New Starter Pack"
 msgstr "New Starter Pack"
 
-#: src/screens/Login/ChapChapLoginForm.tsx:468
+#: src/screens/Login/ChapChapLoginForm.tsx:497
 msgid "New to ChapChap?"
 msgstr "New to ChapChap?"
 
@@ -9775,10 +9800,10 @@ msgstr ""
 #: src/components/contacts/screens/ViewMatches.tsx:418
 #: src/components/dms/AddMembersFlow.tsx:325
 #: src/components/dms/InitiateChatFlow.tsx:631
-#: src/screens/Login/ForgotPasswordForm.tsx:125
-#: src/screens/Login/ForgotPasswordForm.tsx:133
-#: src/screens/Login/SetNewPasswordForm.tsx:141
-#: src/screens/Login/SetNewPasswordForm.tsx:145
+#: src/screens/Login/ForgotPasswordForm.tsx:126
+#: src/screens/Login/ForgotPasswordForm.tsx:130
+#: src/screens/Login/SetNewPasswordForm.tsx:143
+#: src/screens/Login/SetNewPasswordForm.tsx:147
 #: src/screens/Onboarding/StepFinished/index.tsx:320
 #: src/screens/Onboarding/StepFinished/index.tsx:329
 #: src/screens/Settings/components/AddAppPasswordDialog.tsx:158
@@ -9867,7 +9892,7 @@ msgstr ""
 msgid "No feeds found. Try searching for something else."
 msgstr ""
 
-#: src/screens/Notifications/components/PageList.tsx:628
+#: src/screens/Notifications/components/PageList.tsx:634
 msgid "No followers to show yet"
 msgstr "No followers to show yet"
 
@@ -9942,12 +9967,12 @@ msgstr "No more posts or replies found in recent activity. Older posts are unava
 msgid "No name"
 msgstr ""
 
-#: src/screens/Notifications/components/PageList.tsx:625
+#: src/screens/Notifications/components/PageList.tsx:631
 msgid "No notifications from people you follow yet"
 msgstr "No notifications from people you follow yet"
 
-#: src/screens/Notifications/components/PageList.tsx:577
-#: src/screens/Notifications/components/PageList.tsx:622
+#: src/screens/Notifications/components/PageList.tsx:583
+#: src/screens/Notifications/components/PageList.tsx:628
 msgid "No notifications yet"
 msgstr "No notifications yet"
 
@@ -10017,7 +10042,7 @@ msgstr ""
 msgid "No recent GIFs yet. Pick one to see it here."
 msgstr "No recent GIFs yet. Pick one to see it here."
 
-#: src/screens/Notifications/components/PageList.tsx:631
+#: src/screens/Notifications/components/PageList.tsx:637
 msgid "No replies to show yet"
 msgstr "No replies to show yet"
 
@@ -10700,6 +10725,14 @@ msgstr "Opens a list of color themes for the QR card"
 msgid "Opens a list of people and chats to send it to"
 msgstr "Opens a list of people and chats to send it to"
 
+#: src/view/com/auth/SplashScreen.web.tsx:124
+msgid "Opens a read-only school-code form"
+msgstr "Opens a read-only school-code form"
+
+#: src/view/com/auth/NativeSplashScreen.tsx:203
+msgid "Opens a read-only school-code sign-in form"
+msgstr "Opens a read-only school-code sign-in form"
+
 #: src/screens/Log.tsx:74
 msgid "Opens additional details for a debug entry"
 msgstr ""
@@ -10737,8 +10770,7 @@ msgstr "Opens device gallery to select up to {MAX_GALLERY_IMAGES, plural, other 
 msgid "Opens flow to create a new Bluesky account"
 msgstr ""
 
-#: src/view/com/auth/NativeSplashScreen.tsx:128
-#: src/view/com/auth/SplashScreen.web.tsx:109
+#: src/view/com/auth/SplashScreen.web.tsx:111
 msgid "Opens flow to create a new ChapChap account"
 msgstr "Opens flow to create a new ChapChap account"
 
@@ -10746,8 +10778,7 @@ msgstr "Opens flow to create a new ChapChap account"
 msgid "Opens flow to sign in to your existing Bluesky account"
 msgstr ""
 
-#: src/view/com/auth/NativeSplashScreen.tsx:157
-#: src/view/com/auth/SplashScreen.web.tsx:123
+#: src/view/com/auth/SplashScreen.web.tsx:137
 msgid "Opens flow to sign in to your existing ChapChap account"
 msgstr "Opens flow to sign in to your existing ChapChap account"
 
@@ -10780,6 +10811,10 @@ msgstr ""
 msgid "Opens profile"
 msgstr "Opens profile"
 
+#: src/view/com/auth/NativeSplashScreen.tsx:155
+msgid "Opens the account creation sheet"
+msgstr "Opens the account creation sheet"
+
 #: src/screens/Settings/AboutSettings.tsx:290
 msgid "Opens the company website in your browser"
 msgstr "Opens the company website in your browser"
@@ -10800,6 +10835,10 @@ msgstr "Opens the invite friends sheet to share your profile"
 #: src/view/com/feeds/ComposerPrompt.tsx:162
 msgid "Opens the post composer"
 msgstr ""
+
+#: src/view/com/auth/NativeSplashScreen.tsx:176
+msgid "Opens the sign-in sheet"
+msgstr "Opens the sign-in sheet"
 
 #: src/view/com/composer/drafts/DraftItem.tsx:71
 msgid "Opens this draft in the composer"
@@ -10849,7 +10888,7 @@ msgstr "Opted out of this Starter Pack"
 msgid "Options:"
 msgstr ""
 
-#: src/screens/Login/ChapChapLoginForm.tsx:452
+#: src/screens/Login/ChapChapLoginForm.tsx:481
 msgid "or"
 msgstr "or"
 
@@ -10954,8 +10993,8 @@ msgstr ""
 msgid "Party GIFs"
 msgstr "Party GIFs"
 
-#: src/screens/Login/ChapChapLoginForm.tsx:411
-#: src/screens/Login/ChapChapLoginForm.tsx:571
+#: src/screens/Login/ChapChapLoginForm.tsx:440
+#: src/screens/Login/ChapChapLoginForm.tsx:600
 #: src/screens/Settings/AccountSettings.tsx:124
 #: src/screens/Settings/AccountSettings.tsx:128
 #: src/screens/Settings/components/DeleteAccountDialog.tsx:292
@@ -10971,7 +11010,7 @@ msgstr ""
 msgid "Password successfully reset. Please sign in with your new password."
 msgstr "Password successfully reset. Please sign in with your new password."
 
-#: src/screens/Login/index.tsx:242
+#: src/screens/Login/index.tsx:244
 msgid "Password updated"
 msgstr ""
 
@@ -11654,6 +11693,7 @@ msgstr ""
 #: src/Navigation.tsx:453
 #: src/screens/Settings/AboutSettings.tsx:121
 #: src/screens/Settings/AboutSettings.tsx:124
+#: src/view/com/auth/NativeSplashScreen.tsx:237
 #: src/view/screens/PrivacyPolicy.tsx:25
 #: src/view/shell/Drawer.tsx:851
 #: src/view/shell/Drawer.tsx:852
@@ -11700,7 +11740,7 @@ msgid "Profile link copied"
 msgstr "Profile link copied"
 
 #: src/features/inviteFriends/InviteScannerScreen.tsx:214
-#: src/lib/strings/errors.ts:100
+#: src/lib/strings/errors.ts:105
 msgid "Profile not found"
 msgstr ""
 
@@ -11928,7 +11968,7 @@ msgstr ""
 msgid "Read the Bluesky Terms of Service"
 msgstr ""
 
-#: src/screens/Login/ChapChapLoginForm.tsx:651
+#: src/screens/Login/ChapChapLoginForm.tsx:687
 #: src/screens/Login/index.tsx:166
 msgid "Read your school's feed without an account. Create one whenever you want to post, reply or follow."
 msgstr "Read your school's feed without an account. Create one whenever you want to post, reply or follow."
@@ -12803,7 +12843,7 @@ msgstr ""
 msgid "Reset password"
 msgstr ""
 
-#: src/screens/Login/ChapChapLoginForm.tsx:487
+#: src/screens/Login/ChapChapLoginForm.tsx:516
 #: src/screens/Login/index.tsx:160
 msgid "Reset your password"
 msgstr "Reset your password"
@@ -12928,7 +12968,7 @@ msgid "Sad GIFs"
 msgstr "Sad GIFs"
 
 #. Share menu toggle that adds the post to saved posts
-#: src/components/dialogs/BirthDateSettings.tsx:200
+#: src/components/dialogs/BirthDateSettings.tsx:198
 #: src/components/dialogs/lists/CreateOrEditListDialog.tsx:319
 #: src/components/dialogs/lists/CreateOrEditListDialog.tsx:334
 #: src/components/dialogs/PostInteractionSettingsDialog.tsx:670
@@ -12957,7 +12997,7 @@ msgstr ""
 msgid "Save anyway"
 msgstr "Save anyway"
 
-#: src/components/dialogs/BirthDateSettings.tsx:193
+#: src/components/dialogs/BirthDateSettings.tsx:191
 msgid "Save birthdate"
 msgstr ""
 
@@ -13085,8 +13125,8 @@ msgstr "Scan QR code"
 msgid "Scheduled end: {0}"
 msgstr "Scheduled end: {0}"
 
-#: src/screens/Login/ChapChapLoginForm.tsx:590
-#: src/screens/Login/ChapChapLoginForm.tsx:654
+#: src/screens/Login/ChapChapLoginForm.tsx:619
+#: src/screens/Login/ChapChapLoginForm.tsx:690
 #: src/screens/Login/components/SchoolPickerDialog.tsx:119
 msgid "School"
 msgstr "School"
@@ -13400,7 +13440,7 @@ msgstr ""
 msgid "Select filter type (currently: {0})"
 msgstr "Select filter type (currently: {0})"
 
-#: src/screens/Login/index.tsx:202
+#: src/screens/Login/index.tsx:204
 msgid "Select from an existing account"
 msgstr ""
 
@@ -13552,8 +13592,8 @@ msgstr ""
 msgid "Send report to {title}"
 msgstr ""
 
-#: src/screens/Login/ChapChapLoginForm.tsx:513
-#: src/screens/Login/ChapChapLoginForm.tsx:517
+#: src/screens/Login/ChapChapLoginForm.tsx:542
+#: src/screens/Login/ChapChapLoginForm.tsx:546
 msgid "Send reset link"
 msgstr "Send reset link"
 
@@ -14054,27 +14094,27 @@ msgstr ""
 #: src/components/WelcomeModal.tsx:189
 #: src/components/WelcomeModal.tsx:197
 #: src/screens/Hashtag.tsx:233
-#: src/screens/Login/ChapChapLoginForm.tsx:444
-#: src/screens/Login/ChapChapLoginForm.tsx:448
-#: src/screens/Login/ChapChapLoginForm.tsx:636
-#: src/screens/Login/ChapChapLoginForm.tsx:642
-#: src/screens/Login/ChapChapLoginForm.tsx:700
-#: src/screens/Login/ChapChapLoginForm.tsx:706
+#: src/screens/Login/ChapChapLoginForm.tsx:473
+#: src/screens/Login/ChapChapLoginForm.tsx:477
+#: src/screens/Login/ChapChapLoginForm.tsx:676
+#: src/screens/Login/ChapChapLoginForm.tsx:678
+#: src/screens/Login/ChapChapLoginForm.tsx:736
+#: src/screens/Login/ChapChapLoginForm.tsx:738
 #: src/screens/Login/ChooseAccountForm.tsx:74
-#: src/screens/Login/index.tsx:201
+#: src/screens/Login/index.tsx:203
 #: src/screens/Messages/JoinRequest.tsx:294
 #: src/screens/Messages/JoinRequest.tsx:300
 #: src/screens/Search/SearchResults.tsx:399
-#: src/view/com/auth/NativeSplashScreen.tsx:155
-#: src/view/com/auth/NativeSplashScreen.tsx:171
-#: src/view/com/auth/SplashScreen.web.tsx:121
-#: src/view/com/auth/SplashScreen.web.tsx:129
+#: src/view/com/auth/NativeSplashScreen.tsx:175
+#: src/view/com/auth/NativeSplashScreen.tsx:192
+#: src/view/com/auth/SplashScreen.web.tsx:135
+#: src/view/com/auth/SplashScreen.web.tsx:143
 #: src/view/shell/bottom-bar/BottomBar.tsx:367
 #: src/view/shell/bottom-bar/BottomBar.tsx:371
 #: src/view/shell/bottom-bar/BottomBarWeb.tsx:271
 #: src/view/shell/bottom-bar/BottomBarWeb.tsx:276
-#: src/view/shell/NavSignupCard.tsx:59
 #: src/view/shell/NavSignupCard.tsx:64
+#: src/view/shell/NavSignupCard.tsx:69
 msgid "Sign in"
 msgstr ""
 
@@ -14083,9 +14123,14 @@ msgstr ""
 msgid "Sign in as {0}"
 msgstr ""
 
-#: src/screens/Login/ChapChapLoginForm.tsx:164
+#: src/screens/Login/ChapChapLoginForm.tsx:192
 msgid "Sign in failed. Try again."
 msgstr "Sign in failed. Try again."
+
+#: src/screens/Login/ChapChapLoginForm.tsx:651
+#: src/screens/Login/ChapChapLoginForm.tsx:796
+msgid "Sign in instead"
+msgstr "Sign in instead"
 
 #: src/screens/Deactivated.tsx:199
 #: src/screens/Deactivated.tsx:205
@@ -14108,12 +14153,12 @@ msgstr ""
 msgid "Sign in to Bluesky or create a new account"
 msgstr ""
 
-#: src/screens/Login/ChapChapLoginForm.tsx:387
+#: src/screens/Login/ChapChapLoginForm.tsx:416
 #: src/screens/Login/index.tsx:169
 msgid "Sign in to ChapChap with your school account."
 msgstr "Sign in to ChapChap with your school account."
 
-#: src/lib/strings/errors.ts:88
+#: src/lib/strings/errors.ts:93
 msgid "Sign in to continue"
 msgstr "Sign in to continue"
 
@@ -14133,6 +14178,10 @@ msgstr "Sign in to see your feed"
 #: src/components/PostControls/PostMenu/PostMenuItems.tsx:584
 msgid "Sign in to view post"
 msgstr ""
+
+#: src/view/com/auth/LoggedOut.tsx:275
+msgid "Sign in, create account, or explore with a school code"
+msgstr "Sign in, create account, or explore with a school code"
 
 #: src/ageAssurance/components/DataUnavailableScreen.tsx:22
 #: src/screens/Profile/GuestProfile.tsx:72
@@ -14378,8 +14427,9 @@ msgstr ""
 msgid "Sorry, we're unable to load account suggestions at this time."
 msgstr ""
 
-#: src/App.tsx:140
+#: src/App.tsx:153
 #: src/App.web.tsx:123
+#: src/lib/strings/errors.ts:74
 msgid "Sorry! Your session expired. Please sign in again."
 msgstr ""
 
@@ -14946,12 +14996,13 @@ msgstr "Temporarily deactivate your account"
 msgid "Terms"
 msgstr ""
 
-#: src/components/dialogs/BirthDateSettings.tsx:181
+#: src/components/dialogs/BirthDateSettings.tsx:179
 #: src/components/PolicyUpdateOverlay/updates/202508/index.tsx:31
 #: src/components/PolicyUpdateOverlay/updates/202508/index.tsx:87
 #: src/Navigation.tsx:458
 #: src/screens/Settings/AboutSettings.tsx:113
 #: src/screens/Settings/AboutSettings.tsx:116
+#: src/view/com/auth/NativeSplashScreen.tsx:230
 #: src/view/screens/TermsOfService.tsx:25
 #: src/view/shell/Drawer.tsx:844
 #: src/view/shell/Drawer.tsx:846
@@ -15012,6 +15063,10 @@ msgstr ""
 #: src/features/profileLinks/components/LinkFormDialog.tsx:247
 msgid "That doesn’t look like a link. Try something like yoursite.com."
 msgstr "That doesn’t look like a link. Try something like yoursite.com."
+
+#: src/screens/Login/ChapChapLoginForm.tsx:189
+msgid "That school access code was not accepted. Check it and try again."
+msgstr "That school access code was not accepted. Check it and try again."
 
 #: src/screens/StarterPack/StarterPackScreen.tsx:113
 #: src/screens/StarterPack/StarterPackScreen.tsx:114
@@ -15191,7 +15246,7 @@ msgid "The selected video uses an unsupported format."
 msgstr "The selected video uses an unsupported format."
 
 #: src/lib/hooks/useCleanError.ts:43
-#: src/lib/strings/errors.ts:57
+#: src/lib/strings/errors.ts:59
 msgid "The server appears to be experiencing issues. Please try again in a few moments."
 msgstr ""
 
@@ -15274,7 +15329,7 @@ msgstr ""
 msgid "There was an issue contacting the server, please check your internet connection and try again."
 msgstr ""
 
-#: src/screens/Notifications/components/PageList.tsx:351
+#: src/screens/Notifications/components/PageList.tsx:356
 msgid "There was an issue fetching notifications. Tap here to try again."
 msgstr ""
 
@@ -15557,11 +15612,11 @@ msgstr ""
 msgid "This feature is not available while using an app password. Please sign in with your main password."
 msgstr ""
 
-#: src/lib/strings/errors.ts:69
+#: src/lib/strings/errors.ts:71
 msgid "This feature is not available while using an App Password. Please sign in with your main password."
 msgstr ""
 
-#: src/lib/strings/errors.ts:97
+#: src/lib/strings/errors.ts:102
 msgid "This feature is not available yet"
 msgstr "This feature is not available yet"
 
@@ -15906,7 +15961,7 @@ msgstr "To log out, <0>click here</0>. Or if you’d prefer, you can <1>delete y
 msgid "Today"
 msgstr ""
 
-#: src/screens/Notifications/components/PageList.tsx:537
+#: src/screens/Notifications/components/PageList.tsx:543
 msgctxt "Notifications section header"
 msgid "Today"
 msgstr "Today"
@@ -16132,7 +16187,7 @@ msgstr "Unable to find the selected recipient."
 msgid "Unable to load your account"
 msgstr "Unable to load your account"
 
-#: src/lib/strings/errors.ts:103
+#: src/lib/strings/errors.ts:108
 msgid "Unable to resolve handle"
 msgstr ""
 
@@ -16553,7 +16608,7 @@ msgstr ""
 msgid "Use app passwords to sign in to other Bluesky clients without giving full access to your account or password."
 msgstr ""
 
-#: src/screens/Login/ChapChapLoginForm.tsx:261
+#: src/screens/Login/ChapChapLoginForm.tsx:290
 msgid "Use at least {MIN_PASSWORD_LENGTH} characters."
 msgstr "Use at least {MIN_PASSWORD_LENGTH} characters."
 
@@ -16652,11 +16707,11 @@ msgctxt "toast"
 msgid "User list updated"
 msgstr ""
 
-#: src/screens/Login/ChapChapLoginForm.tsx:321
+#: src/screens/Login/ChapChapLoginForm.tsx:350
 msgid "username"
 msgstr "username"
 
-#: src/screens/Login/ChapChapLoginForm.tsx:528
+#: src/screens/Login/ChapChapLoginForm.tsx:557
 msgid "Username"
 msgstr "Username"
 
@@ -16676,7 +16731,7 @@ msgstr "Username is available"
 msgid "Username must only contain letters (a-z), numbers, and hyphens"
 msgstr ""
 
-#: src/screens/Login/ChapChapLoginForm.tsx:254
+#: src/screens/Login/ChapChapLoginForm.tsx:283
 msgid "Usernames can use letters, numbers and underscores only."
 msgstr "Usernames can use letters, numbers and underscores only."
 
@@ -17327,11 +17382,11 @@ msgstr "We reviewed your report and found that this doesn’t break our rules. R
 msgid "We reviewed your report and found that this doesn’t break our rules. You can mute or block the account if you’d rather not see the post. Read our <0>Community Guidelines</0>."
 msgstr "We reviewed your report and found that this doesn’t break our rules. You can mute or block the account if you’d rather not see the post. Read our <0>Community Guidelines</0>."
 
-#: src/screens/Login/ChapChapLoginForm.tsx:335
+#: src/screens/Login/ChapChapLoginForm.tsx:364
 msgid "We sent a confirmation link to {confirmEmailSentTo}. Open it, then sign in."
 msgstr "We sent a confirmation link to {confirmEmailSentTo}. Open it, then sign in."
 
-#: src/screens/Login/ChapChapLoginForm.tsx:360
+#: src/screens/Login/ChapChapLoginForm.tsx:389
 msgid "We sent a password reset link to {resetEmailSentTo}. Open it to choose a new password."
 msgstr "We sent a password reset link to {resetEmailSentTo}. Open it to choose a new password."
 
@@ -17497,7 +17552,7 @@ msgstr "We’ve taken action on your account. See your notices for details."
 msgid "Website"
 msgstr "Website"
 
-#: src/screens/Login/ChapChapLoginForm.tsx:386
+#: src/screens/Login/ChapChapLoginForm.tsx:415
 #: src/screens/Login/index.tsx:161
 msgid "Welcome back"
 msgstr "Welcome back"
@@ -17865,7 +17920,7 @@ msgstr ""
 msgid "You can now invite friends with a link or QR code. Share the link anywhere, or let them scan the code to join you on Bluesky."
 msgstr "You can now invite friends with a link or QR code. Share the link anywhere, or let them scan the code to join you on Bluesky."
 
-#: src/screens/Login/index.tsx:243
+#: src/screens/Login/index.tsx:245
 #: src/screens/Login/PasswordUpdatedForm.tsx:17
 msgid "You can now sign in with your new password."
 msgstr ""
@@ -17924,7 +17979,7 @@ msgid "You cannot create a group chat yet."
 msgstr "You cannot create a group chat yet."
 
 #: src/lib/hooks/useCleanError.ts:56
-#: src/lib/strings/errors.ts:66
+#: src/lib/strings/errors.ts:68
 msgid "You cannot update your birthdate while using an app password. Please sign in with your main password to update your birthdate."
 msgstr ""
 
@@ -18212,7 +18267,7 @@ msgstr "You won’t be able to rejoin unless you’re invited."
 msgid "You: {message}"
 msgstr "You: {message}"
 
-#: src/screens/Login/ChapChapLoginForm.tsx:538
+#: src/screens/Login/ChapChapLoginForm.tsx:567
 msgid "You'll be @{handle}"
 msgstr "You'll be @{handle}"
 
@@ -18647,8 +18702,16 @@ msgctxt "moderation-inbox-setting"
 msgid "Your reports notifications"
 msgstr "Your reports notifications"
 
-#: src/view/com/auth/SplashScreen.web.tsx:97
-#: src/view/shell/NavSignupCard.tsx:42
+#: src/view/com/auth/NativeSplashScreen.tsx:133
+msgid "Your school community in one <0>app</0>"
+msgstr "Your school community in one <0>app</0>"
+
+#: src/view/com/auth/NativeSplashScreen.tsx:144
+msgid "Your school, all in one place."
+msgstr "Your school, all in one place."
+
+#: src/view/com/auth/SplashScreen.web.tsx:99
+#: src/view/shell/NavSignupCard.tsx:47
 msgid "Your school, connected."
 msgstr "Your school, connected."
 
