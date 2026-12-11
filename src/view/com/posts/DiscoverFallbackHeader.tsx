@@ -3,9 +3,9 @@ import {AtUri} from '@atproto/syntax'
 import {Trans} from '@lingui/react/macro'
 
 import {DISCOVER_FEED_URI} from '#/lib/constants'
-import {makeCustomFeedLink} from '#/lib/routes/links'
 import {usePalette} from '#/lib/hooks/usePalette'
 import {InfoCircleIcon} from '#/lib/icons'
+import {makeCustomFeedLink} from '#/lib/routes/links'
 import {TextLink} from '../util/Link'
 import {Text} from '../util/text/Text'
 

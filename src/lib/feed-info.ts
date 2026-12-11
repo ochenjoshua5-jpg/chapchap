@@ -1,8 +1,8 @@
 import {RichText} from '@bsky/sdk/richtext'
 
 import {TIMELINE_SAVED_FEED} from '#/lib/constants'
-import {type app} from '#/lexicons'
 import {type SavedFeedSourceInfo} from '#/state/queries/feed'
+import {type app} from '#/lexicons'
 
 /**
  * Feed info for the Following timeline.

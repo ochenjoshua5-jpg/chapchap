@@ -11,7 +11,6 @@ import {create as createMultihashDigest} from 'multiformats/hashes/digest'
 import * as Hasher from 'multiformats/hashes/hasher'
 
 import {type app, type com} from '#/lexicons'
-
 import {didForUser} from './auth'
 import {
   defaultSavedFeeds,
