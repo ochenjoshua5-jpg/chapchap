@@ -19,7 +19,11 @@ export function linkFaviconUrl(
   if (link.iconUrl) {
     try {
       const host = new URL(link.iconUrl).hostname
-      if (/(^|\.)bsky\.[a-z0-9.-]+$/i.test(host) || /(^|\.)atproto\.com$/i.test(host)) return undefined
+      if (
+        /(^|\.)bsky\.[a-z0-9.-]+$/i.test(host) ||
+        /(^|\.)atproto\.com$/i.test(host)
+      )
+        return undefined
     } catch {
       return undefined
     }

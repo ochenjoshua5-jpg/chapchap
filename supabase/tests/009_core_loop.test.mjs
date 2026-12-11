@@ -16,7 +16,9 @@
 import assert from 'node:assert/strict'
 import {readdir, readFile} from 'node:fs/promises'
 
-const {PGlite} = await import(process.env.PGLITE_MODULE || '@electric-sql/pglite')
+const {PGlite} = await import(
+  process.env.PGLITE_MODULE || '@electric-sql/pglite'
+)
 const db = new PGlite()
 await db.exec(`
   create role anon; create role authenticated; create schema auth;
@@ -46,8 +48,9 @@ for (const file of migrations) {
 const alice = '11111111-1111-4111-8111-111111111111'
 const bob = '22222222-2222-4222-8222-222222222222'
 await db.query('insert into auth.users(id) values ($1), ($2)', [alice, bob])
-const school = (await db.query('select id, network_id from public.chapchap_schools limit 1'))
-  .rows[0]
+const school = (
+  await db.query('select id, network_id from public.chapchap_schools limit 1')
+).rows[0]
 await db.query(
   "insert into public.chapchap_profiles (id,school_id,handle) values ($1,$3,'alice.naalyass.ug'),($2,$3,'bob.naalyass.ug')",
   [alice, bob, school.id],
@@ -72,25 +75,34 @@ await asUser(
   [postId, alice],
 )
 const stored = (
-  await asUser(alice, 'select text, record from public.chapchap_posts where id=$1', [
-    postId,
-  ])
+  await asUser(
+    alice,
+    'select text, record from public.chapchap_posts where id=$1',
+    [postId],
+  )
 ).rows[0]
 assert.equal(stored.text, 'First post')
 assert.equal(stored.record.$type, 'app.bsky.feed.post')
 
 // 2. Counters stay trigger-owned: a like from another student updates the row,
 //    and the client still may not write the counter.
-await asUser(bob, 'insert into public.chapchap_post_likes(actor_id,post_id) values ($1,$2)', [
+await asUser(
   bob,
-  postId,
-])
+  'insert into public.chapchap_post_likes(actor_id,post_id) values ($1,$2)',
+  [bob, postId],
+)
 let counts = (
-  await asUser(alice, 'select like_count from public.chapchap_posts where id=$1', [postId])
+  await asUser(
+    alice,
+    'select like_count from public.chapchap_posts where id=$1',
+    [postId],
+  )
 ).rows[0]
 assert.equal(counts.like_count, 1)
 await assert.rejects(
-  asUser(alice, 'update public.chapchap_posts set like_count=99 where id=$1', [postId]),
+  asUser(alice, 'update public.chapchap_posts set like_count=99 where id=$1', [
+    postId,
+  ]),
   /permission denied/,
 )
 

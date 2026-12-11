@@ -168,6 +168,9 @@ function makeFake(options: FakeOptions) {
         }),
       )
     }
+    if (path === '/rest/v1/chapchap_chat_declarations' && method === 'GET') {
+      return ok([])
+    }
 
     if (path === '/rest/v1/chapchap_schools' && method === 'GET') {
       return ok(

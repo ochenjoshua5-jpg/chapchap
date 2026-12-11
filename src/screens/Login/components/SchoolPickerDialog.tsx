@@ -125,7 +125,9 @@ function DialogInner({
             </View>
           ) : schools.length === 0 ? (
             <Text style={[a.text_sm, t.atoms.text_contrast_medium, a.py_md]}>
-              <Trans>No schools are available right now. Try again later.</Trans>
+              <Trans>
+                No schools are available right now. Try again later.
+              </Trans>
             </Text>
           ) : (
             schools.map(school => (

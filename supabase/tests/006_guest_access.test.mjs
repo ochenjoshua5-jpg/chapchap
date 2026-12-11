@@ -231,9 +231,7 @@ try {
     ).length,
     0,
   )
-  console.log(
-    'PASS: wrong code returns no grant and writes no grant',
-  )
+  console.log('PASS: wrong code returns no grant and writes no grant')
 
   // -------------------------------------------------------------------------
   // a guest with a valid grant reads their network, and only their network

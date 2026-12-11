@@ -87,14 +87,22 @@ export function makeMockFetch(
         return json({
           access_token: 'access-jwt-2',
           refresh_token: 'refresh-jwt-2',
-          user: {id: '11111111-1111-4111-8111-111111111111', email: 'alice@example.com'},
+          user: {
+            id: '11111111-1111-4111-8111-111111111111',
+            email: 'alice@example.com',
+          },
         })
       }
       if (parsed.pathname === '/auth/v1/user') {
-        return json({id: '11111111-1111-4111-8111-111111111111', email: 'alice@example.com'})
+        return json({
+          id: '11111111-1111-4111-8111-111111111111',
+          email: 'alice@example.com',
+        })
       }
       if (parsed.pathname === '/rest/v1/chapchap_profiles') {
-        return json([{id: '11111111-1111-4111-8111-111111111111', handle: HANDLE}])
+        return json([
+          {id: '11111111-1111-4111-8111-111111111111', handle: HANDLE},
+        ])
       }
       const nsid = url.split('/xrpc/')[1]?.split('?')[0]
       const handler = nsid ? overrides[nsid] : undefined

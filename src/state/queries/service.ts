@@ -11,11 +11,17 @@ export function useServiceQuery(serviceUrl: string) {
     queryKey: RQKEY(serviceUrl),
     queryFn: async () => {
       if (serviceUrl !== (process.env.EXPO_PUBLIC_SUPABASE_URL ?? '')) {
-        throw new Error('ChapChap only supports its configured Supabase backend')
+        throw new Error(
+          'ChapChap only supports its configured Supabase backend',
+        )
       }
-      return await getPublicAppviewClient().call(com.atproto.server.describeServer)
+      return await getPublicAppviewClient().call(
+        com.atproto.server.describeServer,
+      )
     },
-    enabled: isValidUrl(serviceUrl) && serviceUrl === (process.env.EXPO_PUBLIC_SUPABASE_URL ?? ''),
+    enabled:
+      isValidUrl(serviceUrl) &&
+      serviceUrl === (process.env.EXPO_PUBLIC_SUPABASE_URL ?? ''),
   })
 }
 

@@ -225,16 +225,19 @@ test.each([
   'https://chapchap.app',
   'https://CHAPCHAP.APP/profile/example.test',
   'https://www.chapchap.app/profile/example.test',
-])('first-party metadata for %s does not call the external resolver', async uri => {
-  const result = await resolveLink({} as LinkResolvers, uri)
+])(
+  'first-party metadata for %s does not call the external resolver',
+  async uri => {
+    const result = await resolveLink({} as LinkResolvers, uri)
 
-  expect(fetch).not.toHaveBeenCalled()
-  expect(result).toMatchObject({
-    type: 'external',
-    uri,
-    title: '',
-    description: '',
-    thumb: undefined,
-  })
-  expect(Sentry.startInactiveSpan).not.toHaveBeenCalled()
-})
+    expect(fetch).not.toHaveBeenCalled()
+    expect(result).toMatchObject({
+      type: 'external',
+      uri,
+      title: '',
+      description: '',
+      thumb: undefined,
+    })
+    expect(Sentry.startInactiveSpan).not.toHaveBeenCalled()
+  },
+)
