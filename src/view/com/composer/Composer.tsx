@@ -41,9 +41,8 @@ import Animated, {
 } from 'react-native-reanimated'
 import {useSafeAreaInsets} from 'react-native-safe-area-context'
 import {scheduleOnUI} from 'react-native-worklets'
-import * as FileSystem from 'expo-file-system'
 import {type ImagePickerAsset} from 'expo-image-picker'
-import {type Client, type UriString} from '@atproto/lex'
+import {type UriString} from '@atproto/lex'
 import {AtUri, type AtUriString} from '@atproto/syntax'
 import {BottomSheetPortalProvider} from '@bsky.app/bottom-sheet'
 import {type RichText} from '@bsky/sdk/richtext'
@@ -55,7 +54,7 @@ import {useQueries, useQuery, useQueryClient} from '@tanstack/react-query'
 import * as apilib from '#/lib/api/index'
 import {EmbeddingDisabledError} from '#/lib/api/resolve'
 import {useAppState} from '#/lib/appState'
-import {retry} from '#/lib/async/retry'
+import {isChapchapSurfaceEnabled} from '#/lib/chapchap-surfaces'
 import {
   MAX_DRAFT_GRAPHEME_LENGTH,
   MAX_GRAPHEME_LENGTH,
@@ -86,8 +85,8 @@ import {
 } from '#/state/preferences/languages'
 import {usePreferencesQuery} from '#/state/queries/preferences'
 import {useProfileQuery} from '#/state/queries/profile'
-import {postViewToThreadPlaceholder} from '#/state/queries/usePostThread/views'
 import {resolveLinkQueryOptions} from '#/state/queries/resolve-link'
+import {postViewToThreadPlaceholder} from '#/state/queries/usePostThread/views'
 import {
   useAppviewClient,
   useChatClient,
@@ -96,7 +95,6 @@ import {
 } from '#/state/session'
 import {useComposerControls} from '#/state/shell/composer'
 import {type ComposerOpts, type OnPostSuccessData} from '#/state/shell/composer'
-import {isChapchapSurfaceEnabled} from '#/lib/chapchap-surfaces'
 import {CharProgress} from '#/view/com/composer/char-progress/CharProgress'
 import {ComposerReplyTo} from '#/view/com/composer/ComposerReplyTo'
 import {DraftsButton} from '#/view/com/composer/drafts/DraftsButton'
@@ -133,6 +131,7 @@ import * as Toast from '#/components/Toast'
 import {Text} from '#/components/Typography'
 import {useAnalytics} from '#/analytics'
 import {
+  CHAPCHAP_DEFERRED_FEATURES_OFF,
   IS_ANDROID,
   IS_IOS,
   IS_IPAD,
@@ -140,7 +139,6 @@ import {
   IS_NATIVE,
   IS_WEB,
   IS_WEB_SAFARI,
-  CHAPCHAP_DEFERRED_FEATURES_OFF,
 } from '#/env'
 import {app, chat} from '#/lexicons'
 import * as bsky from '#/types/bsky'
@@ -260,7 +258,6 @@ export const ComposePost = ({
 }: Props & {
   cancelRef?: React.RefObject<CancelRef | null>
 }) => {
-  const {currentAccount} = useSession()
   const t = useTheme()
   const ax = useAnalytics()
   const client = useAppviewClient()
@@ -273,7 +270,7 @@ export const ComposePost = ({
    * the upload actually reaches; a mismatch would 401 the upload.
    */
   const {closeComposer} = useComposerControls()
-  const {t: l, i18n} = useLingui()
+  const {t: l} = useLingui()
   const requireAltTextEnabled = useRequireAltTextEnabled()
   const langPrefs = useLanguagePrefs()
   const setLangPrefs = useLanguagePrefsApi()

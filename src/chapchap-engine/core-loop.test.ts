@@ -1,7 +1,7 @@
 jest.unmock('multiformats/cid')
 jest.unmock('multiformats/hashes/hasher')
 
-import {createHash} from 'node:crypto'
+import {sha256} from 'js-sha256'
 
 import {type app} from '#/lexicons'
 
@@ -288,7 +288,9 @@ const HEX_PNG = toByteaHex(
 )
 const PNG_BASE64 = 'iVBORwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
 /** The engine hashes the real bytes, so the fixture digest must too. */
-const PNG_DIGEST = createHash('sha256').update(PNG_BYTES).digest('hex')
+const PNG_DIGEST = Array.from(new Uint8Array(sha256.arrayBuffer(PNG_BYTES)))
+  .map(byte => byte.toString(16).padStart(2, '0'))
+  .join('')
 const LONG_DIGEST = PNG_DIGEST
 const PNG_PATH = `${ME}/${PNG_DIGEST}.png`
 

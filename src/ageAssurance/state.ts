@@ -3,8 +3,8 @@ import type * as AgeRange from 'expo-age-range'
 import {computeAgeAssuranceRegionAccess} from '@bsky/sdk/utils'
 
 import {getAge} from '#/lib/strings/time'
-import {FALLBACK_REGION_CONFIG} from '#/ageAssurance/const'
 import {useSession} from '#/state/session'
+import {FALLBACK_REGION_CONFIG} from '#/ageAssurance/const'
 import {
   getConfigFromCache,
   getDeviceSignalsFromCacheForRegion,

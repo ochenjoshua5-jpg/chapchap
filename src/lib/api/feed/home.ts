@@ -1,4 +1,5 @@
 import {type Client} from '@atproto/lex'
+
 import {type app} from '#/lexicons'
 import {FollowingFeedAPI} from './following'
 import {type FeedAPI, type FeedAPIResponse} from './types'
