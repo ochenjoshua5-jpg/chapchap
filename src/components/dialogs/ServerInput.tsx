@@ -91,7 +91,7 @@ function DialogInner({
     formRef,
     () => ({
       getFormState: () => {
-        let url
+        let url: string
         if (fixedOption === 'custom') {
           url = customAddress.trim().toLowerCase()
           if (!url) {
