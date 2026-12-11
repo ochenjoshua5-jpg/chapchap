@@ -97,6 +97,7 @@ Record collections accepted: `app.bsky.feed.post`, `app.bsky.feed.like`,
 | `001`–`009` | base schema, RLS, school/network scoping, invites |
 | `010`–`012` | handle uniqueness, universal access code, signup trigger |
 | `013_chapchap_core_loop.sql` | column grants so the engine can insert posts; trigger-maintained like/repost/reply counters; `chapchap_profiles.description` + `avatar_path`; a network-scoped blob read policy |
+| `016_chapchap_signup_feedback.sql` | access-code expiry/status contract and distinct signup error codes for duplicate email versus username |
 
 Migration `013` fixed four root causes:
 

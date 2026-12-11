@@ -2,8 +2,10 @@ import {sha256} from 'js-sha256'
 
 import {logger} from '#/logger'
 import {
+  ACCESS_CODE_EXPIRED_MESSAGE,
   ACCESS_CODE_LOCKED_MESSAGE,
   ACCESS_CODE_REJECTED_MESSAGE,
+  ACCESS_CODE_WRONG_SCHOOL_MESSAGE,
   normalizeAccessCode,
 } from '#/lib/accessCode'
 import {assertSupabaseConfig} from '#/lib/supabaseConfig'
@@ -114,20 +116,56 @@ export function describeAuthFailure(
 ): {code: string; message: string} {
   const raw = rawMessageOf(body)
   const text = raw.toLowerCase()
-  const has = (pattern: RegExp) =>
-    pattern.test(text) || pattern.test(body.error_code ?? body.code ?? '')
+  const errorCode = `${body.error_code ?? ''} ${body.code ?? ''}`.toLowerCase()
+  const has = (pattern: RegExp) => pattern.test(text) || pattern.test(errorCode)
 
-  if (status === 429) {
+  // Check field-specific outcomes before provider-wide status codes. Postgres
+  // and GoTrue use different wording/codes for the same signup failures.
+  if (has(/too many attempts|too many tries|code_locked/)) {
+    return {code: 'TooManyAttempts', message: ACCESS_CODE_LOCKED_MESSAGE}
+  }
+  if (
+    has(
+      /ch004|chapchap_username_taken|(?:chapchap[_ ]?)?username[_ ](?:already[_ ]exists|already[_ ]taken|taken|exists)|chapchap_profiles_handle_key|duplicate key.*(?:handle|username)/,
+    )
+  ) {
     return {
-      code: 'TooManyRequests',
-      message: 'Too many attempts. Wait a minute and try again.',
+      code: 'UsernameTaken',
+      message: 'That username is already taken. Choose another one.',
     }
   }
-  if (has(/already registered|already exists|already been registered/)) {
+  if (
+    has(
+      /user[_ ]already[_ ](?:registered|exists)|email[_ ]already[_ ](?:registered|exists)/,
+    )
+  ) {
     return {
       code: 'AccountExists',
       message: 'An account with this email already exists. Try signing in.',
     }
+  }
+  if (
+    has(
+      /ch003|chapchap_access_code_wrong_school|wrong[_ ]school|school[_ ]not[_ ]found|access[_ ]code[_ ]wrong[_ ]school/,
+    )
+  ) {
+    return {
+      code: 'WrongSchool',
+      message: ACCESS_CODE_WRONG_SCHOOL_MESSAGE,
+    }
+  }
+  if (
+    has(
+      /ch002|chapchap_access_code_expired|access[_ ]code[_ ]expired|expired[_ ]access[_ ]code|invite[_ ]code[_ ]expired/,
+    )
+  ) {
+    return {
+      code: 'AccessCodeExpired',
+      message: ACCESS_CODE_EXPIRED_MESSAGE,
+    }
+  }
+  if (has(/ch001|chapchap_access_code_wrong(?!_school)/)) {
+    return {code: 'AccessCodeWrong', message: ACCESS_CODE_REJECTED_MESSAGE}
   }
   if (has(/email[_ ]not[_ ]confirmed|email not verified/)) {
     return {
@@ -138,17 +176,24 @@ export function describeAuthFailure(
   if (has(/invalid login credentials|invalid[_ ]grant|invalid credentials/)) {
     return {code: 'InvalidCredentials', message: 'Wrong email or password.'}
   }
-  // Guessing limit (migration 010). Checked before the invalid-code case so a
-  // lockout is never mistaken for "that code was wrong".
-  if (has(/too many attempts|too many tries/)) {
-    return {code: 'TooManyAttempts', message: ACCESS_CODE_LOCKED_MESSAGE}
-  }
   if (
     has(
-      /(invalid|incorrect|missing|wrong).{0,20}(access|invite|school)( |-)?code|invalid school/,
+      /(?:invalid|incorrect|missing|wrong).{0,20}(?:access|invite|school)( |-)?code|invalid school|invalid_access_code/,
     )
   ) {
     return {code: 'InvalidAccessCode', message: ACCESS_CODE_REJECTED_MESSAGE}
+  }
+  if (has(/invalid[_ ]username|username[_ ]invalid/)) {
+    return {
+      code: 'InvalidUsername',
+      message: 'Choose a valid username for your school.',
+    }
+  }
+  if (status === 429) {
+    return {
+      code: 'TooManyRequests',
+      message: 'Too many attempts. Wait a minute and try again.',
+    }
   }
   if (has(/password should be at least|password is too short|weak password/)) {
     // Supabase already says "Password should be at least N characters."

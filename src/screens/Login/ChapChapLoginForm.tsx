@@ -18,6 +18,7 @@ import {
   TextLink,
   authTokens,
 } from '#/components/auth'
+import {Button, ButtonText} from '#/components/Button'
 import {SchoolPickerDialog} from './components/SchoolPickerDialog'
 import {atoms as a, useTheme} from '#/alf'
 import {CHAPCHAP_SERVICE} from '#/lib/constants'
@@ -76,6 +77,7 @@ export function ChapChapLoginForm({
   const mode = controlledMode ?? internalMode
   const [processing, setProcessing] = useState(false)
   const [error, setError] = useState('')
+  const [errorCode, setErrorCode] = useState<string | undefined>()
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -100,6 +102,7 @@ export function ChapChapLoginForm({
       setConfirmEmailSentTo(null)
       setResetEmailSentTo(null)
       setError('')
+      setErrorCode(undefined)
       setFieldErrors({})
     }
   }, [controlledMode, initialMode])
@@ -140,16 +143,32 @@ export function ChapChapLoginForm({
    */
   const {login, loginAsGuest} = useSessionApi()
 
-  const clearError = useCallback((field: keyof FieldErrors) => {
-    setFieldErrors(prev => (prev[field] ? {...prev, [field]: undefined} : prev))
+  const clearFormError = useCallback(() => {
     setError('')
+    setErrorCode(undefined)
   }, [])
+
+  const clearError = useCallback(
+    (field: keyof FieldErrors) => {
+      setFieldErrors(prev =>
+        prev[field] ? {...prev, [field]: undefined} : prev,
+      )
+      clearFormError()
+    },
+    [clearFormError],
+  )
+
+  const switchToSignIn = useCallback(() => {
+    clearFormError()
+    setFieldErrors({})
+    goToMode('signin')
+  }, [clearFormError, goToMode])
 
   const attempt = useCallback(
     async (work: () => Promise<void>) => {
       Keyboard.dismiss()
       setProcessing(true)
-      setError('')
+      clearFormError()
       try {
         await work()
         onAuthSuccess()
@@ -157,15 +176,21 @@ export function ChapChapLoginForm({
         // unmounts, so `processing` is intentionally left on.
       } catch (err) {
         setProcessing(false)
-        // Auth failures carry a student-facing message; show it as-is.
+        // Auth failures carry a student-facing message and a stable code when
+        // the screen has a specific follow-up action for that failure.
         setError(
           err instanceof Error && err.message
             ? err.message
             : l`Sign in failed. Try again.`,
         )
+        setErrorCode(
+          err instanceof Error && 'code' in err && typeof err.code === 'string'
+            ? err.code
+            : undefined,
+        )
       }
     },
-    [l, onAuthSuccess],
+    [clearFormError, l, onAuthSuccess],
   )
 
   /*
@@ -428,7 +453,7 @@ export function ChapChapLoginForm({
                 testID="chapchapForgotPasswordLink"
                 label={l`Forgot password`}
                 onPress={() => {
-                  setError('')
+                  clearFormError()
                   setFieldErrors({})
                   goToMode('reset')
                 }}>
@@ -455,7 +480,7 @@ export function ChapChapLoginForm({
               label={l`Explore with school code`}
               disabled={processing}
               onPress={() => {
-                setError('')
+                clearFormError()
                 setFieldErrors({})
                 setPassword('')
                 goToMode('guest')
@@ -471,7 +496,7 @@ export function ChapChapLoginForm({
                 testID="chapchapCreateAccountLink"
                 label={l`Create account`}
                 onPress={() => {
-                  setError('')
+                  clearFormError()
                   setFieldErrors({})
                   goToMode('signup')
                 }}>
@@ -615,7 +640,18 @@ export function ChapChapLoginForm({
             editable={!processing}
           />
 
-          {error ? <FormError message={error} /> : null}
+          {error ? (
+            <FormError
+              message={error}
+              actionLabel={
+                errorCode === 'AccountExists' ? l`Sign in instead` : undefined
+              }
+              actionTestID="chapchapSignInInsteadButton"
+              onAction={
+                errorCode === 'AccountExists' ? switchToSignIn : undefined
+              }
+            />
+          ) : null}
 
           <PrimaryButton
             testID="chapchapSignUpButton"
@@ -634,11 +670,7 @@ export function ChapChapLoginForm({
             <TextLink
               testID="chapchapSignInLink"
               label={l`Sign in`}
-              onPress={() => {
-                setError('')
-                setFieldErrors({})
-                goToMode('signin')
-              }}>
+              onPress={switchToSignIn}>
               <Trans>Sign in</Trans>
             </TextLink>
           </View>
@@ -698,11 +730,7 @@ export function ChapChapLoginForm({
             <TextLink
               testID="chapchapGuestSignInLink"
               label={l`Sign in`}
-              onPress={() => {
-                setError('')
-                setFieldErrors({})
-                goToMode('signin')
-              }}>
+              onPress={switchToSignIn}>
               <Trans>Sign in</Trans>
             </TextLink>
           </View>
@@ -716,7 +744,17 @@ export function ChapChapLoginForm({
  * Server-side failures (wrong password, refused access code, no connection).
  * One box, above the action that failed, announced to screen readers.
  */
-function FormError({message}: {message: string}) {
+function FormError({
+  message,
+  actionLabel,
+  actionTestID,
+  onAction,
+}: {
+  message: string
+  actionLabel?: string
+  actionTestID?: string
+  onAction?: () => void
+}) {
   const t = useTheme()
 
   return (
@@ -733,9 +771,29 @@ function FormError({message}: {message: string}) {
           borderColor: t.palette.negative_200,
         },
       ]}>
-      <Text style={[authTokens.hint, {flex: 1, color: t.palette.negative_500}]}>
-        {message}
-      </Text>
+      <View style={[a.flex_1, {gap: 4}]}>
+        <Text style={[authTokens.hint, {color: t.palette.negative_500}]}>
+          {message}
+        </Text>
+        {actionLabel && onAction ? (
+          <Button
+            testID={actionTestID}
+            label={actionLabel}
+            color="primary_subtle"
+            size="small"
+            shape="rectangular"
+            onPress={onAction}
+            style={{
+              alignSelf: 'flex-start',
+              paddingHorizontal: 10,
+              paddingVertical: 4,
+            }}>
+            <ButtonText>
+              <Trans>Sign in instead</Trans>
+            </ButtonText>
+          </Button>
+        ) : null}
+      </View>
     </View>
   )
 }

@@ -1,6 +1,8 @@
 import {
+  ACCESS_CODE_EXPIRED_MESSAGE,
   ACCESS_CODE_LOCKED_MESSAGE,
   ACCESS_CODE_REJECTED_MESSAGE,
+  ACCESS_CODE_WRONG_SCHOOL_MESSAGE,
   ACCESS_CODE_REQUIRED_MESSAGE,
   ACCESS_CODE_TRIAL_ONLY_MESSAGE,
   isUniversalAccessCode,
@@ -42,9 +44,15 @@ describe('normalizeAccessCode', () => {
 describe('access code copy', () => {
   it('uses the exact wording the UI must show', () => {
     expect(ACCESS_CODE_REJECTED_MESSAGE).toBe(
-      'That school access code was not accepted. Check it and try again.',
+      'That access code is incorrect. Check it with your school and try again.',
     )
     expect(ACCESS_CODE_REQUIRED_MESSAGE).toBe('Enter your school access code.')
+    expect(ACCESS_CODE_WRONG_SCHOOL_MESSAGE).toBe(
+      'That code belongs to a different school. Select the school it was issued for.',
+    )
+    expect(ACCESS_CODE_EXPIRED_MESSAGE).toBe(
+      'That access code has expired. Ask your school for a current code.',
+    )
     expect(ACCESS_CODE_LOCKED_MESSAGE).toBe(
       'Too many attempts. Wait 15 minutes, then try again.',
     )

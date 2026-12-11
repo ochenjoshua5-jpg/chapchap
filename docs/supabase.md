@@ -29,6 +29,7 @@ and verify the migrations, and how to prove the whole chain.
 | `010_chapchap_code_attempts.sql` | per-account attempt lockout |
 | `011_chapchap_code_attempts_answer.sql` | lockout answer path |
 | `012_chapchap_universal_access_code.sql` | `chapchap_access_config`, `chapchap_code_accepted`, universal code accepted at every school |
+| `016_chapchap_signup_feedback.sql` | explicit code expiry/status outcomes and stable signup error codes for duplicate usernames |
 
 Apply a new file with the Supabase CLI:
 
