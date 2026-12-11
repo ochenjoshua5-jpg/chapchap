@@ -16,7 +16,6 @@ import {AuthLogo} from '#/components/auth/AuthLogo'
 import {Button, ButtonText} from '#/components/Button'
 import {TimesLarge_Stroke2_Corner0_Rounded as TimesIcon} from '#/components/icons/Times'
 import * as Layout from '#/components/Layout'
-import {InlineLinkText} from '#/components/Link'
 import {Text} from '#/components/Typography'
 
 export const SplashScreen = ({
@@ -50,6 +49,7 @@ export const SplashScreen = ({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={_(msg`Go back`)}
+          accessibilityHint={_(msg`Dismiss the welcome screen`)}
           style={{
             position: 'absolute',
             top: 20,
@@ -144,7 +144,6 @@ export const SplashScreen = ({
 
 function Footer() {
   const t = useTheme()
-  const {_} = useLingui()
 
   return (
     <View

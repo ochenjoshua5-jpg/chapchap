@@ -4,7 +4,6 @@ import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query'
 
 import {networkRetry, retry} from '#/lib/async/retry'
 import {UnsupportedFeatureError} from '#/lib/errors'
-import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 import {isRecordNotFoundError} from '#/lib/xrpc-error'
 import {STALE} from '#/state/queries'
 import {useGetPost} from '#/state/queries/post'
@@ -18,6 +17,7 @@ import {
 import {useUpdatePostThreadThreadgateQueryCache} from '#/state/queries/usePostThread'
 import {usePdsClient} from '#/state/session'
 import {useThreadgateHiddenReplyUrisAPI} from '#/state/threadgate-hidden-replies'
+import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 import {app, com} from '#/lexicons'
 import * as bsky from '#/types/bsky'
 

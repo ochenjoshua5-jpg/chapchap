@@ -4,7 +4,6 @@ jest.unmock('multiformats/hashes/hasher')
 import {sha256} from 'js-sha256'
 
 import {type app} from '#/lexicons'
-
 import {didForUser} from './auth'
 import {
   blobRefDigest,
@@ -37,7 +36,7 @@ const ME = '11111111-1111-4111-8111-111111111111'
 const PEER = '22222222-2222-4222-8222-222222222222'
 const OTHER_SCHOOL = '33333333-3333-4333-8333-333333333333'
 
-type Row = Record<string, any>
+type Row = Record<string, unknown>
 
 function pathOf(input: RequestInfo | URL) {
   const s = typeof input === 'string' ? input : String(input)
@@ -105,7 +104,7 @@ function makeFake(options: FakeOptions) {
       method: string
       path: string
       params: string
-      body?: any
+      body?: unknown
     }[],
   }
 
@@ -141,7 +140,7 @@ function makeFake(options: FakeOptions) {
     if (path === '/rest/v1/chapchap_profiles' && method === 'PATCH') {
       const ids = filterValues(params.get('id')) ?? []
       for (const row of state.profiles) {
-        if (ids.includes(row.id)) Object.assign(row, body as Row)
+        if (ids.includes(String(row.id))) Object.assign(row, body as Row)
       }
       return ok([])
     }
@@ -199,9 +198,12 @@ function makeFake(options: FakeOptions) {
       )
       return ok(
         state.blobs.filter(row => {
-          if (byPath && !byPath.includes(row.path)) return false
-          if (byOwner && !byOwner.includes(row.owner_id)) return false
-          if (digests.length && !digests.some(d => row.path.includes(d))) {
+          if (byPath && !byPath.includes(String(row.path))) return false
+          if (byOwner && !byOwner.includes(String(row.owner_id))) return false
+          if (
+            digests.length &&
+            !digests.some(d => String(row.path).includes(d))
+          ) {
             return false
           }
           return true
@@ -301,7 +303,7 @@ describe('core loop engine', () => {
       schools: [SCHOOL_ROW, OTHER_SCHOOL_ROW],
       ...extra,
     })
-    globalThis.fetch = fake.fetch as any
+    globalThis.fetch = fake.fetch
     return {...fake, data: createChapchapData(URL, ANON)}
   }
 
@@ -521,7 +523,8 @@ describe('core loop engine', () => {
       const stored = state.posts.find(
         p => p.id === created.uri.split('/').pop(),
       )
-      expect((stored?.record.embed as Row).$type).toBe('app.bsky.embed.images')
+      const record = stored?.record as Row | undefined
+      expect((record?.embed as Row)?.$type).toBe('app.bsky.embed.images')
 
       const {posts} = await data.getPosts({uris: [created.uri]}, TOKEN)
       const embed = posts[0].embed as app.bsky.embed.images.View
