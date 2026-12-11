@@ -3,11 +3,11 @@ import {View} from 'react-native'
 import {useLingui} from '@lingui/react/macro'
 import {useQuery} from '@tanstack/react-query'
 
-import {app} from '#/lexicons'
 import {STALE} from '#/state/queries'
 import {useAppviewClient, useSession} from '#/state/session'
 import {atoms as a, useTheme} from '#/alf'
 import {Text} from '#/components/Typography'
+import {app} from '#/lexicons'
 
 /**
  * People in my school, for the Explore tab.

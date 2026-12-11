@@ -341,7 +341,9 @@ export function ChapChapLoginForm({
             setPassword('')
             goToMode('signin')
           }}>
-          <Trans>Back to sign in</Trans>
+          <Text>
+            <Trans>Back to sign in</Trans>
+          </Text>
         </PrimaryButton>
       </AuthScreen>
     )

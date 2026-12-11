@@ -6,9 +6,9 @@ import {
   useInfiniteQuery,
 } from '@tanstack/react-query'
 
-import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 import {createQueryKey} from '#/state/queries/util'
 import {useAppviewClient} from '#/state/session'
+import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 import {app} from '#/lexicons'
 
 export type ListWithMembership =

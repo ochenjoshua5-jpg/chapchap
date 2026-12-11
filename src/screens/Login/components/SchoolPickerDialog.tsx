@@ -2,13 +2,13 @@ import {useEffect, useState} from 'react'
 import {ActivityIndicator, View} from 'react-native'
 import {Trans, useLingui} from '@lingui/react/macro'
 
-import {listSchools} from '#/chapchap-engine/auth-client'
 import {atoms as a, useTheme, web} from '#/alf'
 import {Admonition} from '#/components/Admonition'
 import {Button, ButtonText} from '#/components/Button'
 import * as Dialog from '#/components/Dialog'
 import * as TextField from '#/components/forms/TextField'
 import {Text} from '#/components/Typography'
+import {listSchools} from '#/chapchap-engine/auth-client'
 
 type School = {id: string; name: string; handle_suffix: string}
 
