@@ -73,12 +73,18 @@ export const ForgotPasswordForm = ({
   return (
     <AuthScreen
       testID="forgotPasswordForm"
-      title={<Trans>Reset password</Trans>}
+      title={
+        <Text>
+          <Trans>Reset password</Trans>
+        </Text>
+      }
       subtitle={
-        <Trans>
-          Enter the email you used to create your account. We'll send you a
-          "reset code" so you can set a new password.
-        </Trans>
+        <Text>
+          <Trans>
+            Enter the email you used to create your account. We'll send you a
+            "reset code" so you can set a new password.
+          </Trans>
+        </Text>
       }>
       <View>
         <Text
@@ -127,7 +133,13 @@ export const ForgotPasswordForm = ({
         loading={isProcessing}
         disabled={isProcessing || !serviceDescription}
         onPress={() => void onPressNext()}>
-        {!serviceDescription ? <Trans>Connecting…</Trans> : <Trans>Next</Trans>}
+        <Text>
+          {!serviceDescription ? (
+            <Trans>Connecting…</Trans>
+          ) : (
+            <Trans>Next</Trans>
+          )}
+        </Text>
       </PrimaryButton>
       <View style={[a.align_center, {marginTop: 4}]}>
         <TextLink
@@ -135,7 +147,9 @@ export const ForgotPasswordForm = ({
           label={l`Already have a code?`}
           accessibilityHint={l`Opens the form to enter your reset code`}
           onPress={onEmailSent}>
-          <Trans>Already have a code?</Trans>
+          <Text>
+            <Trans>Already have a code?</Trans>
+          </Text>
         </TextLink>
       </View>
     </AuthScreen>

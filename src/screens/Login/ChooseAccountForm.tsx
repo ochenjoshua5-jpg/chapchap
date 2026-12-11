@@ -5,9 +5,10 @@ import {Trans, useLingui} from '@lingui/react/macro'
 import {logger} from '#/logger'
 import {type SessionAccount, useSession, useSessionApi} from '#/state/session'
 import {useLoggedOutViewControls} from '#/state/shell/logged-out'
-import {AuthScreen} from '#/components/auth'
 import {AccountList} from '#/components/AccountList'
+import {AuthScreen} from '#/components/auth'
 import * as Toast from '#/components/Toast'
+import {Text} from '#/components/Typography'
 import {useAnalytics} from '#/analytics'
 
 export const ChooseAccountForm = ({
@@ -71,8 +72,16 @@ export const ChooseAccountForm = ({
   return (
     <AuthScreen
       testID="chooseAccountForm"
-      title={<Trans>Sign in</Trans>}
-      subtitle={<Trans>Select an existing account, or add a new one.</Trans>}>
+      title={
+        <Text>
+          <Trans>Sign in</Trans>
+        </Text>
+      }
+      subtitle={
+        <Text>
+          <Trans>Select an existing account, or add a new one.</Trans>
+        </Text>
+      }>
       <View>
         <AccountList
           onSelectAccount={account => void onSelect(account)}

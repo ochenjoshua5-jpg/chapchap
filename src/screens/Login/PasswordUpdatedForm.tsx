@@ -1,6 +1,7 @@
 import {Trans, useLingui} from '@lingui/react/macro'
 
 import {AuthScreen, PrimaryButton} from '#/components/auth'
+import {Text} from '#/components/Typography'
 
 export const PasswordUpdatedForm = ({
   onPressNext,
@@ -13,13 +14,23 @@ export const PasswordUpdatedForm = ({
     <AuthScreen
       testID="passwordUpdatedForm"
       centerContent
-      title={<Trans>Password updated!</Trans>}
-      subtitle={<Trans>You can now sign in with your new password.</Trans>}>
+      title={
+        <Text>
+          <Trans>Password updated!</Trans>
+        </Text>
+      }
+      subtitle={
+        <Text>
+          <Trans>You can now sign in with your new password.</Trans>
+        </Text>
+      }>
       <PrimaryButton
         testID="passwordUpdatedOkayButton"
         onPress={onPressNext}
         label={l`Okay`}>
-        <Trans>Okay</Trans>
+        <Text>
+          <Trans>Okay</Trans>
+        </Text>
       </PrimaryButton>
     </AuthScreen>
   )

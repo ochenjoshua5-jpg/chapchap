@@ -87,12 +87,18 @@ export const SetNewPasswordForm = ({
   return (
     <AuthScreen
       testID="setNewPasswordForm"
-      title={<Trans>Set new password</Trans>}
+      title={
+        <Text>
+          <Trans>Set new password</Trans>
+        </Text>
+      }
       subtitle={
-        <Trans>
-          You will receive an email with a "reset code." Enter that code here,
-          then enter your new password.
-        </Trans>
+        <Text>
+          <Trans>
+            You will receive an email with a "reset code." Enter that code here,
+            then enter your new password.
+          </Trans>
+        </Text>
       }>
       <View>
         <TextField.LabelText>
@@ -144,7 +150,9 @@ export const SetNewPasswordForm = ({
         loading={isProcessing}
         disabled={isProcessing}
         onPress={() => void onPressNext()}>
-        <Trans>Next</Trans>
+        <Text>
+          <Trans>Next</Trans>
+        </Text>
       </PrimaryButton>
     </AuthScreen>
   )
