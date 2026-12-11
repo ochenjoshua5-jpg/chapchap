@@ -122,7 +122,7 @@ export async function createSessionBundleAndCreateAccount(
 
   // Optional requests can trigger a session refresh; start them only once the
   // session hooks are armed so token changes reach the account store.
-  observeOptionalSessionTask('GrowthBook refresh', () =>
+  void observeOptionalSessionTask('GrowthBook refresh', () =>
     features.refresh({strategy: 'prefer-fresh-gates'}),
   )
   const aa = observeOptionalSessionTask('age-assurance prefetch', () =>

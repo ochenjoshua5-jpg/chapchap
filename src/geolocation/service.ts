@@ -46,7 +46,7 @@ let geolocationServicePromise: Promise<{success: boolean}> | undefined
  * for this optional HTTP service; the provider keeps its safe empty fallback
  * and updates if the request eventually succeeds.
  */
-export async function resolve() {
+export function resolve(): Promise<void> {
   if (geolocationServicePromise) {
     const cached = device.get(['geolocationServiceResponse'])
     if (cached) {
@@ -57,7 +57,7 @@ export async function resolve() {
       // conservative empty fallback and will update if this request succeeds.
       logger.debug(`resolve(): fetch already in progress`)
     }
-    return
+    return Promise.resolve()
   } else {
     logger.debug(`resolve(): initiating`)
 
@@ -113,6 +113,7 @@ export async function resolve() {
         resolve({success})
       }
     })
+    return Promise.resolve()
   }
 }
 

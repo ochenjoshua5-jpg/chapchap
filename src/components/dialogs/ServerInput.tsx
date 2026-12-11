@@ -18,7 +18,7 @@ import {InlineLinkText} from '#/components/Link'
 import {Text} from '#/components/Typography'
 import {useAnalytics} from '#/analytics'
 
-type SegmentedControlOptions = typeof CHAPCHAP_SERVICE | 'custom'
+type SegmentedControlOptions = string
 
 export function ServerInputDialog({
   control,

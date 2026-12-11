@@ -276,7 +276,7 @@ export async function finishPreparation<T>(
  */
 export function observeOptionalSessionTask(
   name: string,
-  start: () => Promise<unknown> | unknown,
+  start: () => unknown,
 ): Promise<unknown> {
   const reportFailure = (error: unknown) => {
     logger.warn(`session: optional ${name} failed`, {
@@ -401,10 +401,10 @@ export async function createSessionBundleAndResume(
       ) ?? storedAccount,
   )
   hooks.arm()
-  observeOptionalSessionTask('GrowthBook refresh', () =>
+  void observeOptionalSessionTask('GrowthBook refresh', () =>
     features.refresh({strategy: 'prefer-low-latency'}),
   )
-  observeOptionalSessionTask('age-assurance prefetch', () =>
+  void observeOptionalSessionTask('age-assurance prefetch', () =>
     prefetchAgeAssuranceServerData({
       appviewClient: bundle.appviewClient,
       accountClient: bundle.pdsClient,
@@ -469,10 +469,10 @@ export async function createSessionBundleAndLogin(
     ),
   )
   hooks.arm()
-  observeOptionalSessionTask('GrowthBook refresh', () =>
+  void observeOptionalSessionTask('GrowthBook refresh', () =>
     features.refresh({strategy: 'prefer-fresh-gates'}),
   )
-  observeOptionalSessionTask('age-assurance prefetch', () =>
+  void observeOptionalSessionTask('age-assurance prefetch', () =>
     prefetchAgeAssuranceServerData({
       appviewClient: bundle.appviewClient,
       accountClient: bundle.pdsClient,
@@ -523,7 +523,7 @@ export async function createSessionBundleAndGuestLogin(
     ),
   )
   hooks.arm()
-  observeOptionalSessionTask('GrowthBook refresh', () =>
+  void observeOptionalSessionTask('GrowthBook refresh', () =>
     features.refresh({strategy: 'prefer-fresh-gates'}),
   )
   return {account, bundle}

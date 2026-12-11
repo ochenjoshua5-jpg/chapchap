@@ -24,10 +24,10 @@ function normalizeIdentifier(identifier: string): string {
  * ChapChap accounts are hosted by Supabase and do not use PLC or did:web PDS
  * discovery. Provider autodetection is intentionally disabled.
  */
-export async function resolvePdsForIdentifier(
+export function resolvePdsForIdentifier(
   _identifier: string,
 ): Promise<{did: string; pdsUrl: string | null} | null> {
-  return null
+  return Promise.resolve(null)
 }
 
 /**

@@ -144,7 +144,7 @@ export function usePostThread({anchor}: {anchor?: string}) {
   const additionalItemsQuery = useQuery({
     enabled: additionalQueryEnabled,
     queryKey: postThreadOtherQueryKey,
-    async queryFn() {
+    queryFn() {
       return {
         thread: [] as app.bsky.unspecced.getPostThreadOtherV2.ThreadItem[],
       }

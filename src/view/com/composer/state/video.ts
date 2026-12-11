@@ -271,7 +271,7 @@ export function videoReducer(
 }
 
 /** Refuse video processing locally until ChapChap provides a video backend. */
-export async function processVideo(
+export function processVideo(
   _asset: ImagePickerAsset,
   dispatch: (action: VideoAction) => void,
   _client: Client,
@@ -279,14 +279,19 @@ export async function processVideo(
   signal: AbortSignal,
   i18n: I18n,
   telemetry: VideoTelemetry,
-) {
-  if (signal.aborted) return
+): Promise<void> {
+  try {
+    if (signal.aborted) return Promise.resolve()
 
-  const error = videoUploadUnavailable()
-  telemetry.uploadFailed(error)
-  dispatch({
-    type: 'to_error',
-    error: i18n._(msg`Video and GIF uploads are currently unavailable.`),
-    signal,
-  })
+    const error = videoUploadUnavailable()
+    telemetry.uploadFailed(error)
+    dispatch({
+      type: 'to_error',
+      error: i18n._(msg`Video and GIF uploads are currently unavailable.`),
+      signal,
+    })
+    return Promise.resolve()
+  } catch (error) {
+    return Promise.reject(error)
+  }
 }
