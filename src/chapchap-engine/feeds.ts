@@ -3,7 +3,6 @@ import {CID} from 'multiformats/cid'
 import * as Hasher from 'multiformats/hashes/hasher'
 
 import {type app} from '#/lexicons'
-
 import {
   CHAPCHAP_FEED_DID,
   CHAPCHAP_FEED_HANDLE,

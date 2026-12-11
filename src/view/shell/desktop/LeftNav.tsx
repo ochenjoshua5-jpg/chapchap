@@ -11,7 +11,7 @@ import {plural} from '@lingui/core/macro'
 import {Trans, useLingui} from '@lingui/react/macro'
 import {useNavigation, useNavigationState} from '@react-navigation/native'
 
-import {UNREAD_NOTIFICATION_CAP} from '#/lib/constants'
+import {isChapchapSurfaceEnabled} from '#/lib/chapchap-surfaces'
 import {useAccountSwitcher} from '#/lib/hooks/useAccountSwitcher'
 import {useOpenComposer} from '#/lib/hooks/useOpenComposer'
 import {
@@ -107,7 +107,6 @@ import {useAgeAssurance} from '#/ageAssurance'
 import {useAnalytics} from '#/analytics'
 import {type Events} from '#/analytics/metrics/types'
 import {IS_IOS, IS_NATIVE, IS_WEB} from '#/env'
-import {isChapchapSurfaceEnabled} from '#/lib/chapchap-surfaces'
 import {isFollowingV2HomeDotEnabled} from '#/features/followingV2/eligibility'
 import {useActorStatus} from '#/features/liveNow'
 import {type app} from '#/lexicons'
@@ -677,7 +676,7 @@ export function DesktopLeftNav({
   onNavigateTab?: (tab: SidebarTab) => void
 }) {
   const {hasSession, currentAccount} = useSession()
-  const {i18n, t: l} = useLingui()
+  const {t: l} = useLingui()
   const ax = useAnalytics()
   const {gtMobile} = useBreakpoints()
 

@@ -2,10 +2,10 @@ import {type ComponentType} from 'react'
 import {View} from 'react-native'
 import {useLingui} from '@lingui/react/macro'
 
-import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 import {atoms as a, useTheme} from '#/alf'
 import * as Layout from '#/components/Layout'
 import {Text} from '#/components/Typography'
+import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 
 /**
  * Screens for features that have no ChapChap/Supabase backend yet.
