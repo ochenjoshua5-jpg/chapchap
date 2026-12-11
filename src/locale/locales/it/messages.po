@@ -3028,11 +3028,6 @@ msgstr "Bluesky"
 msgid "Bluesky cannot confirm the authenticity of the claimed date."
 msgstr "Bluesky non può confermare l'autenticità della data dichiarata."
 
-#: src/screens/Settings/AppIconSettings/useAppIconSets.ts:165
-msgctxt "Name of app icon variant"
-msgid "Bluesky Classic™"
-msgstr "Bluesky Classic™"
-
 #: src/components/contacts/screens/GetContacts.tsx:237
 msgid "Bluesky helps friends find each other by creating an encoded digital fingerprint, called a \"hash\", and then looking for matching hashes."
 msgstr "Bluesky aiuta gli amici a ritrovarsi creando un'impronta digitale codificata, chiamata \"hash\", e poi cercando gli hash corrispondenti."
@@ -3091,13 +3086,13 @@ msgstr "Bluesky non mostrerà il tuo account agli utenti non connessi e chieder�
 msgid "Bluesky will proactively verify notable and authentic accounts."
 msgstr "Bluesky verificherà in modo proattivo gli account notevoli e autentici."
 
-#: src/screens/Settings/AppIconSettings/index.tsx:97
-msgid "Bluesky+"
-msgstr "Bluesky+"
-
 #: src/screens/Settings/AppIconSettings/index.tsx:100
-msgid "Bluesky+ icons"
-msgstr "Icone Bluesky+"
+msgid "ChapChap theme icons"
+msgstr "Icone ChapChap"
+
+#: src/screens/Settings/AppIconSettings/index.tsx:97
+msgid "ChapChap themes"
+msgstr "Temi ChapChap"
 
 #: src/lib/moderation/useLabelBehaviorDescription.ts:56
 msgid "Blur images"
@@ -15807,8 +15802,8 @@ msgid "Trending GIFs"
 msgstr "GIF di tendenza"
 
 #: src/features/trendingWidget/Sync.native.tsx:46
-msgid "Trending on Bluesky"
-msgstr "Di tendenza su Bluesky"
+msgid "Trending on ChapChap"
+msgstr "Di tendenza su ChapChap"
 
 #: src/components/interstitials/FeedTrendingTopics.tsx:126
 #: src/screens/Search/modules/ExploreTrendingTopics.tsx:94

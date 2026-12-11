@@ -3,10 +3,25 @@ import {
   ANDROID_API_LEVEL,
   IOS_MAJOR_VERSION,
   IS_ANDROID,
+  IS_E2E,
   IS_IOS,
   IS_WEB,
 } from '#/env'
 import {app} from '#/lexicons'
+
+/**
+ * Age Assurance is not a ChapChap service. Keep it enabled only for the
+ * upstream E2E fixtures, which exercise Bluesky's flow without production
+ * accounts or requests.
+ */
+export const AGE_ASSURANCE_ENABLED = IS_E2E
+
+/** A schema-valid config for a school app with no regional age rules. */
+export const NO_RESTRICTIONS_AGE_ASSURANCE_CONFIG: app.bsky.ageassurance.defs.Config =
+  {
+    $type: 'app.bsky.ageassurance.defs#config',
+    regions: [],
+  }
 
 /**
  * Minimum age required to access the app at all.
@@ -42,15 +57,10 @@ export const DEVICE_SIGNALS_SUPPORTED: boolean =
 
 export const FALLBACK_REGION_CONFIG: app.bsky.ageassurance.defs.ConfigRegion = {
   countryCode: '*',
-  regionCode: undefined,
-  minAccessAge: MIN_ACCESS_AGE,
+  minAccessAge: 0,
   rules: [
-    app.bsky.ageassurance.defs.configRegionRuleIfDeclaredOverAge.build({
-      age: MIN_ACCESS_AGE,
-      access: AgeAssuranceAccess.Full,
-    }),
     app.bsky.ageassurance.defs.configRegionRuleDefault.build({
-      access: AgeAssuranceAccess.None,
+      access: AgeAssuranceAccess.Full,
     }),
   ],
 }

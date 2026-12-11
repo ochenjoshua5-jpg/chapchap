@@ -14,7 +14,10 @@ import {
 } from '@tanstack/react-query'
 
 import {TIMELINE_SAVED_FEED} from '#/lib/constants'
-import {createFollowingFeedSourceInfo} from '#/lib/feed-info'
+import {
+  createFollowingFeedSourceInfo,
+  resolvePinnedFeedInfos,
+} from '#/lib/feed-info'
 import {hydrateFeedGenerator, hydrateList} from '#/lib/feed-hydration'
 import {GCTIME, STALE} from '#/state/queries'
 import {RQKEY as listQueryKey} from '#/state/queries/list'
@@ -418,20 +421,8 @@ export function usePinnedFeedsInfos() {
       await feedsPromise // Fail the whole query if it fails.
       await Promise.allSettled(listsPromises) // Ignore individual failing ones.
 
-      // order the feeds/lists in the order they were pinned
-      const result: SavedFeedSourceInfo[] = []
-      for (let pinnedItem of pinnedItems) {
-        const feedInfo = resolved.get(pinnedItem.value)
-        if (feedInfo) {
-          result.push({
-            ...feedInfo,
-            savedFeed: pinnedItem,
-          })
-        } else if (pinnedItem.type === 'timeline') {
-          result.push(createFollowingFeedSourceInfo(pinnedItem))
-        }
-      }
-      return result
+      // Preserve pin order, substituting Following if Discover isn't available.
+      return resolvePinnedFeedInfos(pinnedItems, resolved)
     },
   })
 }

@@ -146,6 +146,32 @@ function makeFake(options: FakeOptions) {
       return ok([])
     }
 
+    if (path === '/rest/v1/rpc/chapchap_profile_counts' && method === 'POST') {
+      const ids = (body as {p_profile_ids?: string[]})?.p_profile_ids ?? []
+      return ok(
+        ids.flatMap(profileId => {
+          if (!state.profiles.some(row => row.id === profileId)) return []
+          return [
+            {
+              profile_id: profileId,
+              followers_count: state.follows.filter(
+                row => row.followed_id === profileId,
+              ).length,
+              follows_count: state.follows.filter(
+                row => row.follower_id === profileId,
+              ).length,
+              posts_count: state.posts.filter(
+                row => row.author_id === profileId,
+              ).length,
+            },
+          ]
+        }),
+      )
+    }
+    if (path === '/rest/v1/chapchap_chat_declarations' && method === 'GET') {
+      return ok([])
+    }
+
     if (path === '/rest/v1/chapchap_schools' && method === 'GET') {
       return ok(
         state.schools.filter(row => {

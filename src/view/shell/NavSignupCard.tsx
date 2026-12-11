@@ -38,7 +38,12 @@ let NavSignupCard = ({}: {}): React.ReactNode => {
 
       <View style={[a.pt_lg]}>
         <Text
-          style={[a.text_3xl, a.font_bold, {lineHeight: a.text_3xl.fontSize}, t.atoms.text]}>
+          style={[
+            a.text_3xl,
+            a.font_bold,
+            {lineHeight: a.text_3xl.fontSize},
+            t.atoms.text,
+          ]}>
           <Trans>Your school, connected.</Trans>
         </Text>
       </View>

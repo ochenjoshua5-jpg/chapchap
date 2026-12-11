@@ -3028,11 +3028,6 @@ msgstr "Bluesky"
 msgid "Bluesky cannot confirm the authenticity of the claimed date."
 msgstr "Bluesky iddia edilen tarihin doğruluğunu onaylayamaz."
 
-#: src/screens/Settings/AppIconSettings/useAppIconSets.ts:165
-msgctxt "Name of app icon variant"
-msgid "Bluesky Classic™"
-msgstr "Bluesky Klasik™"
-
 #: src/components/contacts/screens/GetContacts.tsx:237
 msgid "Bluesky helps friends find each other by creating an encoded digital fingerprint, called a \"hash\", and then looking for matching hashes."
 msgstr "Bluesky \"özüt\" (\"hash\") denen şifreli bir sayısal parmakizi oluşturup eşleşen özütleri arayarak arkadaşların birbirini bulmasına yardımcı olur."
@@ -3091,13 +3086,13 @@ msgstr "Bluesky, hesabınızı oturum açmamış kullanıcılara göstermeyecek 
 msgid "Bluesky will proactively verify notable and authentic accounts."
 msgstr "Bluesky, kayda değer ve gerçek hesapları inisiyatif alarak doğrulayacaktır."
 
-#: src/screens/Settings/AppIconSettings/index.tsx:97
-msgid "Bluesky+"
-msgstr "Bluesky+"
-
 #: src/screens/Settings/AppIconSettings/index.tsx:100
-msgid "Bluesky+ icons"
-msgstr "Bluesky+ simgeleri"
+msgid "ChapChap theme icons"
+msgstr "ChapChap simgeleri"
+
+#: src/screens/Settings/AppIconSettings/index.tsx:97
+msgid "ChapChap themes"
+msgstr "ChapChap temaları"
 
 #: src/lib/moderation/useLabelBehaviorDescription.ts:56
 msgid "Blur images"
@@ -15807,8 +15802,8 @@ msgid "Trending GIFs"
 msgstr "Gündem GIFler"
 
 #: src/features/trendingWidget/Sync.native.tsx:46
-msgid "Trending on Bluesky"
-msgstr "Bluesky'da Gündem"
+msgid "Trending on ChapChap"
+msgstr "ChapChap'da Gündem"
 
 #: src/components/interstitials/FeedTrendingTopics.tsx:126
 #: src/screens/Search/modules/ExploreTrendingTopics.tsx:94

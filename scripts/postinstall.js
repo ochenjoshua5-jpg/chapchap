@@ -17,8 +17,8 @@ const englishCatalog = path.join(
   'messages.ts',
 )
 
-// Match intl:compile-if-needed: skip translation compilation in CI and when
-// the generated English catalog is already present.
+// Keep routine CI installs cheap; production EAS and web build entry points run
+// intl:prepare before bundling, so they never trust this cache.
 if (!isCI && !fs.existsSync(englishCatalog)) {
   runLocalBin('lingui', ['compile'])
 }

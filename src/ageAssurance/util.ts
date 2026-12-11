@@ -10,6 +10,7 @@ import {getAge} from '#/lib/strings/time'
 import {regionName} from '#/locale/helpers'
 import {DEFAULT_LOGGED_OUT_LABEL_PREFERENCES} from '#/state/queries/preferences/const'
 import {
+  AGE_ASSURANCE_ENABLED,
   AGE_ASSURANCE_PLATFORM,
   DEVICE_SIGNALS_SUPPORTED,
   FALLBACK_REGION_CONFIG,
@@ -314,6 +315,23 @@ export function computeAgeAssuranceFlags({
   metadata?: AgeAssuranceMetadata
   deviceSignals?: AgeRange.AgeRangeResponse
 }): AgeAssuranceFlags {
+  if (!AGE_ASSURANCE_ENABLED) {
+    // Age gating is not a ChapChap service. Preserve the separate product
+    // decision that chat is unavailable, but do not age-restrict the app.
+    return {
+      isAgeRestricted: false,
+      adultContentDisabled: false,
+      chatDisabled: true,
+      groupChatDisabled: true,
+      hasDeclaredAge: metadata?.declaredAge !== undefined,
+      isDeclaredUnderAdultAge: false,
+      isOverRegionMinAccessAge: true,
+      isOverAppMinAccessAge: true,
+      allowsDeviceVerification: false,
+      hasSharedDeviceSignals: false,
+    }
+  }
+
   const isAgeRestricted = state.access !== AgeAssuranceAccess.Full
   // Chat has no ChapChap/Supabase implementation yet. Keep it unavailable.
   const chatDisabled = true

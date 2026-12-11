@@ -1,5 +1,14 @@
-import {getAgeAssuranceRegionConfigForGeolocation} from '#/ageAssurance/util'
-import {type app} from '#/lexicons'
+import {
+  AGE_ASSURANCE_ENABLED,
+  FALLBACK_REGION_CONFIG,
+  NO_RESTRICTIONS_AGE_ASSURANCE_CONFIG,
+} from '#/ageAssurance/const'
+import {
+  computeAgeAssuranceFlags,
+  getAgeAssuranceRegionConfigForGeolocation,
+} from '#/ageAssurance/util'
+import {AgeAssuranceAccess, AgeAssuranceStatus} from '#/ageAssurance/types'
+import {app} from '#/lexicons'
 
 jest.mock('#/ageAssurance/data')
 
@@ -8,6 +17,40 @@ jest.mock('#/ageAssurance/data')
  * takes no platform filter). The jest preset is `jest-expo/ios`, so
  * `AGE_ASSURANCE_PLATFORM` resolves to `ios` in these tests.
  */
+describe('disabled age assurance', () => {
+  it('provides a schema-valid empty configuration', () => {
+    expect(
+      app.bsky.ageassurance.defs.config.$validate(
+        NO_RESTRICTIONS_AGE_ASSURANCE_CONFIG,
+      ),
+    ).toEqual(NO_RESTRICTIONS_AGE_ASSURANCE_CONFIG)
+  })
+
+  if (!AGE_ASSURANCE_ENABLED) {
+    it('does not age-restrict content while keeping ChapChap chat disabled', () => {
+      const flags = computeAgeAssuranceFlags({
+        state: {
+          status: AgeAssuranceStatus.Blocked,
+          access: AgeAssuranceAccess.None,
+        },
+        regionConfig: FALLBACK_REGION_CONFIG,
+        metadata: {declaredAge: 12, birthdate: undefined},
+      })
+
+      expect(flags).toMatchObject({
+        isAgeRestricted: false,
+        adultContentDisabled: false,
+        chatDisabled: true,
+        groupChatDisabled: true,
+        hasDeclaredAge: true,
+        isDeclaredUnderAdultAge: false,
+        isOverRegionMinAccessAge: true,
+        isOverAppMinAccessAge: true,
+      })
+    })
+  }
+})
+
 describe('getAgeAssuranceRegionConfigForGeolocation', () => {
   const region = (
     countryCode: string,

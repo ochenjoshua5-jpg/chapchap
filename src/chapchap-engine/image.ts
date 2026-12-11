@@ -36,17 +36,25 @@ const DEFAULTS: Required<ImageCompressOptions> = {
  * compressor is injected so the module is testable without native modules.
  * By default it uses the app's Expo image manipulator pipeline.
  */
-export function createChapchapImageCompressor(platformCompress?: PlatformCompress) {
+export function createChapchapImageCompressor(
+  platformCompress?: PlatformCompress,
+) {
   const compress = platformCompress || defaultCompress
   return {
-    async compress(source: string, opts: ImageCompressOptions = {}): Promise<CompressedImage> {
+    async compress(
+      source: string,
+      opts: ImageCompressOptions = {},
+    ): Promise<CompressedImage> {
       const merged = {...DEFAULTS, ...opts}
       return compress(source, merged)
     },
   }
 }
 
-async function defaultCompress(source: string, opts: ImageCompressOptions): Promise<CompressedImage> {
+async function defaultCompress(
+  source: string,
+  opts: ImageCompressOptions,
+): Promise<CompressedImage> {
   const saveOptions = {
     compress: opts.quality,
     format: opts.mime === 'image/png' ? ('png' as const) : ('jpeg' as const),

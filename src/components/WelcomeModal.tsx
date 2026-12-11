@@ -177,7 +177,7 @@ export function WelcomeModal({control}: WelcomeModalProps) {
                   color="primary"
                   style={{
                     width: 220,
-                    backgroundColor: '#006AFF',
+                    backgroundColor: t.palette.primary_500,
                   }}>
                   <ButtonText>
                     <Trans>Create account</Trans>

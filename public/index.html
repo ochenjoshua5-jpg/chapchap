@@ -118,12 +118,17 @@
         bottom: 0;
         left: 0;
         right: 0;
+        flex-direction: column;
         align-items: center;
         justify-content: center;
+        gap: 14px;
+      }
+      #splash img {
+        width: 72px;
+        height: 72px;
+        border-radius: 22px;
       }
       #splash span {
-        position: relative;
-        top: -24px;
         color: #5635B5;
         font-size: 30px;
         font-weight: 750;
@@ -204,6 +209,7 @@
 
     <!-- The root element for your Expo app. -->
     <div id="splash">
+      <img src="/favicon.png" alt="" aria-hidden="true">
       <span>ChapChap</span>
     </div>
     <div id="root">

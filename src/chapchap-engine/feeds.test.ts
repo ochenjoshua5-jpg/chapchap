@@ -3,6 +3,7 @@ jest.unmock('multiformats/hashes/hasher')
 
 import {CID} from 'multiformats/cid'
 
+import {DISCOVER_FEED_URI} from '#/lib/constants'
 import {app} from '#/lexicons'
 import {defaultSavedFeeds, getFeedGenerators} from './feeds'
 
@@ -30,5 +31,9 @@ describe('ChapChap feed catalogue', () => {
       expect(app.bsky.feed.defs.generatorView.matches(view)).toBe(true)
       expect(CID.parse(view.cid).code).toBe(0x71)
     }
+  })
+
+  it('does not register the configured upstream Discover generator', async () => {
+    await expect(getFeedGenerators([DISCOVER_FEED_URI])).resolves.toEqual([])
   })
 })

@@ -18,7 +18,7 @@ For the assets Bluesky itself owns, we are not treating anyone's past use as bad
 |---|---|---|---|
 | [`assets/chapchap/`](#chapchap-owned-brand-assets) | ChapChap project | No — project brand assets | **Keep only with ChapChap permission** |
 | [`assets/illustrations/`](#1-commissioned-artwork--licensed-to-bluesky-only) | Owen D. Pomery, via Brilliant Artists Ltd | No | Replace |
-| Remaining Central glyphs in `bskyembed/assets/` except the Starter Pack mark, and any raw Central artwork in `assets/icons/custom/` | Iconists (David & Storm GbR) | No | Replace or obtain your own license |
+| Remaining Central glyphs in `bskyembed/assets/` except the Starter Pack mark | Iconists (David & Storm GbR) | No | Replace or obtain your own license |
 | [`assets/icons/ui/`](#6-third-party-assets-you-may-redistribute) | Phosphor Icons | Separate — MIT | **Keep, with the notice** |
 | [Bluesky-owned marks](#3-bluesky-trademarks-and-brand-assets) — app icons, logos, favicons, Attie | Bluesky Social PBC | No | Replace |
 | [`assets/kawaii.png`, `assets/kawaii_smol.png`](#4-community-and-contest-artwork--credited-but-not-ours-to-license) | [@sawaratsuki.bsky.social](https://bsky.app/profile/sawaratsuki.bsky.social) | No | Replace or remove |
@@ -41,31 +41,31 @@ Assets are scoped by directory wherever possible, so that adding a file to a car
 
 ## ChapChap-owned brand assets
 
-**`assets/chapchap/`** contains ChapChap's product icon, launcher-icon master artwork, and splash icon, referenced from `app.config.js`. These identify the ChapChap app and are distinct from the inherited Bluesky marks listed below. They are not covered by the upstream MIT license. ChapChap retains these assets and does not grant permission to reuse the brand identity merely by including them in this repository.
+**`assets/chapchap/`** contains ChapChap's project-owned brand artwork. The canonical transparent mark is `assets/chapchap/splash-icon.png`, which is also loaded by `src/view/icons/Logo.tsx`. The tightly cropped `assets/chapchap/mark.png` and all icon, splash, notification, and widget exports are derivatives of that source. These assets are distinct from the inherited Bluesky marks listed below and are not covered by the upstream MIT license. ChapChap retains these assets and does not grant permission to reuse the brand identity merely by including them in this repository.
 
-ChapChap's launcher icon artwork derived from `assets/chapchap/app-icon-master.png` is also ChapChap-owned and ships in the following files: `assets/icon-android-foreground.png`, `assets/icon-android-monochrome.png`, `assets/app-icons/ios_icon_default_next.png`, the artwork inside `assets/app-icons/ios_icon_default.icon` and `assets/app-icons/ios_icon_testflight.icon`, and `modules/BlueskyClip/Images.xcassets/AppIcon.appiconset/`.
+ChapChap-owned launcher and app-icon exports include `assets/chapchap/icon.png`, `assets/chapchap/app-icon-master.png`, `assets/icon-android-foreground.png`, `assets/icon-android-monochrome.png`, `assets/icon-android-notification.png`, the selectable variants in `assets/app-icons/`, the iOS `.icon` layers, `assets/app-icons/ios_icon_default_next.png`, `assets/favicon.png`, `assets/logo.png`, `assets/splash/`, the public PWA icons, `modules/BlueskyClip/Images.xcassets/AppIcon.appiconset/`, and `modules/TrendingTopicsWidget/ios/WidgetAssets.xcassets/ChapChapMark.imageset/`.
 
-Other assets (including the remaining alternate icon variants in `assets/app-icons/`, the root `assets/logo.png`, and artwork in `assets/images/`) are not included in this ChapChap-owned carve-out unless specifically identified; their rights are described in the remaining sections or remain under provenance review.
+Other assets (including artwork in `assets/images/`) are not included in this ChapChap-owned carve-out unless specifically identified; their rights are described in the remaining sections or remain under provenance review.
 
 ## 1. Commissioned artwork — licensed to Bluesky only
 
 **`assets/illustrations/`**
 
-The landing-screen illustration, in light and dark variants, used by `src/view/com/auth/NativeSplashScreen.tsx`. Each comes as a phone version extended with extra sky and ground (`assets/illustrations/illustration-mobile.webp` and `assets/illustrations/illustration-mobile-dark.webp`) and an unextended version for wider screens (`assets/illustrations/illustration-mobile-safe.webp` and `assets/illustrations/illustration-mobile-dark-safe.webp`).
+The commissioned landing-screen illustration set formerly used by `src/view/com/auth/NativeSplashScreen.tsx` has been removed from the ChapChap fork. Its image files are no longer in the repository; the screen now uses a ChapChap brand gradient and the ChapChap mark. `assets/illustrations/README.md` remains as provenance documentation only.
 
 **Rights holder: Owen D. Pomery**, represented by Brilliant Artists Ltd. Bluesky Social PBC commissioned the work and holds a usage license. Copyright remains with the artist. Our license is limited to Bluesky's own products and channels, is exclusive to us, and does not permit us to sublicense the artwork or to distribute modified versions of it.
 
-**If you are forking this repository, replace these files.** Because our license is exclusive, the artwork is not available for separate third-party licensing while that license runs. Please do not approach the artist or his agent for permission — the constraint is our agreement, not their willingness. If you have already shipped it, contact us and we will help you sort it out rather than leaving you to guess.
+**Do not restore or redistribute the removed artwork.** Because the license is exclusive, the artwork is not available for separate third-party licensing while that license runs. Please do not approach the artist or his agent for permission — the constraint is the original license, not their willingness.
 
-See [`assets/illustrations/README.md`](./assets/illustrations/README.md).
+See [`assets/illustrations/README.md`](./assets/illustrations/README.md) for provenance.
 
 ## 2. Remaining Central icon system assets — not ours to pass on
 
-**Remaining Central glyphs in `bskyembed/assets/`, except `bskyembed/assets/starterPack.svg`, and any raw Central artwork in `assets/icons/custom/`**
+**Remaining Central glyphs in `bskyembed/assets/`, except `bskyembed/assets/starterPack.svg`**
 
 **Rights holder: Iconists (David & Storm GbR).** These assets come from their [Central icon system](https://iconists.co/central). Bluesky Social PBC licenses them for use in its own products. **That license is for Bluesky's own use and does not include the right to pass rights to these icons on to you.**
 
-The Central glyphs formerly in `assets/icons/ui/` have been replaced by adapted Phosphor Icons under the MIT license; see [`NOTICE.md`](./NOTICE.md#phosphor-icons). This does not change the status of Central assets remaining in `bskyembed/assets/` or `assets/icons/custom/`.
+The Central glyphs formerly in `assets/icons/ui/` have been replaced by adapted Phosphor Icons under the MIT license; see [`NOTICE.md`](./NOTICE.md#phosphor-icons). This does not change the status of Central assets remaining in `bskyembed/assets/`.
 
 The policy directories keep other exceptions out of this scope. `assets/icons/brands/` and `assets/icons/community/` are described below, and `assets/icons/flags/` is covered by [Section 6](#6-third-party-assets-you-may-redistribute).
 
@@ -77,16 +77,9 @@ See [`assets/icons/README.md`](./assets/icons/README.md).
 
 You may refer to Bluesky by name to describe interoperability or origin — for example, "a client for Bluesky," or "based on the Bluesky app." You may not use our marks as the identity of your own product or service, or in any way likely to suggest that Bluesky publishes, endorses, or supports it.
 
-- The alternate (in-app selectable) icon variants in `assets/app-icons/` — the Light, Dark, and Bluesky+ artwork, excluding the ChapChap-owned default launcher assets listed above
-- `assets/favicon.png`
-- `assets/logo.png`
 - `assets/default-avatar.png`
-- `assets/icon-android-notification.png`
-- `assets/splash/splash.png`
-- `assets/splash/splash-dark.png`
-- `assets/splash/android-splash-logo-white.png`
 - `assets/icons/brands/Attie_Filled_Corner0_Rounded.svg` — [Attie](https://attie.ai)
-- `assets/icons/brands/Mark.svg`
+- `assets/icons/brands/Mark.svg` and its generated `src/components/icons/brands/Mark.tsx` component, retained only for the explicit "Post to Bluesky" integration
 - `assets/icons/brands/Newskie.svg`
 - `assets/icons/brands/VerifiedCheck.svg`
 - `assets/icons/brands/VerifierCheck.svg`
@@ -105,8 +98,6 @@ You may refer to Bluesky by name to describe interoperability or origin — for 
 - `bskyweb/embedr-static/favicon.png`
 - `bskyweb/embedr-static/favicon-16x16.png`
 - `bskyweb/embedr-static/favicon-32x32.png`
-- Inline vector path data in `src/view/icons/Logo.tsx`, `src/view/icons/Logomark.tsx`, `src/view/icons/LogomarkWithType.tsx`, and `src/view/icons/Logotype.tsx`
-
 These files stay in this repository because the app needs them to build. **If you fork, replace them with your own** — that is the one thing this section asks of you. Shipping an app that looks like Bluesky is also a problem under the app stores' own rules on copycat apps, quite apart from trademark.
 
 ## 4. Community and contest artwork — credited, but not ours to license

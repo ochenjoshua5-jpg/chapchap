@@ -75,7 +75,8 @@ export const CHAPCHAP_PROXY_DID: DidString =
  * Metrics API host
  */
 export const METRICS_API_HOST: string =
-  process.env.EXPO_PUBLIC_METRICS_API_HOST || `${process.env.EXPO_PUBLIC_SUPABASE_URL ?? ''}/functions/v1/metrics`
+  process.env.EXPO_PUBLIC_METRICS_API_HOST ||
+  `${process.env.EXPO_PUBLIC_SUPABASE_URL ?? ''}/functions/v1/metrics`
 
 /**
  * Growthbook API host

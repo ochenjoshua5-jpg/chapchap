@@ -16,12 +16,16 @@ import {
 import {createFollowingFeedSourceInfo} from '#/state/queries/feed'
 import {useSession} from '#/state/session'
 import {atoms as a, useTheme} from '#/alf'
+import {ErrorBoundary} from '#/view/com/util/ErrorBoundary'
 import * as Layout from '#/components/Layout'
 import {Text} from '#/components/Typography'
 import {FeedFeedbackProvider, useFeedFeedback} from '#/features/feedFeedback'
 import {PostFeed} from '#/view/com/posts/PostFeed'
 import {ProfileCardWithFollowBtn} from '#/view/com/profile/ProfileCard'
-import {MainScrollProvider} from '#/view/com/util/MainScrollProvider'
+import {
+  HomeHeaderModeProvider,
+  MainScrollProvider,
+} from '#/view/com/util/MainScrollProvider'
 
 /**
  * Explore, on this backend.
@@ -38,23 +42,33 @@ import {MainScrollProvider} from '#/view/com/util/MainScrollProvider'
  * Nothing here renders a placeholder for a feature that is not built.
  */
 export function ChapChapExplore({headerHeight}: {headerHeight: number}) {
+  return (
+    <ErrorBoundary>
+      <ChapChapExploreFeed headerHeight={headerHeight} />
+    </ErrorBoundary>
+  )
+}
+
+function ChapChapExploreFeed({headerHeight}: {headerHeight: number}) {
   const {hasSession} = useSession()
   const feedInfo = createFollowingFeedSourceInfo()
   const feedFeedback = useFeedFeedback(feedInfo, hasSession, 'feed')
 
   return (
-    <MainScrollProvider>
-      <FeedFeedbackProvider value={feedFeedback}>
-        <PostFeed
-          testID="chapchapExploreFeed"
-          feed="following"
-          enabled={hasSession}
-          renderEmptyState={EmptySchoolFeed}
-          headerOffset={headerHeight}
-          ListHeaderComponent={() => <ExploreHeader />}
-        />
-      </FeedFeedbackProvider>
-    </MainScrollProvider>
+    <HomeHeaderModeProvider>
+      <MainScrollProvider>
+        <FeedFeedbackProvider value={feedFeedback}>
+          <PostFeed
+            testID="chapchapExploreFeed"
+            feed="following"
+            enabled={hasSession}
+            renderEmptyState={EmptySchoolFeed}
+            headerOffset={headerHeight}
+            ListHeaderComponent={() => <ExploreHeader />}
+          />
+        </FeedFeedbackProvider>
+      </MainScrollProvider>
+    </HomeHeaderModeProvider>
   )
 }
 

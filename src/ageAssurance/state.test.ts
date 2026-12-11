@@ -16,7 +16,7 @@ const geolocation = {
 }
 
 describe('computeAgeAssuranceState', () => {
-  it('computes access while required account data is pending', () => {
+  it('keeps access unrestricted while required account data is pending without regional rules', () => {
     expect(
       computeAgeAssuranceState({
         hasSession: true,
@@ -26,7 +26,7 @@ describe('computeAgeAssuranceState', () => {
       }),
     ).toMatchObject({
       status: AgeAssuranceStatus.Unknown,
-      access: AgeAssuranceAccess.None,
+      access: AgeAssuranceAccess.Full,
     })
   })
 
@@ -45,7 +45,7 @@ describe('computeAgeAssuranceState', () => {
     })
   })
 
-  it('computes access after a successful response without a birthdate', () => {
+  it('keeps access unrestricted without a birthdate when no regional rules apply', () => {
     expect(
       computeAgeAssuranceState({
         hasSession: true,
@@ -56,7 +56,7 @@ describe('computeAgeAssuranceState', () => {
       }),
     ).toMatchObject({
       status: AgeAssuranceStatus.Unknown,
-      access: AgeAssuranceAccess.None,
+      access: AgeAssuranceAccess.Full,
     })
   })
 

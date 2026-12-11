@@ -20,7 +20,15 @@ export const Logo = forwardRef<View, Props>(function LogoImpl(props, ref) {
   return (
     <View
       ref={ref}
-      style={[{width: size, height: size, borderRadius: size * 0.22, overflow: 'hidden'}, styles]}>
+      style={[
+        {
+          width: size,
+          height: size,
+          borderRadius: size * 0.22,
+          overflow: 'hidden',
+        },
+        styles,
+      ]}>
       <Image
         source={require('../../../assets/chapchap/splash-icon.png')}
         accessibilityLabel="ChapChap"

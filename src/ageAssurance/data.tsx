@@ -30,6 +30,10 @@ import {
   getBirthdateStringFromAge,
   isLegacyBirthdateBug,
 } from '#/ageAssurance/util'
+import {
+  AGE_ASSURANCE_ENABLED,
+  NO_RESTRICTIONS_AGE_ASSURANCE_CONFIG,
+} from '#/ageAssurance/const'
 import {IS_DEV} from '#/env'
 import {useGeolocation} from '#/geolocation'
 import {app, type chat} from '#/lexicons'
@@ -98,6 +102,7 @@ export function setBirthdateForDid({
 export const configQueryKey = ['config']
 export async function getConfig() {
   if (debug.enabled) return debug.resolve(debug.config)
+  if (!AGE_ASSURANCE_ENABLED) return NO_RESTRICTIONS_AGE_ASSURANCE_CONFIG
   /*
    * An unauthenticated read against the public appview: the config is fetched
    * before there is any session (and while logged out), so it goes through the
@@ -187,6 +192,7 @@ export function createServerStateQueryKey({did}: {did: string}) {
 export async function getServerState({appviewClient}: {appviewClient: Client}) {
   if (debug.enabled && debug.serverState)
     return debug.resolve(debug.serverState)
+  if (!AGE_ASSURANCE_ENABLED) return null
   const geolocation = device.get(['mergedGeolocation'])
   if (!geolocation || !geolocation.countryCode) {
     logger.error(`getServerState: missing geolocation countryCode`)

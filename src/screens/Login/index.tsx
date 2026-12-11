@@ -175,7 +175,9 @@ export const Login = ({
           setLoginMode(initialMode)
           return
         }
-        return accounts.length ? gotoForm(Forms.ChooseAccount) : handlePressBack()
+        return accounts.length
+          ? gotoForm(Forms.ChooseAccount)
+          : handlePressBack()
       }
       content = (
         <LoginForm

@@ -132,7 +132,9 @@ export const SetNewPasswordForm = ({
       {error ? (
         <Text
           accessibilityRole="alert"
-          style={[{fontSize: 13, lineHeight: 18, color: t.palette.negative_500}]}>
+          style={[
+            {fontSize: 13, lineHeight: 18, color: t.palette.negative_500},
+          ]}>
           {error}
         </Text>
       ) : null}

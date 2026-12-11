@@ -1,3 +1,4 @@
+import {app} from '#/lexicons'
 import {ChapChapSession} from './ChapChapSession'
 
 function createSession() {
@@ -18,10 +19,15 @@ function createSession() {
   )
 }
 
-function callXrpc(session: ChapChapSession, nsid: string) {
+function callXrpc(
+  session: ChapChapSession,
+  nsid: string,
+  init: RequestInit = {},
+) {
   return session.fetchHandler(`/xrpc/${nsid}`, {
     method: 'GET',
     headers: {'content-type': 'application/json'},
+    ...init,
   })
 }
 
@@ -68,19 +74,60 @@ describe('ChapChapSession stub XRPC handling', () => {
     }
   })
 
+  it('serves no-restrictions age assurance responses', async () => {
+    const session = createSession()
+
+    const config = await callXrpc(session, 'app.bsky.ageassurance.getConfig')
+    expect(config.status).toBe(200)
+    const configBody = await config.json()
+    expect(
+      app.bsky.ageassurance.defs.config.$validate(configBody),
+    ).toMatchObject({regions: []})
+
+    const state = await callXrpc(session, 'app.bsky.ageassurance.getState')
+    await expect(state.json()).resolves.toEqual({
+      state: {status: 'unknown', access: 'full'},
+      metadata: {},
+    })
+
+    const begin = await callXrpc(session, 'app.bsky.ageassurance.begin', {
+      method: 'POST',
+      body: JSON.stringify({email: 'student@example.test', language: 'en'}),
+    })
+    await expect(begin.json()).resolves.toEqual({
+      status: 'unknown',
+      access: 'full',
+    })
+  })
+
+  it('reports push registration as unsupported', async () => {
+    const session = createSession()
+
+    const res = await callXrpc(session, 'app.bsky.notification.registerPush', {
+      method: 'POST',
+      body: JSON.stringify({}),
+    })
+
+    expect(res.status).toBe(501)
+    await expect(res.json()).resolves.toMatchObject({
+      error: 'MethodNotImplemented',
+    })
+  })
+
   it('warns once per unimplemented method per session', async () => {
     const session = createSession()
 
     await callXrpc(session, 'app.bsky.graph.getLists')
     await callXrpc(session, 'app.bsky.graph.getLists')
-    await callXrpc(session, 'chat.bsky.convo.listConvos')
+    // Direct conversations are implemented; group chat remains out of scope.
+    await callXrpc(session, 'chat.bsky.group.createGroup')
 
     const messages = warn.mock.calls.map(args => String(args[0]))
     const listWarnings = messages.filter(m =>
       m.includes('app.bsky.graph.getLists'),
     )
     const chatWarnings = messages.filter(m =>
-      m.includes('chat.bsky.convo.listConvos'),
+      m.includes('chat.bsky.group.createGroup'),
     )
 
     expect(listWarnings).toHaveLength(1)

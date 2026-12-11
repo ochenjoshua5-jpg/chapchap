@@ -7,6 +7,7 @@ import {type FeedPostSliceItem} from '#/state/queries/post-feed'
 import {getItemsForFeedback} from '#/view/com/posts/PostFeed'
 import {
   FeedFeedbackProvider,
+  FEEDBACK_FEEDS,
   type FeedFeedbackViewContext,
   type FeedItem,
   FeedItemProvider,
@@ -59,10 +60,12 @@ function feed(uri: string, did: string) {
 
 beforeEach(() => {
   jest.useFakeTimers()
+  FEEDBACK_FEEDS.splice(0, FEEDBACK_FEEDS.length, discover.feedDescriptor!)
   mockCall.mockClear()
   jest.mocked(getItemsForFeedback).mockReturnValue([])
 })
 afterEach(() => {
+  FEEDBACK_FEEDS.splice(0, FEEDBACK_FEEDS.length)
   jest.useRealTimers()
 })
 
@@ -222,10 +225,7 @@ describe('useFeedFeedback', () => {
 
 describe('useFeedFeedbackCore', () => {
   it('sends publication clicks and unspecced feedback to the first-party publication feed', () => {
-    const publications = feed(
-      DISCOVER_FEED_URI,
-      'did:web:discover.bsky.app',
-    )
+    const publications = feed(DISCOVER_FEED_URI, 'did:web:discover.bsky.app')
     const {result} = renderHook(() =>
       useFeedFeedbackCore({
         feedUri: publications.uri,

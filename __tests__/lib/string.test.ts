@@ -464,12 +464,14 @@ describe('parseEmbedPlayerFromUrl', () => {
     {
       type: 'youtube_video',
       source: 'youtube',
-      playerUri: 'https://chapchap.app/iframe/youtube.html?videoId=videoId&start=0',
+      playerUri:
+        'https://chapchap.app/iframe/youtube.html?videoId=videoId&start=0',
     },
     {
       type: 'youtube_video',
       source: 'youtube',
-      playerUri: 'https://chapchap.app/iframe/youtube.html?videoId=videoId&start=1',
+      playerUri:
+        'https://chapchap.app/iframe/youtube.html?videoId=videoId&start=1',
     },
     {
       type: 'youtube_video',
@@ -480,17 +482,20 @@ describe('parseEmbedPlayerFromUrl', () => {
     {
       type: 'youtube_video',
       source: 'youtube',
-      playerUri: 'https://chapchap.app/iframe/youtube.html?videoId=videoId&start=0',
+      playerUri:
+        'https://chapchap.app/iframe/youtube.html?videoId=videoId&start=0',
     },
     {
       type: 'youtube_video',
       source: 'youtube',
-      playerUri: 'https://chapchap.app/iframe/youtube.html?videoId=videoId&start=0',
+      playerUri:
+        'https://chapchap.app/iframe/youtube.html?videoId=videoId&start=0',
     },
     {
       type: 'youtube_video',
       source: 'youtube',
-      playerUri: 'https://chapchap.app/iframe/youtube.html?videoId=videoId&start=1',
+      playerUri:
+        'https://chapchap.app/iframe/youtube.html?videoId=videoId&start=1',
     },
     {
       type: 'youtube_video',
@@ -501,33 +506,39 @@ describe('parseEmbedPlayerFromUrl', () => {
     {
       type: 'youtube_video',
       source: 'youtube',
-      playerUri: 'https://chapchap.app/iframe/youtube.html?videoId=videoId&start=0',
+      playerUri:
+        'https://chapchap.app/iframe/youtube.html?videoId=videoId&start=0',
     },
     {
       type: 'youtube_video',
       source: 'youtube',
-      playerUri: 'https://chapchap.app/iframe/youtube.html?videoId=videoId&start=0',
+      playerUri:
+        'https://chapchap.app/iframe/youtube.html?videoId=videoId&start=0',
     },
     {
       type: 'youtube_short',
       source: 'youtubeShorts',
       hideDetails: true,
-      playerUri: 'https://chapchap.app/iframe/youtube.html?videoId=videoId&start=0',
+      playerUri:
+        'https://chapchap.app/iframe/youtube.html?videoId=videoId&start=0',
     },
     {
       type: 'youtube_video',
       source: 'youtube',
-      playerUri: 'https://chapchap.app/iframe/youtube.html?videoId=videoId&start=0',
+      playerUri:
+        'https://chapchap.app/iframe/youtube.html?videoId=videoId&start=0',
     },
     {
       type: 'youtube_video',
       source: 'youtube',
-      playerUri: 'https://chapchap.app/iframe/youtube.html?videoId=videoId&start=0',
+      playerUri:
+        'https://chapchap.app/iframe/youtube.html?videoId=videoId&start=0',
     },
     {
       type: 'youtube_video',
       source: 'youtube',
-      playerUri: 'https://chapchap.app/iframe/youtube.html?videoId=videoId&start=0',
+      playerUri:
+        'https://chapchap.app/iframe/youtube.html?videoId=videoId&start=0',
     },
 
     undefined,

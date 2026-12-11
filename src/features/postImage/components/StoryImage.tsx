@@ -494,7 +494,7 @@ function StoryCard({
          */
         boxShadow: '0 4px 16px rgba(0, 40, 120, 0.2)',
       }}>
-      <Butterfly />
+      <ChapChapMark />
       <View
         style={[
           a.flex_row,
@@ -1267,8 +1267,8 @@ function StoryQuote({
   )
 }
 
-/** The blue butterfly in the card's top right. */
-function Butterfly() {
+/** The ChapChap mark in the card's top right. */
+function ChapChapMark() {
   return (
     <View style={[a.absolute, {top: 18, right: 18, zIndex: 2}]}>
       <Logomark width={64 / 3} fill={BLUE} />
