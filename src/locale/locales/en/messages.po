@@ -2272,8 +2272,8 @@ msgid "An illustration of several ChapChap posts alongside repost, like, and com
 msgstr "An illustration of several ChapChap posts alongside repost, like, and comment icons"
 
 #: src/components/dialogs/nuxs/InviteFriendsAnnouncement.tsx:111
-msgid "An illustration of the Bluesky app with a paper airplane flying out of it, representing inviting friends"
-msgstr "An illustration of the Bluesky app with a paper airplane flying out of it, representing inviting friends"
+msgid "An illustration of the ChapChap app with a paper airplane flying out of it, representing inviting friends"
+msgstr "An illustration of the ChapChap app with a paper airplane flying out of it, representing inviting friends"
 
 #: src/components/dialogs/nuxs/InitialVerificationAnnouncement.tsx:87
 #: src/components/verification/VerifierDialog.tsx:89
@@ -3075,10 +3075,6 @@ msgstr ""
 msgid "Bluesky Moderation Service"
 msgstr "Bluesky Moderation Service"
 
-#: src/features/inviteFriends/InviteScannerScreen.tsx:109
-msgid "Bluesky needs camera access to scan QR codes from other profiles."
-msgstr "Bluesky needs camera access to scan QR codes from other profiles."
-
 #: src/screens/Takendown.tsx:214
 msgid "Bluesky Social Terms of Service"
 msgstr ""
@@ -3539,6 +3535,10 @@ msgstr "ChapChap is an open network where you can choose your own provider. If y
 #: src/screens/Onboarding/StepFindContactsIntro/index.tsx:43
 msgid "ChapChap is more fun with friends"
 msgstr "ChapChap is more fun with friends"
+
+#: src/features/inviteFriends/InviteScannerScreen.tsx:109
+msgid "ChapChap needs camera access to scan QR codes from other profiles."
+msgstr "ChapChap needs camera access to scan QR codes from other profiles."
 
 #: src/components/SignedOutFeedPane.tsx:63
 msgid "ChapChap shows posts from your school and the people you follow once you have an account."
@@ -11376,8 +11376,8 @@ msgid "Please submit your report through the Report non-consensual intimate imag
 msgstr "Please submit your report through the Report non-consensual intimate imagery (NCII) form."
 
 #: src/features/inviteFriends/InviteScannerScreen.web.tsx:40
-msgid "Please use the Bluesky mobile app to scan a QR code."
-msgstr "Please use the Bluesky mobile app to scan a QR code."
+msgid "Please use the ChapChap mobile app to scan a QR code."
+msgstr "Please use the ChapChap mobile app to scan a QR code."
 
 #: src/screens/Settings/FindContactsSettings.tsx:113
 msgid "Please use the native app to import your contacts."
@@ -17920,8 +17920,8 @@ msgid "You can now choose to be notified when specific people post. If there’s
 msgstr ""
 
 #: src/components/dialogs/nuxs/InviteFriendsAnnouncement.tsx:154
-msgid "You can now invite friends with a link or QR code. Share the link anywhere, or let them scan the code to join you on Bluesky."
-msgstr "You can now invite friends with a link or QR code. Share the link anywhere, or let them scan the code to join you on Bluesky."
+msgid "You can now invite friends with a link or QR code. Share the link anywhere, or let them scan the code to join you on ChapChap."
+msgstr "You can now invite friends with a link or QR code. Share the link anywhere, or let them scan the code to join you on ChapChap."
 
 #: src/screens/Login/index.tsx:245
 #: src/screens/Login/PasswordUpdatedForm.tsx:17

@@ -2897,6 +2897,17 @@ export function createChapchapData(
         '/rest/v1/chapchap_preferences?on_conflict=profile_id,key',
         {
           method: 'POST',
+          /*
+           * `on_conflict` only names the conflict target. PostgREST decides
+           * what to do on a conflict from `Prefer: resolution=merge-duplicates`
+           * (Plan.hs passes `preferResolution` through; QueryBuilder.hs emits
+           * the ON CONFLICT clause only when it is present). Without the header
+           * the row is a plain INSERT that raises 23505 the moment the key
+           * already exists - i.e. the second write of any preference failed.
+           * That silently broke every preference update, including the NUX
+           * "completed" flag this app writes on each launch.
+           */
+          headers: {Prefer: 'resolution=merge-duplicates'},
           body: JSON.stringify(upserts),
         },
         accessToken,
