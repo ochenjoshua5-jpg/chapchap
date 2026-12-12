@@ -4,7 +4,7 @@ import {KeyboardAwareScrollView} from 'react-native-keyboard-controller'
 import {type ModerationOpts} from '@bsky/sdk/moderation'
 import {Trans} from '@lingui/react/macro'
 
-import {DISCOVER_FEED_URI} from '#/lib/constants'
+import {CHAPCHAP_SCHOOL_FEED_URI} from '#/lib/constants'
 import {useA11y} from '#/state/a11y'
 import {
   useGetPopularFeedsQuery,
@@ -37,7 +37,7 @@ export function StepFeeds({moderationOpts}: {moderationOpts: ModerationOpts}) {
   const {data: savedFeedsAndLists, isFetchedAfterMount: isFetchedSavedFeeds} =
     useSavedFeeds()
   const savedFeeds = savedFeedsAndLists?.feeds
-    .filter(f => f.type === 'feed' && f.view.uri !== DISCOVER_FEED_URI)
+    .filter(f => f.type === 'feed' && f.view.uri !== CHAPCHAP_SCHOOL_FEED_URI)
     .map(f => f.view) as app.bsky.feed.defs.GeneratorView[]
 
   const {

@@ -224,14 +224,35 @@ describe('ChapChapSession stub XRPC handling', () => {
     ).toEqual({actors: ['alice']})
   })
 
-  it('reports push registration as unsupported', async () => {
+  /*
+   * Push registration is accepted and forgotten, not refused.
+   *
+   * It used to answer 501. That is technically honest - there is no push service
+   * here - but the client calls it on every launch for every signed-in user, so a
+   * 501 meant an error in the console and a retry on every start, for something
+   * the user can do nothing about. Accepting the token and dropping it is the
+   * answer that matches what the backend can actually do.
+   */
+  it('accepts push registration instead of refusing it', async () => {
     const session = createSession()
 
-    const res = await callXrpc(session, 'app.bsky.notification.registerPush', {
-      method: 'POST',
-      body: JSON.stringify({}),
-    })
+    for (const nsid of [
+      'app.bsky.notification.registerPush',
+      'app.bsky.notification.unregisterPush',
+    ]) {
+      const res = await callXrpc(session, nsid, {
+        method: 'POST',
+        body: JSON.stringify({}),
+      })
+      expect({nsid, status: res.status}).toEqual({nsid, status: 200})
+    }
+  })
 
+  it('still refuses a genuinely unimplemented method', async () => {
+    // The 501 branch itself must keep working: this is the guard against a
+    // catch-all being added that makes every endpoint look implemented.
+    const session = createSession()
+    const res = await callXrpc(session, 'app.bsky.graph.getLists')
     expect(res.status).toBe(501)
     await expect(res.json()).resolves.toMatchObject({
       error: 'MethodNotImplemented',

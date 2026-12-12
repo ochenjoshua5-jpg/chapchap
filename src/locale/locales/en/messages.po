@@ -2201,7 +2201,7 @@ msgstr ""
 msgid "An error occurred"
 msgstr ""
 
-#: src/view/com/composer/state/video.ts:503
+#: src/view/com/composer/state/video.ts:374
 msgid "An error occurred while compressing the video."
 msgstr ""
 
@@ -2247,11 +2247,11 @@ msgstr ""
 msgid "An error occurred while trying to follow all"
 msgstr ""
 
-#: src/view/com/composer/state/video.ts:555
+#: src/view/com/composer/state/video.ts:426
 msgid "An error occurred while uploading the video. {message}"
 msgstr ""
 
-#: src/view/com/composer/state/video.ts:547
+#: src/view/com/composer/state/video.ts:418
 msgid "An error occurred while uploading the video. Please check your internet connection and try again."
 msgstr ""
 
@@ -2272,8 +2272,8 @@ msgid "An illustration of several ChapChap posts alongside repost, like, and com
 msgstr "An illustration of several ChapChap posts alongside repost, like, and comment icons"
 
 #: src/components/dialogs/nuxs/InviteFriendsAnnouncement.tsx:111
-msgid "An illustration of the Bluesky app with a paper airplane flying out of it, representing inviting friends"
-msgstr "An illustration of the Bluesky app with a paper airplane flying out of it, representing inviting friends"
+msgid "An illustration of the ChapChap app with a paper airplane flying out of it, representing inviting friends"
+msgstr "An illustration of the ChapChap app with a paper airplane flying out of it, representing inviting friends"
 
 #: src/components/dialogs/nuxs/InitialVerificationAnnouncement.tsx:87
 #: src/components/verification/VerifierDialog.tsx:89
@@ -3046,11 +3046,6 @@ msgstr "Blogging"
 msgid "bloomscrolling booksky"
 msgstr "bloomscrolling booksky"
 
-#: src/components/dialogs/ServerInput.tsx:144
-#: src/components/dialogs/ServerInput.tsx:146
-msgid "Bluesky"
-msgstr ""
-
 #: src/screens/PostThread/components/ThreadItemAnchor.tsx:684
 msgid "Bluesky cannot confirm the authenticity of the claimed date."
 msgstr ""
@@ -3059,13 +3054,8 @@ msgstr ""
 msgid "Bluesky helps friends find each other by creating an encoded digital fingerprint, called a \"hash\", and then looking for matching hashes."
 msgstr ""
 
-#: src/components/dialogs/ServerInput.tsx:214
 #: src/screens/Login/components/HostingProviderDialog.tsx:236
 msgid "Bluesky is an open network where you can choose your hosting provider. If you're a developer, you can host your own server."
-msgstr ""
-
-#: src/components/dialogs/ServerInput.tsx:162
-msgid "Bluesky is an open network where you can choose your own provider. If you're new here, we recommend sticking with the default Bluesky Social option."
 msgstr ""
 
 #: src/components/ProgressGuide/List.tsx:115
@@ -3084,10 +3074,6 @@ msgstr ""
 #: src/screens/ModerationInbox/Report.tsx:73
 msgid "Bluesky Moderation Service"
 msgstr "Bluesky Moderation Service"
-
-#: src/features/inviteFriends/InviteScannerScreen.tsx:109
-msgid "Bluesky needs camera access to scan QR codes from other profiles."
-msgstr "Bluesky needs camera access to scan QR codes from other profiles."
 
 #: src/screens/Takendown.tsx:214
 msgid "Bluesky Social Terms of Service"
@@ -3198,7 +3184,7 @@ msgstr "Buttons and text fields work without starting a drag. Type, select text 
 #: src/components/moderation/ReportDialog/index.tsx:1115
 #: src/screens/Messages/JoinRequest.tsx:185
 #: src/screens/Search/components/StarterPackCard.tsx:114
-#: src/screens/Search/Explore.tsx:996
+#: src/screens/Search/Explore.tsx:988
 msgid "By {0}"
 msgstr ""
 
@@ -3533,9 +3519,26 @@ msgstr "Changing your password will sign you out. You’ll need to sign in again
 msgid "Channel"
 msgstr "Channel"
 
+#: src/components/dialogs/ServerInput.tsx:144
+#: src/components/dialogs/ServerInput.tsx:146
+msgid "ChapChap"
+msgstr "ChapChap"
+
+#: src/components/dialogs/ServerInput.tsx:214
+msgid "ChapChap is an open network where you can choose your hosting provider. If you're a developer, you can host your own server."
+msgstr "ChapChap is an open network where you can choose your hosting provider. If you're a developer, you can host your own server."
+
+#: src/components/dialogs/ServerInput.tsx:162
+msgid "ChapChap is an open network where you can choose your own provider. If you're new here, we recommend sticking with the default ChapChap option."
+msgstr "ChapChap is an open network where you can choose your own provider. If you're new here, we recommend sticking with the default ChapChap option."
+
 #: src/screens/Onboarding/StepFindContactsIntro/index.tsx:43
 msgid "ChapChap is more fun with friends"
 msgstr "ChapChap is more fun with friends"
+
+#: src/features/inviteFriends/InviteScannerScreen.tsx:109
+msgid "ChapChap needs camera access to scan QR codes from other profiles."
+msgstr "ChapChap needs camera access to scan QR codes from other profiles."
 
 #: src/components/SignedOutFeedPane.tsx:63
 msgid "ChapChap shows posts from your school and the people you follow once you have an account."
@@ -4539,7 +4542,7 @@ msgstr "Could not load Atmosphere content. Please try again."
 msgid "Could not load drafts. Please try again."
 msgstr "Could not load drafts. Please try again."
 
-#: src/screens/CustomFeed/index.tsx:74
+#: src/screens/CustomFeed/index.tsx:73
 msgid "Could not load feed"
 msgstr ""
 
@@ -5224,7 +5227,7 @@ msgstr "Discover"
 msgid "Discover apps, see what people are making, and keep up with people you follow."
 msgstr "Discover apps, see what people are making, and keep up with people you follow."
 
-#: src/screens/Search/Explore.tsx:457
+#: src/screens/Search/Explore.tsx:452
 msgid "Discover feeds"
 msgstr "Discover feeds"
 
@@ -5265,7 +5268,7 @@ msgstr ""
 msgid "Dismiss live event banner"
 msgstr ""
 
-#: src/components/interstitials/TrendingVideos.tsx:91
+#: src/components/interstitials/TrendingVideos.tsx:97
 msgid "Dismiss this section"
 msgstr ""
 
@@ -6243,16 +6246,16 @@ msgstr "Failed to leave group chat"
 msgid "Failed to load conversations"
 msgstr ""
 
-#: src/screens/Search/Explore.tsx:528
-#: src/screens/Search/Explore.tsx:573
-#: src/screens/Search/Explore.tsx:619
+#: src/screens/Search/Explore.tsx:523
+#: src/screens/Search/Explore.tsx:568
+#: src/screens/Search/Explore.tsx:614
 msgid "Failed to load feeds"
 msgstr ""
 
-#: src/screens/Search/Explore.tsx:498
-#: src/screens/Search/Explore.tsx:542
-#: src/screens/Search/Explore.tsx:587
-#: src/screens/Search/Explore.tsx:633
+#: src/screens/Search/Explore.tsx:493
+#: src/screens/Search/Explore.tsx:537
+#: src/screens/Search/Explore.tsx:582
+#: src/screens/Search/Explore.tsx:628
 msgid "Failed to load feeds preferences"
 msgstr ""
 
@@ -6278,14 +6281,14 @@ msgstr ""
 msgid "Failed to load profiles"
 msgstr "Failed to load profiles"
 
-#: src/screens/Search/Explore.tsx:491
-#: src/screens/Search/Explore.tsx:535
-#: src/screens/Search/Explore.tsx:580
-#: src/screens/Search/Explore.tsx:626
+#: src/screens/Search/Explore.tsx:486
+#: src/screens/Search/Explore.tsx:530
+#: src/screens/Search/Explore.tsx:575
+#: src/screens/Search/Explore.tsx:621
 msgid "Failed to load suggested feeds"
 msgstr ""
 
-#: src/screens/Search/Explore.tsx:395
+#: src/screens/Search/Explore.tsx:390
 msgid "Failed to load suggested follows"
 msgstr ""
 
@@ -7589,7 +7592,7 @@ msgid "Hidden post"
 msgstr "Hidden post"
 
 #: src/components/auth/AuthField.tsx:123
-#: src/components/interstitials/TrendingVideos.tsx:140
+#: src/components/interstitials/TrendingVideos.tsx:146
 #: src/components/moderation/ContentHider.tsx:208
 #: src/components/moderation/LabelPreference.tsx:141
 #: src/components/moderation/PostHider.tsx:137
@@ -7665,7 +7668,7 @@ msgstr "Hide translation"
 msgid "Hide trending topics"
 msgstr ""
 
-#: src/components/interstitials/TrendingVideos.tsx:138
+#: src/components/interstitials/TrendingVideos.tsx:144
 msgid "Hide trending videos?"
 msgstr ""
 
@@ -7723,7 +7726,7 @@ msgstr ""
 msgid "Hmmmm, we couldn't load that moderation service."
 msgstr ""
 
-#: src/view/com/composer/state/video.ts:517
+#: src/view/com/composer/state/video.ts:388
 msgid "Hold up! We’re gradually giving access to video, and you’re still waiting in line. Check back soon!"
 msgstr ""
 
@@ -8437,8 +8440,8 @@ msgid "Learn more about the moderation applied to this content"
 msgstr ""
 
 #: src/components/PolicyUpdateOverlay/updates/202508/index.tsx:134
-msgid "Learn more about these changes and how to share your thoughts with us by <0>reading our blog post.</0>"
-msgstr ""
+msgid "Learn more about these changes and how to share your thoughts with us by <0>reading our Community Guidelines.</0>"
+msgstr "Learn more about these changes and how to share your thoughts with us by <0>reading our Community Guidelines.</0>"
 
 #: src/components/PolicyUpdateOverlay/updates/202508/index.tsx:79
 msgid "Learn more about these changes and how to share your thoughts with us by reading our blog post."
@@ -8887,12 +8890,12 @@ msgstr "Livestream by {authorName}"
 msgid "Livestream options"
 msgstr "Livestream options"
 
-#: src/screens/Search/Explore.tsx:84
+#: src/screens/Search/Explore.tsx:83
 msgid "Load more"
 msgstr ""
 
-#: src/screens/Search/Explore.tsx:517
-#: src/screens/Search/Explore.tsx:608
+#: src/screens/Search/Explore.tsx:512
+#: src/screens/Search/Explore.tsx:603
 msgid "Load more suggested feeds"
 msgstr ""
 
@@ -8903,11 +8906,11 @@ msgid "Load new notifications"
 msgstr ""
 
 #: src/components/NewPostsPill/index.tsx:168
-#: src/features/followingV2/home/FeedPage.tsx:208
-#: src/screens/CustomFeed/index.tsx:218
+#: src/features/followingV2/home/FeedPage.tsx:211
+#: src/screens/CustomFeed/index.tsx:220
 #: src/screens/Profile/Sections/Feed.tsx:121
 #: src/screens/ProfileList/FeedSection.tsx:113
-#: src/view/com/feeds/FeedPage.tsx:204
+#: src/view/com/feeds/FeedPage.tsx:207
 msgid "Load new posts"
 msgstr ""
 
@@ -9724,7 +9727,7 @@ msgstr "New messages"
 msgid "New password"
 msgstr ""
 
-#: src/screens/CustomFeed/index.tsx:228
+#: src/screens/CustomFeed/index.tsx:230
 #: src/screens/ProfileList/index.tsx:234
 #: src/screens/ProfileList/index.tsx:277
 #: src/view/screens/Feeds.tsx:546
@@ -9732,9 +9735,9 @@ msgstr ""
 msgid "New post"
 msgstr ""
 
-#: src/features/followingV2/home/FeedPage.tsx:223
+#: src/features/followingV2/home/FeedPage.tsx:226
 #: src/screens/Notifications/index.tsx:84
-#: src/view/com/feeds/FeedPage.tsx:215
+#: src/view/com/feeds/FeedPage.tsx:218
 #: src/view/shell/desktop/LeftNav.tsx:664
 msgctxt "action"
 msgid "New post"
@@ -10071,7 +10074,7 @@ msgid "No results"
 msgstr ""
 
 #. placeholder {0}: interestsDisplayNames[selectedInterest]
-#: src/screens/Search/Explore.tsx:823
+#: src/screens/Search/Explore.tsx:815
 msgid "No results for \"{0}\"."
 msgstr ""
 
@@ -10096,7 +10099,7 @@ msgstr "No results found for “<0>{query}</0>”."
 msgid "No results found for your query with advanced search filters applied."
 msgstr "No results found for your query with advanced search filters applied."
 
-#: src/screens/Search/Explore.tsx:827
+#: src/screens/Search/Explore.tsx:819
 msgid "No results."
 msgstr ""
 
@@ -11260,7 +11263,7 @@ msgstr ""
 msgid "Please complete the verification captcha."
 msgstr ""
 
-#: src/view/com/composer/state/video.ts:541
+#: src/view/com/composer/state/video.ts:412
 msgid "Please confirm your email address to upload videos."
 msgstr ""
 
@@ -11373,8 +11376,8 @@ msgid "Please submit your report through the Report non-consensual intimate imag
 msgstr "Please submit your report through the Report non-consensual intimate imagery (NCII) form."
 
 #: src/features/inviteFriends/InviteScannerScreen.web.tsx:40
-msgid "Please use the Bluesky mobile app to scan a QR code."
-msgstr "Please use the Bluesky mobile app to scan a QR code."
+msgid "Please use the ChapChap mobile app to scan a QR code."
+msgstr "Please use the ChapChap mobile app to scan a QR code."
 
 #: src/screens/Settings/FindContactsSettings.tsx:113
 msgid "Please use the native app to import your contacts."
@@ -13216,11 +13219,11 @@ msgstr "Search for {q}"
 msgid "Search for feeds that you want to suggest to others."
 msgstr ""
 
-#: src/screens/Search/Explore.tsx:382
+#: src/screens/Search/Explore.tsx:377
 msgid "Search for more accounts"
 msgstr ""
 
-#: src/screens/Search/Explore.tsx:461
+#: src/screens/Search/Explore.tsx:456
 msgid "Search for more feeds"
 msgstr ""
 
@@ -14561,7 +14564,7 @@ msgstr "Starter Pack is invalid"
 msgid "Starter pack unavailable"
 msgstr "Starter pack unavailable"
 
-#: src/screens/Search/Explore.tsx:663
+#: src/screens/Search/Explore.tsx:658
 #: src/screens/Search/SearchResults.tsx:114
 #: src/view/screens/Profile.tsx:287
 msgid "Starter Packs"
@@ -14742,7 +14745,7 @@ msgstr ""
 msgid "Suggested"
 msgstr "Suggested"
 
-#: src/screens/Search/Explore.tsx:378
+#: src/screens/Search/Explore.tsx:373
 msgid "Suggested accounts"
 msgstr ""
 
@@ -15216,34 +15219,10 @@ msgstr "The post you’re replying to was marked as being written in {suggestedL
 msgid "The Privacy Policy has been moved to <0/>"
 msgstr ""
 
-#: src/view/com/composer/state/video.ts:488
-msgid "The processed video is too large. Please try again with a smaller file."
-msgstr "The processed video is too large. Please try again with a smaller file."
-
-#: src/view/com/composer/state/video.ts:463
-msgid "The selected video could not be encoded."
-msgstr "The selected video could not be encoded."
-
-#: src/view/com/composer/state/video.ts:453
-msgid "The selected video could not be processed."
-msgstr "The selected video could not be processed."
-
-#: src/view/com/composer/state/video.ts:483
-msgid "The selected video has an unsupported aspect ratio."
-msgstr "The selected video has an unsupported aspect ratio."
-
-#: src/view/com/composer/state/video.ts:499
-#: src/view/com/composer/state/video.ts:538
+#: src/view/com/composer/state/video.ts:370
+#: src/view/com/composer/state/video.ts:409
 msgid "The selected video is larger than {VIDEO_MAX_SIZE_MB} MB. Please try again with a smaller file."
 msgstr "The selected video is larger than {VIDEO_MAX_SIZE_MB} MB. Please try again with a smaller file."
-
-#: src/view/com/composer/state/video.ts:481
-msgid "The selected video is too long."
-msgstr "The selected video is too long."
-
-#: src/view/com/composer/state/video.ts:485
-msgid "The selected video uses an unsupported format."
-msgstr "The selected video uses an unsupported format."
 
 #: src/lib/hooks/useCleanError.ts:43
 #: src/lib/strings/errors.ts:59
@@ -15279,10 +15258,6 @@ msgstr ""
 #: src/components/contacts/screens/VerifyNumber.tsx:170
 msgid "The verification provider was unable to send a code to your phone number. Please check your phone number and try again."
 msgstr ""
-
-#: src/view/com/composer/state/video.ts:466
-msgid "The video could not be uploaded to your hosting provider. Please try again."
-msgstr "The video could not be uploaded to your hosting provider. Please try again."
 
 #: src/screens/Settings/AppearanceSettings.tsx:137
 msgid "Theme"
@@ -15333,9 +15308,9 @@ msgstr ""
 msgid "There was an issue fetching notifications. Tap here to try again."
 msgstr ""
 
-#: src/features/followingV2/home/PostFeed.tsx:1105
-#: src/screens/Search/Explore.tsx:1052
-#: src/view/com/posts/PostFeed.tsx:830
+#: src/features/followingV2/home/PostFeed.tsx:1111
+#: src/screens/Search/Explore.tsx:1044
+#: src/view/com/posts/PostFeed.tsx:837
 msgid "There was an issue fetching posts. Tap here to try again."
 msgstr ""
 
@@ -15629,7 +15604,7 @@ msgid "This feed is empty! You may need to follow more users or tune your langua
 msgstr ""
 
 #: src/components/StarterPack/Main/PostsList.tsx:41
-#: src/screens/CustomFeed/index.tsx:181
+#: src/screens/CustomFeed/index.tsx:180
 #: src/screens/ProfileList/FeedSection.tsx:78
 msgid "This feed is empty."
 msgstr ""
@@ -16080,7 +16055,7 @@ msgstr "Trending topics"
 msgid "Trending topics are based on what people are talking about on the network. Topic titles and descriptions are generated with AI."
 msgstr "Trending topics are based on what people are talking about on the network. Topic titles and descriptions are generated with AI."
 
-#: src/components/interstitials/TrendingVideos.tsx:88
+#: src/components/interstitials/TrendingVideos.tsx:94
 msgid "Trending videos"
 msgstr "Trending videos"
 
@@ -16875,10 +16850,6 @@ msgstr ""
 msgid "Video and GIF uploads are currently unavailable."
 msgstr "Video and GIF uploads are currently unavailable."
 
-#: src/view/com/composer/state/video.ts:474
-msgid "Video failed to process"
-msgstr ""
-
 #. placeholder {0}: author.handle
 #: src/components/VideoPostCard.tsx:113
 msgid "Video from {0}: {text}"
@@ -16917,6 +16888,10 @@ msgstr ""
 #: src/view/com/composer/Composer.tsx:2772
 msgid "Video uploaded"
 msgstr ""
+
+#: src/lib/media/video/upload.ts:38
+msgid "Video uploads aren't available yet. Images and text post normally."
+msgstr "Video uploads aren't available yet. Images and text post normally."
 
 #. placeholder {0}: embed.alt
 #: src/components/Post/Embed/VideoEmbed/VideoEmbedInner/VideoEmbedInnerNative.tsx:128
@@ -17084,10 +17059,8 @@ msgstr ""
 msgid "View livestream"
 msgstr "View livestream"
 
-#: src/components/interstitials/TrendingVideos.tsx:201
-#: src/components/interstitials/TrendingVideos.tsx:223
-#: src/screens/Search/modules/ExploreTrendingVideos.tsx:193
-#: src/screens/Search/modules/ExploreTrendingVideos.tsx:212
+#: src/components/interstitials/TrendingVideos.tsx:207
+#: src/components/interstitials/TrendingVideos.tsx:229
 msgid "View more"
 msgstr ""
 
@@ -17095,7 +17068,7 @@ msgstr ""
 msgid "View more apps"
 msgstr "View more apps"
 
-#: src/components/interstitials/TrendingVideos.tsx:229
+#: src/components/interstitials/TrendingVideos.tsx:235
 msgid "View more trending videos"
 msgstr ""
 
@@ -17395,7 +17368,7 @@ msgstr "We sent a password reset link to {resetEmailSentTo}. Open it to choose a
 msgid "We sent an email to <0>{0}</0> containing a link. Please click on it to complete the email verification process."
 msgstr ""
 
-#: src/view/com/composer/state/video.ts:521
+#: src/view/com/composer/state/video.ts:392
 msgid "We were unable to determine if you are allowed to upload videos. Please try again."
 msgstr ""
 
@@ -17632,8 +17605,7 @@ msgstr ""
 msgid "Whoops!"
 msgstr ""
 
-#: src/components/interstitials/TrendingVideos.tsx:128
-#: src/screens/Search/modules/ExploreTrendingVideos.tsx:110
+#: src/components/interstitials/TrendingVideos.tsx:134
 msgid "Whoops! Trending videos failed to load."
 msgstr ""
 
@@ -17854,7 +17826,7 @@ msgstr ""
 msgid "You are no longer live"
 msgstr ""
 
-#: src/view/com/composer/state/video.ts:514
+#: src/view/com/composer/state/video.ts:385
 msgid "You are not allowed to upload videos."
 msgstr ""
 
@@ -17917,8 +17889,8 @@ msgid "You can now choose to be notified when specific people post. If there’s
 msgstr ""
 
 #: src/components/dialogs/nuxs/InviteFriendsAnnouncement.tsx:154
-msgid "You can now invite friends with a link or QR code. Share the link anywhere, or let them scan the code to join you on Bluesky."
-msgstr "You can now invite friends with a link or QR code. Share the link anywhere, or let them scan the code to join you on Bluesky."
+msgid "You can now invite friends with a link or QR code. Share the link anywhere, or let them scan the code to join you on ChapChap."
+msgstr "You can now invite friends with a link or QR code. Share the link anywhere, or let them scan the code to join you on ChapChap."
 
 #: src/screens/Login/index.tsx:245
 #: src/screens/Login/PasswordUpdatedForm.tsx:17
@@ -17963,7 +17935,7 @@ msgstr "You can select up to {MAX_GALLERY_IMAGES, plural, other {# images}} in t
 msgid "You can submit one account appeal at a time. A different moderator will review the appeal."
 msgstr "You can submit one account appeal at a time. A different moderator will review the appeal."
 
-#: src/components/interstitials/TrendingVideos.tsx:139
+#: src/components/interstitials/TrendingVideos.tsx:145
 #: src/components/TrendingTopics.tsx:53
 msgid "You can update this later from your settings."
 msgstr ""
@@ -18073,10 +18045,6 @@ msgstr ""
 
 #: src/components/dialogs/EmailDialog/screens/Verify.tsx:188
 msgid "You have successfully verified your email address. You can close this dialog."
-msgstr ""
-
-#: src/lib/media/video/upload.shared.ts:110
-msgid "You have temporarily reached the limit for video uploads. Please try again later."
 msgstr ""
 
 #: src/view/com/composer/Composer.tsx:1602
@@ -18371,11 +18339,11 @@ msgstr "You’ve reached the maximum of {MAX_FILTERS, plural, one {# filter} oth
 msgid "You've reached the start of the active content."
 msgstr ""
 
-#: src/view/com/composer/state/video.ts:525
+#: src/view/com/composer/state/video.ts:396
 msgid "You've reached your daily limit for video uploads (too many bytes)"
 msgstr ""
 
-#: src/view/com/composer/state/video.ts:529
+#: src/view/com/composer/state/video.ts:400
 msgid "You've reached your daily limit for video uploads (too many videos)"
 msgstr ""
 
@@ -18430,7 +18398,7 @@ msgstr "Your account is at risk of permanent suspension"
 msgid "Your account is in good standing"
 msgstr "Your account is in good standing"
 
-#: src/view/com/composer/state/video.ts:533
+#: src/view/com/composer/state/video.ts:404
 msgid "Your account is not yet old enough to upload videos. Please try again later."
 msgstr ""
 
@@ -18583,10 +18551,6 @@ msgstr ""
 #: src/screens/Login/components/HostingProviderDialog.tsx:182
 msgid "Your hosting provider can’t be detected from an email address, so the default Bluesky service will be used. Enter your username instead, or set your provider manually."
 msgstr "Your hosting provider can’t be detected from an email address, so the default Bluesky service will be used. Enter your username instead, or set your provider manually."
-
-#: src/view/com/composer/state/video.ts:470
-msgid "Your hosting provider does not support videos this large. Please try again with a smaller file."
-msgstr "Your hosting provider does not support videos this large. Please try again with a smaller file."
 
 #: src/screens/Login/components/HostingProviderDialog.tsx:188
 msgid "Your hosting provider is detected automatically from the username you enter."

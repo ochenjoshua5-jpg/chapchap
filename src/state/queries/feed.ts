@@ -131,21 +131,15 @@ export function useFeedSourceInfoQuery({uri}: {uri: string}) {
   })
 }
 
-// HACK
-// the protocol doesn't yet tell us which feeds are personalized
-// this list is used to filter out feed recommendations from logged out users
-// for the ones we know need it
-// -prf
-export const KNOWN_AUTHED_ONLY_FEEDS = [
-  'at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.generator/with-friends', // popular with friends, by bsky.app
-  'at://did:plc:tenurhgjptubkk5zf5qhi3og/app.bsky.feed.generator/mutuals', // mutuals, by skyfeed
-  'at://did:plc:tenurhgjptubkk5zf5qhi3og/app.bsky.feed.generator/only-posts', // only posts, by skyfeed
-  'at://did:plc:wzsilnxf24ehtmmc3gssy5bu/app.bsky.feed.generator/mentions', // mentions, by flicknow
-  'at://did:plc:q6gjnaw2blty4crticxkmujt/app.bsky.feed.generator/bangers', // my bangers, by jaz
-  'at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.generator/mutuals', // mutuals, by bluesky
-  'at://did:plc:q6gjnaw2blty4crticxkmujt/app.bsky.feed.generator/my-followers', // followers, by jaz
-  'at://did:plc:vpkhqolt662uhesyj6nxm7ys/app.bsky.feed.generator/followpics', // the gram, by why
-]
+/*
+ * Feeds whose results are only meaningful for a signed-in viewer used to be
+ * listed here by their upstream atproto URI, so logged-out users could be
+ * spared them. Those generators belong to Bluesky and other third parties and
+ * are not served by this backend, so the list is empty: ChapChap's discovery
+ * surface is `chapchap-engine/feeds.ts`, which answers with an empty, valid
+ * list rather than inventing recommendations.
+ */
+export const KNOWN_AUTHED_ONLY_FEEDS: readonly string[] = []
 
 type GetPopularFeedsOptions = {limit?: number; enabled?: boolean}
 

@@ -13,7 +13,7 @@ import {
 import {type PersistedClient} from '@tanstack/react-query-persist-client'
 import {act, render, renderHook, waitFor} from '@testing-library/react-native'
 
-import {DISCOVER_FEED_URI} from '#/lib/constants'
+import {CHAPCHAP_SCHOOL_FEED_URI} from '#/lib/constants'
 import {useNonReactiveCallback} from '#/lib/hooks/useNonReactiveCallback'
 import {logger} from '#/logger'
 import {
@@ -143,7 +143,7 @@ let mockPreferences:
     }
   | undefined
 
-const DISCOVER = DISCOVER_FEED_URI
+const DISCOVER = CHAPCHAP_SCHOOL_FEED_URI
 const CUSTOM = 'at://did:plc:author/app.bsky.feed.generator/custom'
 
 /** How many pages each fake endpoint has. */

@@ -1,3 +1,5 @@
+import {type SaveOptions, SaveFormat} from 'expo-image-manipulator'
+
 import {renderImage} from '#/lib/media/image-manipulator'
 
 export type ImageCompressOptions = {
@@ -55,18 +57,33 @@ async function defaultCompress(
   source: string,
   opts: ImageCompressOptions,
 ): Promise<CompressedImage> {
-  const saveOptions = {
+  const saveOptions: SaveOptions = {
     compress: opts.quality,
-    format: opts.mime === 'image/png' ? ('png' as const) : ('jpeg' as const),
-    maxWidth: opts.maxDimension,
-    maxHeight: opts.maxDimension,
+    format: opts.mime === 'image/png' ? SaveFormat.PNG : SaveFormat.JPEG,
   }
-  const result = await renderImage(source, undefined, saveOptions)
+  /*
+   * `SaveOptions` has no resize fields: dimensions are applied through the
+   * manipulation context, not the save step. Passing them here was a no-op that
+   * the type checker rejected anyway.
+   */
+  const result = await renderImage(
+    source,
+    opts.maxDimension === undefined
+      ? undefined
+      : context => {
+          context.resize({width: opts.maxDimension, height: opts.maxDimension})
+        },
+    saveOptions,
+  )
   return {
     uri: result.uri,
     mime: opts.mime ?? 'image/jpeg',
-    size: result.size ?? 0,
-    width: result.width ?? 0,
-    height: result.height ?? 0,
+    /*
+     * `ImageResult` carries no byte size. Zero keeps the field's meaning
+     * honest ("unknown") without inventing a measurement.
+     */
+    size: 0,
+    width: result.width,
+    height: result.height,
   }
 }

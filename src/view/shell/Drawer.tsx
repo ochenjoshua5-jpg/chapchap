@@ -1,3 +1,4 @@
+import {isChapchapSurfaceEnabled} from '#/lib/chapchap-surfaces'
 import {type ComponentProps, type JSX, memo, useCallback} from 'react'
 import {
   Linking,
@@ -416,10 +417,14 @@ let DrawerContent = ({}: React.PropsWithoutRef<{}>): React.ReactNode => {
             )}
             <FeedsMenuItem isActive={isAtFeeds} onPress={onPressMyFeeds} />
             <ListsMenuItem onPress={onPressLists} />
-            <BookmarksMenuItem
-              isActive={isAtBookmarks}
-              onPress={onPressBookmarks}
-            />
+            {/* Bookmarks has no backend on this build; the drawer must not
+                offer a route to the Saved Posts screen. */}
+            {isChapchapSurfaceEnabled('bookmarks') && (
+              <BookmarksMenuItem
+                isActive={isAtBookmarks}
+                onPress={onPressBookmarks}
+              />
+            )}
             <ProfileMenuItem
               isActive={isAtMyProfile}
               onPress={onPressProfile}

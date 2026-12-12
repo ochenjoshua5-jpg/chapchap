@@ -1,5 +1,6 @@
 import {useQuery} from '@tanstack/react-query'
 
+import {isChapchapSurfaceEnabled} from '#/lib/chapchap-surfaces'
 import {useChatClient, useSession} from '#/state/session'
 import {chat} from '#/lexicons'
 import {STALE} from '..'
@@ -10,7 +11,7 @@ const chatActorStatusQueryKey = () =>
 
 export function useChatActorStatusQuery() {
   const client = useChatClient()
-  const {hasSession} = useSession()
+  const {hasSession, isSessionReady} = useSession()
 
   return useQuery({
     gcTime: STALE.INFINITY,
@@ -19,6 +20,9 @@ export function useChatActorStatusQuery() {
     queryFn: async () => {
       return await client.call(chat.bsky.actor.getStatus)
     },
-    enabled: hasSession,
+    // Chat is a deferred surface: no request, and therefore no error, while it
+    // is off. `isSessionReady` keeps it off the logged-out client at cold start.
+    enabled:
+      hasSession && isSessionReady && isChapchapSurfaceEnabled('messages'),
   })
 }

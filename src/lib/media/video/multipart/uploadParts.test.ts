@@ -1,5 +1,5 @@
 import {AbortError} from '#/lib/async/cancelable'
-import {MultipartUploadError} from './api'
+import {MultipartUploadError} from '../errors'
 import {type ChunkReader, type UploadPartFn} from './types'
 import {uploadParts} from './uploadParts'
 

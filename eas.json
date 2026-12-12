@@ -19,7 +19,8 @@
       },
       "env": {
         "EXPO_PUBLIC_ENV": "production",
-        "EXPO_PUBLIC_BUILD_CHANNEL": "development"
+        "EXPO_PUBLIC_BUILD_CHANNEL": "development",
+        "EXPO_PUBLIC_CHAPCHAP_DEFERRED_FEATURES_OFF": "true"
       }
     },
     "development-simulator": {
@@ -37,7 +38,8 @@
         "EXPO_PUBLIC_ENV": "e2e",
         "NODE_ENV": "development",
         "RN_SRC_EXT": "e2e.ts,e2e.tsx",
-        "EXPO_PUBLIC_BUILD_CHANNEL": "e2e"
+        "EXPO_PUBLIC_BUILD_CHANNEL": "e2e",
+        "EXPO_PUBLIC_CHAPCHAP_DEFERRED_FEATURES_OFF": "true"
       }
     },
     "preview": {
@@ -50,7 +52,8 @@
       "env": {
         "EXPO_PUBLIC_ENV": "production",
         "EXPO_PUBLIC_BUILD_CHANNEL": "preview",
-        "DISABLE_UPDATES": "1"
+        "DISABLE_UPDATES": "1",
+        "EXPO_PUBLIC_CHAPCHAP_DEFERRED_FEATURES_OFF": "true"
       },
       "android": {
         "buildType": "apk"
@@ -71,7 +74,8 @@
       "channel": "production",
       "env": {
         "EXPO_PUBLIC_ENV": "production",
-        "EXPO_PUBLIC_BUILD_CHANNEL": "production"
+        "EXPO_PUBLIC_BUILD_CHANNEL": "production",
+        "EXPO_PUBLIC_CHAPCHAP_DEFERRED_FEATURES_OFF": "true"
       }
     },
     "testflight": {
@@ -88,7 +92,8 @@
       "channel": "testflight",
       "env": {
         "EXPO_PUBLIC_ENV": "testflight",
-        "EXPO_PUBLIC_BUILD_CHANNEL": "testflight"
+        "EXPO_PUBLIC_BUILD_CHANNEL": "testflight",
+        "EXPO_PUBLIC_CHAPCHAP_DEFERRED_FEATURES_OFF": "true"
       }
     },
     "testflight-android": {
@@ -105,7 +110,8 @@
       "channel": "testflight",
       "env": {
         "EXPO_PUBLIC_ENV": "testflight",
-        "EXPO_PUBLIC_BUILD_CHANNEL": "testflight"
+        "EXPO_PUBLIC_BUILD_CHANNEL": "testflight",
+        "EXPO_PUBLIC_CHAPCHAP_DEFERRED_FEATURES_OFF": "true"
       }
     }
   },

@@ -2,7 +2,7 @@ import {Platform} from 'react-native'
 import {getCalendars} from 'expo-localization'
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals'
 
-import {DISCOVER_FEED_URI} from '#/lib/constants'
+import {CHAPCHAP_SCHOOL_FEED_URI} from '#/lib/constants'
 import {type UsePreferencesQueryResponse} from '#/state/queries/preferences'
 import {device} from '#/storage'
 
@@ -26,7 +26,7 @@ afterEach(() => {
 
 describe('createBskyFeedHeaders', () => {
   it('does not add upstream-specific headers for any feed', () => {
-    expect(createBskyFeedHeaders(DISCOVER_FEED_URI)).toEqual({})
+    expect(createBskyFeedHeaders(CHAPCHAP_SCHOOL_FEED_URI)).toEqual({})
     expect(
       createBskyFeedHeaders(
         'at://did:example:feed/app.bsky.feed.generator/test',

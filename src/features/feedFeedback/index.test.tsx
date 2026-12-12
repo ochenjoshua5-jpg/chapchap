@@ -1,7 +1,7 @@
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals'
 import {act, renderHook} from '@testing-library/react-native'
 
-import {DISCOVER_FEED_URI} from '#/lib/constants'
+import {CHAPCHAP_SCHOOL_FEED_URI} from '#/lib/constants'
 import {type FeedSourceFeedInfo} from '#/state/queries/feed'
 import {type FeedPostSliceItem} from '#/state/queries/post-feed'
 import {getItemsForFeedback} from '#/view/com/posts/PostFeed'
@@ -43,7 +43,7 @@ jest.mock('#/state/queries/feed', () => ({
 const POST_URI = 'at://did:plc:author/app.bsky.feed.post/1'
 const THIRD_PARTY_FEED_URI = 'at://did:plc:someone/app.bsky.feed.generator/cats'
 
-const discover = feed(DISCOVER_FEED_URI, 'did:web:discover.test')
+const discover = feed(CHAPCHAP_SCHOOL_FEED_URI, 'did:web:discover.test')
 const thirdParty = {
   ...feed(THIRD_PARTY_FEED_URI, 'did:web:cats.test'),
   acceptsInteractions: true,
@@ -225,7 +225,10 @@ describe('useFeedFeedback', () => {
 
 describe('useFeedFeedbackCore', () => {
   it('sends publication clicks and unspecced feedback to the first-party publication feed', () => {
-    const publications = feed(DISCOVER_FEED_URI, 'did:web:discover.bsky.app')
+    const publications = feed(
+      CHAPCHAP_SCHOOL_FEED_URI,
+      'did:web:discover.bsky.app',
+    )
     const {result} = renderHook(() =>
       useFeedFeedbackCore({
         feedUri: publications.uri,
@@ -267,7 +270,7 @@ describe('useFeedFeedbackCore', () => {
   it('sends non-post feedback without feed metadata', () => {
     const {result} = renderHook(() =>
       useFeedFeedbackCore({
-        feedUri: DISCOVER_FEED_URI,
+        feedUri: CHAPCHAP_SCHOOL_FEED_URI,
         feedDid: 'did:web:discover.test',
         enabled: true,
         viewContext: 'feed',

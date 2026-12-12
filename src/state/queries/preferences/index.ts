@@ -24,7 +24,7 @@ import {
 import {type LabelPreference} from '@bsky/sdk/moderation'
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query'
 
-import {DISCOVER_FEED_URI} from '#/lib/constants'
+import {CHAPCHAP_SCHOOL_FEED_URI} from '#/lib/constants'
 import {replaceEqualDeep} from '#/lib/functions'
 import {getAge} from '#/lib/strings/time'
 import {GCTIME, STALE} from '#/state/queries'
@@ -330,26 +330,26 @@ export function useReplaceForYouWithDiscoverFeedMutation() {
   return useMutation({
     mutationFn: async ({
       forYouFeedConfig,
-      discoverFeedConfig,
+      schoolFeedConfig,
     }: {
       forYouFeedConfig: app.bsky.actor.defs.SavedFeed | undefined
-      discoverFeedConfig: app.bsky.actor.defs.SavedFeed | undefined
+      schoolFeedConfig: app.bsky.actor.defs.SavedFeed | undefined
     }) => {
       if (forYouFeedConfig) {
         await client.call(removeSavedFeeds, [forYouFeedConfig.id])
       }
-      if (!discoverFeedConfig) {
+      if (!schoolFeedConfig) {
         await client.call(addSavedFeeds, [
           {
             type: 'feed',
-            value: DISCOVER_FEED_URI,
+            value: CHAPCHAP_SCHOOL_FEED_URI,
             pinned: true,
           },
         ])
       } else {
         await client.call(updateSavedFeeds, [
           {
-            ...discoverFeedConfig,
+            ...schoolFeedConfig,
             pinned: true,
           },
         ])

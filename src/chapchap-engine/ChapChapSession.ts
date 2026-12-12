@@ -15,8 +15,11 @@ import {
 import {createAuthRouter} from './auth'
 import {signInAsGuest} from './auth-client'
 import {jsonResponse, SessionTokenError} from './http'
+import {recordXrpcCall} from './request-log'
 import {GUEST_READ_ONLY_MESSAGE} from './guest'
 import {NO_RESTRICTIONS_AGE_ASSURANCE_CONFIG} from '#/ageAssurance/const'
+import {type app, type chat} from '#/lexicons'
+import {resolveContentType, toArrayBuffer} from './blob-body'
 
 // Fake JWT so `isSignupQueued` (jwt-decode based) returns false without
 // throwing on ChapChap's non-JWT access tokens.
@@ -115,7 +118,51 @@ export class ChapChapSession {
    * `MethodNotImplemented` so callers surface an error instead of handing an
    * empty object to code that expects real data shapes.
    */
+  /**
+   * Serve one XRPC request.
+   *
+   * This is a thin recording wrapper: every answer, including the ones built by
+   * the catch block below, passes through {@link recordXrpcCall} so the dev log
+   * and the screen audit see the same status the caller does.
+   */
   async fetchHandler(path: string, init?: RequestInit): Promise<Response> {
+    const nsid = path.match(/^\/xrpc\/([^?]+)/)?.[1] ?? ''
+    try {
+      const response = await this.#dispatch(path, init)
+      /*
+       * The entry is recorded as a mutable object so the error code can be
+       * filled in from the cloned body a tick later. `Response.body` is
+       * single-use and the caller owns this one, so the clone is what gets
+       * read - and an audit reads the log after the calls have settled.
+       */
+      const entry = {
+        nsid,
+        status: response.status,
+        error: undefined as string | undefined,
+        unimplemented: response.status === 501,
+      }
+      recordXrpcCall(entry)
+      if (response.status < 200 || response.status >= 300) {
+        void response
+          .clone()
+          .json()
+          .then((body: {error?: unknown}) => {
+            if (typeof body?.error === 'string') entry.error = body.error
+          })
+          .catch(() => {})
+      }
+      return response
+    } catch (e) {
+      recordXrpcCall({
+        nsid,
+        status: 500,
+        error: e instanceof Error ? e.name : 'Unknown',
+      })
+      throw e
+    }
+  }
+
+  async #dispatch(path: string, init?: RequestInit): Promise<Response> {
     if (this.#destroyed) throw new Error('session disposed')
     let nsid: string
     try {
@@ -398,6 +445,140 @@ export class ChapChapSession {
           )
           return jsonResponse(result)
         }
+        case 'app.bsky.graph.getSuggestedFollowsByActor': {
+          const {nsid: _nsid, params} = parseXrpcParams(path, init)
+          const result = await this.#engine.getSuggestedFollowsByActor(
+            {
+              actor: params.actor as string,
+              limit: params.limit ? Number(params.limit) : 25,
+            },
+            accessToken,
+          )
+          return jsonResponse(result)
+        }
+        case 'app.bsky.graph.getKnownFollowers': {
+          const {nsid: _nsid, params} = parseXrpcParams(path, init)
+          const result = await this.#engine.getKnownFollowers(
+            {
+              actor: params.actor as string,
+              limit: params.limit ? Number(params.limit) : 50,
+              cursor: params.cursor as string | undefined,
+            },
+            accessToken,
+          )
+          return jsonResponse(result)
+        }
+        case 'app.bsky.graph.getRelationships': {
+          const {nsid: _nsid, params} = parseXrpcParams(path, init)
+          const others = Array.isArray(params.others)
+            ? params.others.map(String)
+            : params.others === undefined
+              ? []
+              : [String(params.others)]
+          const result = await this.#engine.getRelationships(
+            {actor: params.actor as string | undefined, others},
+            accessToken,
+          )
+          return jsonResponse(result)
+        }
+        case 'app.bsky.graph.getMutes': {
+          const {nsid: _nsid, params} = parseXrpcParams(path, init)
+          const result = await this.#engine.getMutes(
+            {
+              limit: params.limit ? Number(params.limit) : 50,
+              cursor: params.cursor as string | undefined,
+            },
+            accessToken,
+          )
+          return jsonResponse(result)
+        }
+        case 'app.bsky.feed.getQuotes': {
+          const {nsid: _nsid, params} = parseXrpcParams(path, init)
+          const result = await this.#engine.getQuotes(
+            {
+              uri: params.uri as string,
+              limit: params.limit ? Number(params.limit) : 50,
+              cursor: params.cursor as string | undefined,
+            },
+            accessToken,
+          )
+          return jsonResponse(result)
+        }
+        case 'app.bsky.actor.getSuggestions': {
+          const {nsid: _nsid, params} = parseXrpcParams(path, init)
+          const result = await this.#engine.getSuggestions(
+            {
+              limit: params.limit ? Number(params.limit) : 50,
+              cursor: params.cursor as string | undefined,
+            },
+            accessToken,
+          )
+          return jsonResponse(result)
+        }
+        case 'app.bsky.unspecced.getSuggestedUsers':
+        case 'app.bsky.unspecced.getSuggestedUsersForExplore': {
+          const {nsid: _nsid, params} = parseXrpcParams(path, init)
+          const result = await this.#engine.getSuggestedUsers(
+            {
+              category: params.category as string | undefined,
+              limit: params.limit ? Number(params.limit) : 25,
+            },
+            accessToken,
+          )
+          return jsonResponse(result)
+        }
+        case 'app.bsky.unspecced.getSuggestedUsersSkeleton': {
+          const {nsid: _nsid, params} = parseXrpcParams(path, init)
+          const result = await this.#engine.getSuggestedUsersSkeleton(
+            {limit: params.limit ? Number(params.limit) : 25},
+            accessToken,
+          )
+          return jsonResponse(result)
+        }
+        /*
+         * Runtime config and push registration are not per-screen calls - a
+         * signed-in client fires them on its own - so a 501 here shows up as a
+         * console error on launch and in the XRPC audit, even though the caller
+         * catches it.
+         *
+         * `getConfig` is answered with the configuration this backend actually
+         * has: trends/live/topics are off because none of them exist here, and
+         * `checkEmailConfirmed` stays false because sign-in does not gate on a
+         * confirmed address.
+         */
+        case 'app.bsky.unspecced.getConfig': {
+          return jsonResponse({
+            checkEmailConfirmed: false,
+            liveNow: [],
+          })
+        }
+        /*
+         * Push tokens are stored on the device and re-registered on launch. There
+         * is no push service behind this engine, so registration is accepted and
+         * forgotten rather than refused: refusing makes the client retry forever
+         * and log an error the user cannot act on.
+         */
+        case 'app.bsky.notification.registerPush':
+        case 'app.bsky.notification.unregisterPush': {
+          return jsonResponse({})
+        }
+        case 'app.bsky.feed.getSuggestedFeeds': {
+          // No feed generators exist on this backend; the lexicon's empty list
+          // is the correct answer and lets the surface render its empty state.
+          return jsonResponse({feeds: []})
+        }
+        case 'app.bsky.feed.getActorLikes': {
+          const {nsid: _nsid, params} = parseXrpcParams(path, init)
+          const result = await this.#engine.getActorLikes(
+            {
+              actor: params.actor as string,
+              limit: params.limit ? Number(params.limit) : 50,
+              cursor: params.cursor as string | undefined,
+            },
+            accessToken,
+          )
+          return jsonResponse(result)
+        }
         case 'app.bsky.feed.getPostThread': {
           const {nsid: _nsid, params} = parseXrpcParams(path, init)
           const result = await this.#engine.getPostThread(
@@ -605,6 +786,76 @@ export class ChapChapSession {
           )
           return jsonResponse({})
         }
+        /*
+         * Notification preferences. Upstream keeps the app preferences on the
+         * appview and the chat ones on the chat service; both are answered from
+         * the engine's own per-account row so the settings screen resolves
+         * instead of showing "Failed to load notification settings".
+         *
+         * `putPreferencesV2` and the chat `putPreferences` both accept a partial
+         * body and return the resulting preferences, which is what the client
+         * caches. Guests are answered with defaults on read and refused on
+         * write, keeping their settings read-only.
+         */
+        case 'app.bsky.notification.getPreferences': {
+          return jsonResponse(
+            await this.#engine.getNotificationPreferences(accessToken),
+          )
+        }
+        case 'app.bsky.notification.putPreferencesV2': {
+          const {params} = parseXrpcParams(path, init)
+          const update =
+            params as Partial<app.bsky.notification.defs.Preferences>
+          return jsonResponse(
+            await this.#engine.putNotificationPreferences(accessToken, update),
+          )
+        }
+        case 'chat.bsky.notification.getPreferences': {
+          return jsonResponse(
+            await this.#engine.getChatNotificationPreferences(accessToken),
+          )
+        }
+        case 'chat.bsky.notification.putPreferences': {
+          const {params} = parseXrpcParams(path, init)
+          const update =
+            params as Partial<chat.bsky.notification.defs.Preferences>
+          return jsonResponse(
+            await this.#engine.putChatNotificationPreferences(
+              accessToken,
+              update,
+            ),
+          )
+        }
+        /*
+         * Activity subscriptions have no table: there is no activity feed to
+         * subscribe to. An empty list is a valid answer, so the "Activity from
+         * others" screen shows its empty state instead of an error.
+         */
+        case 'app.bsky.notification.listActivitySubscriptions': {
+          const {params} = parseXrpcParams(path, init)
+          return jsonResponse(
+            await this.#engine.listActivitySubscriptions(
+              {
+                limit: params.limit ? Number(params.limit) : undefined,
+                cursor: params.cursor as string | undefined,
+              },
+              accessToken,
+            ),
+          )
+        }
+        case 'app.bsky.notification.putActivitySubscription': {
+          const {params} = parseXrpcParams(path, init)
+          return jsonResponse(
+            await this.#engine.putActivitySubscription(
+              {
+                subject: params.subject as string,
+                activitySubscription:
+                  params.activitySubscription as app.bsky.notification.defs.ActivitySubscription,
+              },
+              accessToken,
+            ),
+          )
+        }
         case 'app.bsky.notification.registerPush': {
           // ChapChap has no push courier. Upstream returns
           // MethodNotImplemented in this configuration too.
@@ -726,23 +977,27 @@ export class ChapChapSession {
           return jsonResponse(result)
         }
         case 'com.atproto.repo.uploadBlob': {
-          const body = init?.body
-          let bytes: ArrayBuffer
-          if (body instanceof ArrayBuffer) {
-            bytes = body
-          } else if (body instanceof Uint8Array) {
-            bytes = body as unknown as ArrayBuffer
-          } else if (typeof body === 'string') {
-            bytes = new TextEncoder().encode(body).buffer
-          } else {
-            return jsonResponse(
-              {error: 'InvalidRequest', message: 'Blob body required'},
-              400,
-            )
+          /*
+           * Normalise whatever the client handed us. `upload-blob.ts` passes a
+           * Blob, React Native's fetch passes views and streams, and a typed
+           * array from another realm fails `instanceof` - so all shape
+           * detection lives in `toArrayBuffer` rather than here.
+           */
+          const parsed = await toArrayBuffer(init?.body)
+          if (!parsed.ok) {
+            return jsonResponse(parsed.error, 400)
           }
-          const type = headers.get('content-type') || 'application/octet-stream'
+          /*
+           * A missing or generic content type is sniffed from the bytes: the
+           * engine rebuilds the image from this string, so
+           * "application/octet-stream" would render as a broken picture.
+           */
+          const type = resolveContentType(
+            headers.get('content-type'),
+            parsed.bytes,
+          )
           const result = await this.#engine.uploadBlob(accessToken, {
-            body: bytes,
+            body: parsed.bytes as unknown as ArrayBuffer,
             type,
           })
           return jsonResponse(result.data)

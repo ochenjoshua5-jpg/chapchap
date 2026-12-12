@@ -14,7 +14,7 @@ const DID = didForUser(USER_ID)
 type Captured = {
   method: string
   path: string
-  query: URLSearchParams
+  query: Map<string, string>
   body?: any
 }
 type PostRow = {

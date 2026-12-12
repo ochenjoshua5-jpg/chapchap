@@ -22,6 +22,12 @@ import {
 } from './feeds'
 import {didForUser} from './auth'
 import {GUEST_HANDLE, GUEST_READ_ONLY_MESSAGE} from './guest'
+import {
+  defaultAppNotificationPreferences,
+  defaultChatNotificationPreferences,
+  mergeAppNotificationPreferences,
+  mergeChatNotificationPreferences,
+} from './notification-preferences'
 import {SessionTokenError} from './http'
 
 type ProfileRow = {
@@ -107,8 +113,8 @@ type ChatReactionRow = {
 
 type ChatHiddenRow = {message_id: string}
 
-type LikeRow = {post_id: string; created_at: string}
-type RepostRow = {post_id: string; created_at: string}
+type LikeRow = {post_id: string; actor_id?: string; created_at: string}
+type RepostRow = {post_id: string; actor_id?: string; created_at: string}
 
 type NotificationKind =
   'like' | 'repost' | 'follow' | 'reply' | 'mention' | 'quote'
@@ -123,6 +129,11 @@ type NotificationRow = {
   reason_subject: string | null
   created_at: string
   read_at: string | null
+}
+
+type NotificationPreferencesRow = {
+  app_preferences?: unknown
+  chat_preferences?: unknown
 }
 
 const NOTIFICATION_KINDS = new Set<NotificationKind>([
@@ -229,20 +240,44 @@ function cfg(
   }
 }
 
+/**
+ * Whether a PostgREST/GoTrue answer means *this access token* is no longer
+ * usable, as opposed to the request being refused for some other reason.
+ *
+ * This used to be `status === 401 || <jwt-ish text>`, which misread every 401.
+ * PostgREST also answers 401 for row-level-security refusals and for a policy
+ * that evaluates `auth.uid()` to null, and GoTrue answers 401 for a token it
+ * cannot verify - none of which means the *session* has expired. Treating them
+ * as expiries rotated the refresh token and, when the rotation was rejected
+ * too, destroyed the session of a perfectly signed-in user.
+ *
+ * Only the specific JWT/schema-cache codes count now. The text check stays in
+ * addition to the code check because a proxy in front of PostgREST can rewrite
+ * the body.
+ */
 async function isExpiredTokenResponse(response: Response): Promise<boolean> {
-  if (response.status === 401) return true
+  if (response.status !== 400 && response.status !== 401) return false
+  let body: {
+    code?: string
+    error?: string
+    message?: string
+    msg?: string
+  } = {}
   try {
-    const body = (await response.clone().json()) as {
-      code?: string
-      error?: string
-      message?: string
-      msg?: string
-    }
-    const text = `${body.code ?? ''} ${body.error ?? ''} ${body.message ?? ''} ${body.msg ?? ''}`
-    return /PGRST30[13]|JWT expired|token is expired|invalid JWT/i.test(text)
+    body = (await response.clone().json()) as typeof body
   } catch {
-    return false
+    // A non-JSON body cannot identify an expiry; fall through to the text check
+    // on an empty string, which never matches.
   }
+  const code = `${body.code ?? ''}`
+  // PGRST301/302/303: JWT problems PostgREST reports as such. GoTrue uses
+  // `error_code`-style codes; `bad_jwt` and `session_not_found` both mean the
+  // token is dead, and nothing else in the 401/400 space does.
+  if (/PGRST30[123]|bad_jwt|session_not_found|JWTExpired/i.test(code)) {
+    return true
+  }
+  const text = `${body.code ?? ''} ${body.error ?? ''} ${body.message ?? ''} ${body.msg ?? ''}`
+  return /JWT expired|token is expired|invalid JWT/i.test(text)
 }
 
 async function supabaseFetch(
@@ -986,6 +1021,135 @@ function resolveActor(
   return undefined
 }
 
+/**
+ * Look a profile up by handle *or* did, without loading the network.
+ *
+ * `resolveActor` does this against rows a caller already fetched, but the author
+ * feed has no such list - it needs the one actor and nothing else. Asking
+ * PostgREST for `handle=eq.` alone is what made a DID-scoped author feed look
+ * like a missing account.
+ */
+async function profileForIdentifier(
+  c: ReturnType<typeof cfg>,
+  accessToken: string,
+  actor: string,
+): Promise<ProfileRow | undefined> {
+  if (!actor) return undefined
+  if (actor.startsWith('did:')) {
+    /*
+     * DIDs are derived from the profile's uuid (`didForUser`, a hash), so they
+     * cannot be reversed into an id in PostgREST. Read the same network-scoped
+     * list the read paths already use and resolve in memory; it is one query,
+     * the same one `getProfile` makes.
+     */
+    try {
+      const {rows} = await networkProfiles(c, accessToken)
+      return resolveActor(actor, rows)
+    } catch {
+      return undefined
+    }
+  }
+  const rows = await request<ProfileRow[]>(
+    c,
+    `/rest/v1/chapchap_profiles?select=*&handle=eq.${encodeURIComponent(actor)}&limit=1`,
+    {},
+    accessToken,
+  )
+  return rows?.[0]
+}
+
+/**
+ * Whether a stored post carries an image embed - what the Media tab shows.
+ *
+ * The canonical record is the source of truth (the `record` column keeps the
+ * full post), so this reads it rather than trusting a denormalised flag that
+ * does not exist. Only `app.bsky.embed.images` counts: that is the input shape
+ * the composer writes and the one `embedViewFor` turns into the `#view` the
+ * client renders. Matching on the prefix would also count a stored view, which
+ * the viewer returns no embed for.
+ */
+function hasImageEmbed(row: PostRow): boolean {
+  const record = row.record as
+    {embed?: {$type?: string; images?: unknown[]}} | null | undefined
+  const embed = record?.embed
+  if (!embed || embed.$type !== 'app.bsky.embed.images') return false
+  return Array.isArray(embed.images) && embed.images.length > 0
+}
+
+/**
+ * Whether a post belongs on `posts_and_author_threads`: top-level posts, plus
+ * replies that continue a thread the author started.
+ *
+ * `root_id` is the id of the thread's first post (see `replyIds`), so a reply is
+ * the author's own thread when its root is one of *this* author's posts. The
+ * caller passes the set of the author's post ids it has already seen, and the
+ * walk adds roots as it goes, which is what lets a self-thread of several
+ * generations stay together on the tab.
+ *
+ * A reply whose root is not in the set belongs to somebody else's thread and is
+ * left to the Replies tab.
+ */
+function isAuthorThreadPost(row: PostRow, authorPostIds: Set<string>): boolean {
+  if (!row.reply_to_id) return true
+  if (!row.root_id) return false
+  return authorPostIds.has(row.root_id)
+}
+
+/**
+ * The people a suggestion surface should offer: the viewer's own school, minus
+ * themselves, minus anyone blocked in either direction.
+ *
+ * Every candidate on this backend is a variation on one question - "who else is
+ * here that I could follow?" - so the pool is computed once and each surface
+ * narrows it. `unfollowedOnly` is what separates a *suggestion* from a roster:
+ * Explore's "People to follow" already filters locally, but the composer's
+ * post-follow suggestions must not re-offer an account the viewer already
+ * follows.
+ */
+async function schoolSuggestionPool(
+  c: ReturnType<typeof cfg>,
+  accessToken: string,
+  {
+    limit = 25,
+    unfollowedOnly = false,
+    excludeIds = [],
+  }: {limit?: number; unfollowedOnly?: boolean; excludeIds?: string[]},
+) {
+  const {rows, schools, viewer} = await networkProfiles(c, accessToken)
+  const mySchool = viewer.profile?.school_id
+  const excluded = new Set(excludeIds.filter(Boolean))
+  const candidates = rows.filter(row => {
+    if (row.id === viewer.profile?.id) return false
+    if (excluded.has(row.id)) return false
+    if (mySchool && row.school_id !== mySchool) return false
+    return true
+  })
+  const candidateIds = candidates.map(row => row.id)
+  const [avatars, followed, followedBy, declarations] = await Promise.all([
+    avatarsFor(c, accessToken, candidates),
+    followedAmong(c, viewer.profile?.id ?? null, candidateIds, accessToken),
+    followedByAmong(c, viewer.profile?.id ?? null, candidateIds, accessToken),
+    chatDeclarationsFor(c, accessToken, candidateIds),
+  ])
+  const viewerDid = didForUser(viewer.userId)
+  const views = candidates
+    .filter(row => !unfollowedOnly || !followed.has(row.id))
+    .slice(0, Math.max(limit, 0))
+    .map(row =>
+      profileViewFor(
+        row,
+        didForUser(row.id),
+        schools[row.school_id] ?? '',
+        viewerDid,
+        followed.has(row.id),
+        followedBy.has(row.id),
+        avatars.get(row.id),
+        declarations.get(row.id),
+      ),
+    )
+  return {views, schools, rows, viewer, followed}
+}
+
 /** Whether `follower` follows `followed`. */
 async function isFollowing(
   c: ReturnType<typeof cfg>,
@@ -1254,6 +1418,18 @@ const BASE64_ALPHABET =
  * bare `data:` URL cannot be built from it. This is a straight hex-to-base64
  * encoder; it exists instead of `Buffer` so the same code runs on Hermes.
  */
+const BASE64_CHUNK = 0x8000
+
+/** Base64-encode bytes without spreading the whole array into one call. */
+function bytesToBase64(bytes: Uint8Array): string {
+  let out = ''
+  for (let i = 0; i < bytes.length; i += BASE64_CHUNK) {
+    const chunk = bytes.subarray(i, i + BASE64_CHUNK)
+    out += btoa(String.fromCharCode.apply(null, chunk as unknown as number[]))
+  }
+  return out
+}
+
 export function byteaToBase64(value: string): string {
   const hex = value.startsWith('\\x') ? value.slice(2) : value
   if (hex.length === 0) return ''
@@ -2897,6 +3073,17 @@ export function createChapchapData(
         '/rest/v1/chapchap_preferences?on_conflict=profile_id,key',
         {
           method: 'POST',
+          /*
+           * `on_conflict` only names the conflict target. PostgREST decides
+           * what to do on a conflict from `Prefer: resolution=merge-duplicates`
+           * (Plan.hs passes `preferResolution` through; QueryBuilder.hs emits
+           * the ON CONFLICT clause only when it is present). Without the header
+           * the row is a plain INSERT that raises 23505 the moment the key
+           * already exists - i.e. the second write of any preference failed.
+           * That silently broke every preference update, including the NUX
+           * "completed" flag this app writes on each launch.
+           */
+          headers: {Prefer: 'resolution=merge-duplicates'},
           body: JSON.stringify(upserts),
         },
         accessToken,
@@ -3245,6 +3432,317 @@ export function createChapchapData(
           ),
         ),
         cursor: undefined,
+      }
+    },
+
+    /**
+     * `app.bsky.graph.getSuggestedFollowsByActor` - who to follow after
+     * following `actor`.
+     *
+     * Fired by the composer's post-publish suggestions (and by the profile's
+     * "similar accounts" affordance). Upstream this is a graph-similarity
+     * recommendation; this backend has no follow graph to walk beyond one
+     * school, so it answers with the rest of the school - which is exactly the
+     * pool the Explore screen already offers, and better than an empty list
+     * that would render as "no suggestions".
+     *
+     * The shape is the lexicon's: `suggestions` plus `isFallback`. `isFallback`
+     * is `true` because this is not a personalised recommendation.
+     */
+    async getSuggestedFollowsByActor(
+      {actor, limit = 25}: {actor: string; limit?: number},
+      accessToken: string,
+    ) {
+      const target = await profileForIdentifier(c, accessToken, actor)
+      const {views} = await schoolSuggestionPool(c, accessToken, {
+        limit,
+        unfollowedOnly: true,
+        excludeIds: target ? [target.id] : [],
+      })
+      return {suggestions: views, isFallback: true}
+    },
+
+    /**
+     * `app.bsky.graph.getKnownFollowers` - followers of `actor` that the viewer
+     * also follows. The profile header renders this as "followed by X, Y".
+     */
+    async getKnownFollowers(
+      {
+        actor,
+        limit = 50,
+        cursor,
+      }: {actor: string; limit?: number; cursor?: string},
+      accessToken: string,
+    ) {
+      const {viewer} = await networkProfiles(c, accessToken)
+      const subject = await profileForIdentifier(c, accessToken, actor)
+      if (!subject) throw new Error('NotFound')
+      if (!viewer.profile) {
+        // A guest follows nobody, so it knows no shared followers.
+        return {
+          subject: profileViewFor(
+            subject,
+            didForUser(subject.id),
+            '',
+            didForUser(viewer.userId),
+            false,
+            false,
+            undefined,
+            undefined,
+          ),
+          followers: [] as app.bsky.actor.defs.ProfileView[],
+          cursor: undefined,
+        }
+      }
+      // Followers of the subject, then keep the ones the viewer follows.
+      const mine = await request<{followed_id: string; created_at: string}[]>(
+        c,
+        `/rest/v1/chapchap_follows?select=followed_id,created_at&follower_id=eq.${encodeURIComponent(
+          viewer.profile.id,
+        )}&limit=1000`,
+        {},
+        accessToken,
+      )
+      const iFollow = new Set((mine || []).map(row => row.followed_id))
+      if (!iFollow.size) {
+        return {
+          subject: profileViewFor(
+            subject,
+            didForUser(subject.id),
+            '',
+            didForUser(viewer.userId),
+            false,
+            false,
+            undefined,
+            undefined,
+          ),
+          followers: [] as app.bsky.actor.defs.ProfileView[],
+          cursor: undefined,
+        }
+      }
+      let query = `/rest/v1/chapchap_follows?select=follower_id,created_at&followed_id=eq.${encodeURIComponent(
+        subject.id,
+      )}&order=created_at.desc&limit=${limit}`
+      if (cursor) query += `&created_at=lt.${encodeURIComponent(cursor)}`
+      const theirFollowers = await request<
+        {follower_id: string; created_at: string}[]
+      >(c, query, {}, accessToken)
+      const known = (theirFollowers || [])
+        .filter(row => iFollow.has(row.follower_id))
+        .map(row => row.follower_id)
+      const {rows, schools} = await networkProfiles(c, accessToken)
+      const byId = new Map(rows.map(row => [row.id, row]))
+      const listed = known
+        .map(id => byId.get(id))
+        .filter((row): row is (typeof rows)[number] => Boolean(row))
+      const avatars = await avatarsFor(c, accessToken, listed)
+      return {
+        subject: profileViewFor(
+          subject,
+          didForUser(subject.id),
+          schools[subject.school_id] ?? '',
+          didForUser(viewer.userId),
+          true,
+          false,
+          undefined,
+          undefined,
+        ),
+        followers: listed.map(row =>
+          profileViewFor(
+            row,
+            didForUser(row.id),
+            schools[row.school_id] ?? '',
+            didForUser(viewer.userId),
+            true,
+            false,
+            avatars.get(row.id),
+            undefined,
+          ),
+        ),
+        cursor:
+          (theirFollowers || []).length === limit
+            ? (theirFollowers[theirFollowers.length - 1]?.created_at ??
+              undefined)
+            : undefined,
+      }
+    },
+
+    /**
+     * `app.bsky.graph.getRelationships` - the viewer's relationship to each of
+     * `others`. The moderation and "known followers" surfaces use it to decide
+     * what to show without fetching each profile.
+     */
+    async getRelationships(
+      {actor, others}: {actor?: string; others: string[]},
+      accessToken: string,
+    ) {
+      const {rows, viewer} = await networkProfiles(c, accessToken)
+      const selfId =
+        viewer.profile?.id ??
+        (actor ? (await profileForIdentifier(c, accessToken, actor))?.id : null)
+      const wanted = (others || []).filter(Boolean)
+      if (!selfId) {
+        // No viewer profile means no relationship to report, but each actor is
+        // still a real (or not-found) answer - never a missing entry.
+        return {
+          actor: actor ? didForUser(selfId ?? '') : undefined,
+          relationships: wanted.map(did => ({
+            $type: 'app.bsky.graph.defs#notFoundActor' as const,
+            actor: did,
+            notFound: true,
+          })),
+        }
+      }
+      const targets = wanted
+        .map(other => ({did: other, row: resolveActor(other, rows)}))
+        .filter(
+          (t): t is {did: string; row: (typeof rows)[number]} =>
+            t.row !== undefined,
+        )
+      const targetIds = targets.map(t => t.row.id)
+      const [iFollow, followMe] = await Promise.all([
+        followedAmong(c, selfId, targetIds, accessToken),
+        followedByAmong(c, selfId, targetIds, accessToken),
+      ])
+      const selfDid = didForUser(selfId)
+      return {
+        actor: selfDid,
+        relationships: targets.map(({row}) => ({
+          $type: 'app.bsky.graph.defs#relationship' as const,
+          did: didForUser(row.id),
+          following: iFollow.has(row.id)
+            ? (`at://${selfDid}/app.bsky.graph.follow/${row.id}` as AtUriString)
+            : undefined,
+          followedBy: followMe.has(row.id)
+            ? (`at://${didForUser(row.id)}/app.bsky.graph.follow/${selfId}` as AtUriString)
+            : undefined,
+        })),
+      }
+    },
+
+    /**
+     * `app.bsky.graph.getMutes` - the accounts the viewer has muted.
+     *
+     * There is no mute storage on this backend: `muteActor`/`unmuteActor` are
+     * client-side, so the honest answer is an empty list rather than a failure.
+     * Returning the lexicon's shape keeps the muted-accounts screen rendering an
+     * empty state instead of an error toast.
+     */
+    async getMutes(
+      _params: {limit?: number; cursor?: string},
+      _accessToken: string,
+    ) {
+      return {mutes: [] as app.bsky.actor.defs.ProfileView[], cursor: undefined}
+    },
+
+    /**
+     * `app.bsky.feed.getQuotes` - quote posts of `uri`.
+     *
+     * The engine stores `quote_id` on every post that quotes another, so this is
+     * a direct read rather than a scan of records.
+     */
+    async getQuotes(
+      {uri, limit = 50, cursor}: {uri: string; limit?: number; cursor?: string},
+      accessToken: string,
+    ) {
+      const postId = uri.split('/').pop() ?? ''
+      const viewer = await viewerFor(c, accessToken)
+      const viewerDid = didForUser(viewer.userId)
+      let query = `/rest/v1/chapchap_posts?select=*&quote_id=eq.${encodeURIComponent(
+        postId,
+      )}&order=created_at.desc&limit=${limit}`
+      if (cursor) query += `&created_at=lt.${encodeURIComponent(cursor)}`
+      const rows = (await request<PostRow[]>(c, query, {}, accessToken)) || []
+      const authorIds = Array.from(new Set(rows.map(row => row.author_id)))
+      const authors = authorIds.length
+        ? await request<ProfileRow[]>(
+            c,
+            `/rest/v1/chapchap_profiles?select=*&id=in.(${authorIds
+              .map(encodeURIComponent)
+              .join(',')})`,
+            {},
+            accessToken,
+          )
+        : []
+      const byAuthor = new Map((authors || []).map(row => [row.id, row]))
+      const ctx = await viewerReactions(c, viewer, accessToken, viewerDid)
+      const posts: app.bsky.feed.defs.PostView[] = []
+      for (const row of rows) {
+        const author = byAuthor.get(row.author_id)
+        if (!author) continue
+        posts.push(await postView(c, row, author, ctx, accessToken))
+      }
+      return {
+        uri: uri as `${string}:${string}`,
+        cid: '',
+        posts,
+        cursor:
+          rows.length === limit
+            ? (rows[rows.length - 1]?.created_at ?? undefined)
+            : undefined,
+      }
+    },
+
+    /**
+     * `app.bsky.actor.getSuggestions` - the classic "who to follow" list.
+     */
+    async getSuggestions(
+      {limit = 50, cursor}: {limit?: number; cursor?: string},
+      accessToken: string,
+    ) {
+      const start = cursor ? Math.max(0, Number(cursor) || 0) : 0
+      const {views} = await schoolSuggestionPool(c, accessToken, {
+        limit: start + Math.max(limit, 0),
+        unfollowedOnly: true,
+      })
+      const page = views.slice(start)
+      return {
+        actors: page,
+        cursor:
+          views.length > start + page.length
+            ? String(start + page.length)
+            : undefined,
+      }
+    },
+
+    /**
+     * `app.bsky.unspecced.getSuggestedUsers` and
+     * `app.bsky.unspecced.getSuggestedUsersForExplore`.
+     *
+     * Both are "people to follow" surfaces over the same school pool; they
+     * differ only in the response key (`actors` in both) and the trailing rec
+     * fields, which this backend leaves undefined because it does no ranking.
+     */
+    async getSuggestedUsers(
+      {limit = 25}: {category?: string; limit?: number},
+      accessToken: string,
+    ) {
+      const {views} = await schoolSuggestionPool(c, accessToken, {
+        limit,
+        unfollowedOnly: true,
+      })
+      return {actors: views}
+    },
+
+    /**
+     * `app.bsky.unspecced.getSuggestedUsersSkeleton` - the placeholder the
+     * client renders while the real suggestions load.
+     *
+     * Answering with the real dids is what the client wants: it resolves them
+     * through `getProfiles`, so a skeleton built from real people turns into the
+     * real cards without a second round trip.
+     */
+    async getSuggestedUsersSkeleton(
+      {limit = 25}: {limit?: number},
+      accessToken: string,
+    ) {
+      const {views} = await schoolSuggestionPool(c, accessToken, {
+        limit,
+        unfollowedOnly: true,
+      })
+      // Each view already carries the did it was built from.
+      return {
+        dids: views.map(view => view.did),
       }
     },
 
@@ -3754,6 +4252,180 @@ export function createChapchapData(
       return {}
     },
 
+    /**
+     * Read this account's notification preferences.
+     *
+     * Guests have no profile row and therefore no stored copy: they are answered
+     * with the defaults, which is what makes their settings screen render
+     * normally and read-only (every write is refused below).
+     */
+    async getNotificationPreferences(accessToken: string): Promise<{
+      preferences: app.bsky.notification.defs.Preferences
+    }> {
+      const viewer = await viewerFor(c, accessToken)
+      if (!viewer.profile) {
+        return {preferences: defaultAppNotificationPreferences()}
+      }
+      const rows = await request<NotificationPreferencesRow[]>(
+        c,
+        `/rest/v1/chapchap_notification_preferences?select=app_preferences&profile_id=eq.${encodeURIComponent(viewer.profile.id)}&limit=1`,
+        {},
+        accessToken,
+      )
+      return {
+        preferences: mergeAppNotificationPreferences(
+          (rows?.[0]?.app_preferences ??
+            {}) as Partial<app.bsky.notification.defs.Preferences>,
+          {},
+        ),
+      }
+    },
+
+    /**
+     * Apply a partial update to the app notification preferences.
+     *
+     * `putPreferencesV2` sends only the fields the user touched, so the stored
+     * object is merged rather than replaced. The row is created on first write;
+     * the upsert header is the same one `putPreferences` needs for the same
+     * reason (see the note there).
+     */
+    async putNotificationPreferences(
+      accessToken: string,
+      update: Partial<app.bsky.notification.defs.Preferences>,
+    ): Promise<{preferences: app.bsky.notification.defs.Preferences}> {
+      const viewer = await viewerFor(c, accessToken)
+      if (!viewer.profile) {
+        // Guest writes are refused by RLS; fail here with the guest wording so
+        // the caller shows a legible message instead of a bare 500.
+        throw new Error(GUEST_READ_ONLY_MESSAGE)
+      }
+      const existing = await request<NotificationPreferencesRow[]>(
+        c,
+        `/rest/v1/chapchap_notification_preferences?select=app_preferences&profile_id=eq.${encodeURIComponent(viewer.profile.id)}&limit=1`,
+        {},
+        accessToken,
+      )
+      const merged = mergeAppNotificationPreferences(
+        (existing?.[0]?.app_preferences ??
+          {}) as Partial<app.bsky.notification.defs.Preferences>,
+        update,
+      )
+      await request(
+        c,
+        '/rest/v1/chapchap_notification_preferences?on_conflict=profile_id',
+        {
+          method: 'POST',
+          headers: {Prefer: 'resolution=merge-duplicates'},
+          body: JSON.stringify([
+            {
+              profile_id: viewer.profile.id,
+              app_preferences: merged,
+              updated_at: toDatetimeString(new Date()),
+            },
+          ]),
+        },
+        accessToken,
+      )
+      return {preferences: merged}
+    },
+
+    /** Read this account's chat notification preferences (defaults for guests). */
+    async getChatNotificationPreferences(accessToken: string): Promise<{
+      preferences: chat.bsky.notification.defs.Preferences
+    }> {
+      const viewer = await viewerFor(c, accessToken)
+      if (!viewer.profile) {
+        return {preferences: defaultChatNotificationPreferences()}
+      }
+      const rows = await request<NotificationPreferencesRow[]>(
+        c,
+        `/rest/v1/chapchap_notification_preferences?select=chat_preferences&profile_id=eq.${encodeURIComponent(viewer.profile.id)}&limit=1`,
+        {},
+        accessToken,
+      )
+      return {
+        preferences: mergeChatNotificationPreferences(
+          (rows?.[0]?.chat_preferences ??
+            {}) as Partial<chat.bsky.notification.defs.Preferences>,
+          {},
+        ),
+      }
+    },
+
+    /** Apply a partial update to the chat notification preferences. */
+    async putChatNotificationPreferences(
+      accessToken: string,
+      update: Partial<chat.bsky.notification.defs.Preferences>,
+    ): Promise<{preferences: chat.bsky.notification.defs.Preferences}> {
+      const viewer = await viewerFor(c, accessToken)
+      if (!viewer.profile) {
+        throw new Error(GUEST_READ_ONLY_MESSAGE)
+      }
+      const existing = await request<NotificationPreferencesRow[]>(
+        c,
+        `/rest/v1/chapchap_notification_preferences?select=chat_preferences&profile_id=eq.${encodeURIComponent(viewer.profile.id)}&limit=1`,
+        {},
+        accessToken,
+      )
+      const merged = mergeChatNotificationPreferences(
+        (existing?.[0]?.chat_preferences ??
+          {}) as Partial<chat.bsky.notification.defs.Preferences>,
+        update,
+      )
+      await request(
+        c,
+        '/rest/v1/chapchap_notification_preferences?on_conflict=profile_id',
+        {
+          method: 'POST',
+          headers: {Prefer: 'resolution=merge-duplicates'},
+          body: JSON.stringify([
+            {
+              profile_id: viewer.profile.id,
+              chat_preferences: merged,
+              updated_at: toDatetimeString(new Date()),
+            },
+          ]),
+        },
+        accessToken,
+      )
+      return {preferences: merged}
+    },
+
+    /**
+     * Activity subscriptions ("posts and replies from this account").
+     *
+     * There is no subscription table: the engine has no activity feed to
+     * subscribe to, so an empty list is the truthful answer and the screen
+     * renders its normal empty state.
+     */
+    async listActivitySubscriptions(
+      _params: {limit?: number; cursor?: string},
+      _accessToken: string,
+    ): Promise<{
+      subscriptions: app.bsky.actor.defs.ProfileView[]
+      cursor?: string
+    }> {
+      return {subscriptions: []}
+    },
+
+    /**
+     * Activity subscriptions are not stored, so subscribing is a no-op rather
+     * than an error. The dialog's optimistic update then reconciles to the
+     * empty list, which is the same state a fresh account sees.
+     */
+    async putActivitySubscription(
+      _params: {
+        subject: string
+        activitySubscription: app.bsky.notification.defs.ActivitySubscription
+      },
+      _accessToken: string,
+    ): Promise<{
+      subject: string
+      activitySubscription?: app.bsky.notification.defs.ActivitySubscription
+    }> {
+      return {subject: _params.subject}
+    },
+
     /** Hydrate a list of posts by AT-URI. */
     async getPosts({uris}: {uris: string[]}, accessToken: string) {
       if (!uris.length) return {posts: [] as app.bsky.feed.defs.PostView[]}
@@ -3958,38 +4630,222 @@ export function createChapchapData(
       },
       accessToken: string,
     ) {
+      /*
+       * `actor` is an "at-identifier": the profile screen passes the account's
+       * DID (`author|${profile.did}|...`), while other callers pass a handle.
+       *
+       * This used to query `handle=eq.${actor}` only. A DID therefore matched no
+       * row, the method threw `Actor not found`, and because the screen had
+       * already rendered the header from `getProfile` - which resolves either
+       * form - the failure only showed up as permanently empty Posts, Replies,
+       * Media and Likes tabs. Resolve both forms here, the way `getProfile`
+       * does.
+       */
       const viewer = await viewerFor(c, accessToken)
       const viewerDid = didForUser(viewer.userId)
       // A guest has no posts of its own, so its author feed is simply empty
       // rather than an "actor not found" error.
       if (viewer.isGuest && (actor === GUEST_HANDLE || actor === viewerDid))
         return {feed: [], cursor: undefined}
-      const rows = await request<ProfileRow[]>(
+      const target = await profileForIdentifier(c, accessToken, actor)
+      if (!target) throw new Error('Actor not found')
+
+      let query = `/rest/v1/chapchap_posts?select=*&author_id=eq.${encodeURIComponent(target.id)}&order=created_at.desc&limit=${limit}`
+      /*
+       * `filter` follows the lexicon's `getAuthorFeed` enum:
+       *
+       * - `posts_with_replies`     posts and replies (the default)
+       * - `posts_no_replies`       top-level posts only
+       * - `posts_and_replies_only` replies only - the Replies tab
+       * - `posts_with_media`       posts with an image embed - the Media tab
+       * - `posts_and_author_threads` posts plus the author's own thread replies
+       * - `posts_with_video`       posts with a video embed, which this build
+       *                            never produces; answered as empty rather than
+       *                            as every post, which is what treating it as an
+       *                            unknown filter did
+       *
+       * The distinction only exists at this level for the two that a column can
+       * answer (`no_replies` / `and_replies_only`). The embed-based ones need the
+       * record, so they are filtered after the read - but paged *before* it, so a
+       * page is not silently emptied by post-filtering.
+       */
+      if (filter === 'posts_no_replies') {
+        query += `&reply_to_id=is.null&root_id=is.null`
+      } else if (filter === 'posts_and_replies_only') {
+        query += `&reply_to_id=not.is.null`
+      } else if (filter === 'posts_with_video') {
+        // No video upload path exists in this build; the tab is hidden, but a
+        // direct call must not read as "every post".
+        return {feed: [], cursor: undefined}
+      }
+      if (cursor) query += `&created_at=lt.${encodeURIComponent(cursor)}`
+
+      const wantsMedia = filter === 'posts_with_media'
+      const wantsAuthorThreads = filter === 'posts_and_author_threads'
+      /*
+       * Roots of threads the author started, grown as pages are read. Seeded with
+       * every id seen so a post that is its own root qualifies immediately.
+       */
+      const authorPostIds = new Set<string>()
+      /*
+       * Over-fetch when the filter is applied in memory: filtering after the
+       * page was cut can return zero rows for a page that has matches further
+       * down, which is what an "empty but loading" tab looks like. Ask for a
+       * page big enough to fill the requested one in the common case, and let
+       * the cursor walk backwards through `created_at`.
+       */
+      const pageSize =
+        wantsMedia || wantsAuthorThreads
+          ? Math.min(Math.max(limit, 1) * 4, 200)
+          : limit
+      const fetchQuery = query.replace(`limit=${limit}`, `limit=${pageSize}`)
+      const ctx = await viewerReactions(c, viewer, accessToken, viewerDid)
+      const feed: app.bsky.feed.defs.FeedViewPost[] = []
+      let posts: PostRow[] | undefined
+      let lastCreatedAt: string | undefined
+      /*
+       * Walk pages until the requested count is filled or the author's posts run
+       * out. Bounded so a pathological filter cannot loop forever.
+       */
+      for (let page = 0; page < 10; page++) {
+        posts = await request<PostRow[]>(
+          c,
+          page === 0
+            ? fetchQuery
+            : `${fetchQuery}&created_at=lt.${encodeURIComponent(lastCreatedAt ?? '')}`,
+          {},
+          accessToken,
+        )
+        const rows = posts || []
+        if (!rows.length) break
+        lastCreatedAt = rows[rows.length - 1]?.created_at
+        for (const row of rows) {
+          if (wantsAuthorThreads) authorPostIds.add(row.id)
+          if (feed.length >= limit) break
+          if (wantsMedia && !hasImageEmbed(row)) continue
+          if (wantsAuthorThreads && !isAuthorThreadPost(row, authorPostIds)) {
+            continue
+          }
+          feed.push({post: await postView(c, row, target, ctx, accessToken)})
+        }
+        if (feed.length >= limit || rows.length < pageSize) break
+        if (!lastCreatedAt) break
+      }
+      /*
+       * The cursor is the `created_at` of the oldest row already returned, so the
+       * next page continues strictly older. It is only emitted when the feed can
+       * still grow - either the requested page filled up, or the source page did
+       * and there may be more behind it. An exhausted read returns no cursor,
+       * which is what stops the caller paging through an empty tail forever.
+       */
+      const sourceExhausted = !posts || posts.length < pageSize
+      const more = feed.length >= limit || !sourceExhausted
+      const cursorOut = more && lastCreatedAt ? lastCreatedAt : undefined
+      return {
+        feed,
+        cursor: cursorOut,
+      }
+    },
+
+    /**
+     * `app.bsky.feed.getActorLikes` - the posts an actor liked, newest like
+     * first, as a feed of `FeedViewPost`s.
+     *
+     * The Likes tab used to answer 501 `MethodNotImplemented`, so it showed its
+     * skeleton and then stayed empty forever. There is no "liked by actor" view
+     * in PostgREST without a join, so this reads the like rows and then the posts
+     * they point at, in the same order.
+     *
+     * Scoping: the like rows are read through RLS, and the posts are read with
+     * the same viewer token every other read uses, so a like on a post outside
+     * the caller's network simply drops out at the second read. That keeps the
+     * tab consistent with the rest of the app rather than leaking a post the feed
+     * would refuse to show.
+     *
+     * Guests have no likes of their own and cannot have any; like the author
+     * feed, that is an empty page rather than an error. Another actor's likes are
+     * readable exactly when RLS lets their like rows be read.
+     */
+    async getActorLikes(
+      {
+        actor,
+        limit = 50,
+        cursor,
+      }: {actor: string; limit?: number; cursor?: string},
+      accessToken: string,
+    ) {
+      const viewer = await viewerFor(c, accessToken)
+      const viewerDid = didForUser(viewer.userId)
+      if (viewer.isGuest && (actor === GUEST_HANDLE || actor === viewerDid)) {
+        return {feed: [] as app.bsky.feed.defs.FeedViewPost[]}
+      }
+      const target = await profileForIdentifier(c, accessToken, actor)
+      if (!target) throw new Error('Actor not found')
+
+      /*
+       * Newest like first. `created_at` is the like time, which is the order the
+       * tab is meant to show; the post's own timestamp is unrelated.
+       */
+      let likeQuery = `/rest/v1/chapchap_post_likes?select=post_id,created_at&actor_id=eq.${encodeURIComponent(
+        target.id,
+      )}&order=created_at.desc&limit=${limit}`
+      if (cursor) {
+        likeQuery += `&created_at=lt.${encodeURIComponent(cursor)}`
+      }
+      const likes = await request<{post_id: string; created_at: string}[]>(
         c,
-        `/rest/v1/chapchap_profiles?select=*&handle=eq.${encodeURIComponent(actor)}&limit=1`,
+        likeQuery,
         {},
         accessToken,
       )
-      if (!rows?.[0]) throw new Error('Actor not found')
-      const target = rows[0]
-      const targetDid = didForUser(target.id)
-      let query = `/rest/v1/chapchap_posts?select=*&author_id=eq.${encodeURIComponent(target.id)}&order=created_at.desc&limit=${limit}`
-      if (filter === 'posts_no_replies')
-        query += `&reply_to_id=is.null&root_id=is.null`
-      else if (filter === 'posts_and_replies_only')
-        query += `&reply_to_id=not.is.null`
-      if (cursor) query += `&created_at=lt.${encodeURIComponent(cursor)}`
-      const posts = await request<PostRow[]>(c, query, {}, accessToken)
+      const ordered = likes || []
+      if (!ordered.length) {
+        return {feed: [] as app.bsky.feed.defs.FeedViewPost[]}
+      }
+
+      const postIds = Array.from(
+        new Set(ordered.map(row => row.post_id).filter(Boolean)),
+      )
+      const posts = await request<PostRow[]>(
+        c,
+        `/rest/v1/chapchap_posts?select=*&id=in.(${postIds
+          .map(encodeURIComponent)
+          .join(',')})`,
+        {},
+        accessToken,
+      )
+      const byPost = new Map((posts || []).map(row => [row.id, row]))
+      const authorIds = Array.from(
+        new Set((posts || []).map(row => row.author_id)),
+      )
+      const authors = authorIds.length
+        ? await request<ProfileRow[]>(
+            c,
+            `/rest/v1/chapchap_profiles?select=*&id=in.(${authorIds
+              .map(encodeURIComponent)
+              .join(',')})`,
+            {},
+            accessToken,
+          )
+        : []
+      const byAuthor = new Map((authors || []).map(row => [row.id, row]))
       const ctx = await viewerReactions(c, viewer, accessToken, viewerDid)
+
       const feed: app.bsky.feed.defs.FeedViewPost[] = []
-      for (const row of posts || []) {
-        feed.push({post: await postView(c, row, target, ctx, accessToken)})
+      for (const like of ordered) {
+        const row = byPost.get(like.post_id)
+        const author = row ? byAuthor.get(row.author_id) : undefined
+        // A post the viewer may not read drops out here rather than rendering as
+        // a hole; the like still counts toward the page so the cursor stays
+        // aligned with the like rows.
+        if (!row || !author) continue
+        feed.push({post: await postView(c, row, author, ctx, accessToken)})
       }
       return {
         feed,
         cursor:
-          posts.length === limit
-            ? (posts[posts.length - 1]?.created_at ?? undefined)
+          ordered.length === limit
+            ? (ordered[ordered.length - 1]?.created_at ?? undefined)
             : undefined,
       }
     },
@@ -4111,6 +4967,17 @@ export function createChapchapData(
           `/rest/v1/chapchap_posts?on_conflict=id`,
           {
             method: 'POST',
+            /*
+             * `on_conflict=id` only names the conflict target. PostgREST decides
+             * what to do with a conflict from `Prefer: resolution=merge-duplicates`
+             * and otherwise emits a plain INSERT that raises 23505. That made a
+             * retried `createRecord` fail instead of upserting - and a client
+             * that retried after a timeout could leave two rows if the first
+             * write had actually landed. The `id` is the client's rkey (or a
+             * uuid generated once per call), so a retry of the *same* record
+             * now rewrites that row rather than inserting a second one.
+             */
+            headers: {Prefer: 'resolution=merge-duplicates'},
             body: JSON.stringify([
               {
                 id,
@@ -4211,6 +5078,9 @@ export function createChapchapData(
           `/rest/v1/chapchap_post_likes?on_conflict=actor_id,post_id`,
           {
             method: 'POST',
+            // Same PostgREST rule as the posts insert: without this the
+            // composite `on_conflict` is inert and a re-like raises 23505.
+            headers: {Prefer: 'resolution=merge-duplicates'},
             body: JSON.stringify([
               {
                 actor_id: profile.id,
@@ -4261,6 +5131,7 @@ export function createChapchapData(
           `/rest/v1/chapchap_post_reposts?on_conflict=actor_id,post_id`,
           {
             method: 'POST',
+            headers: {Prefer: 'resolution=merge-duplicates'},
             body: JSON.stringify([
               {
                 actor_id: profile.id,
@@ -4305,6 +5176,8 @@ export function createChapchapData(
           `/rest/v1/chapchap_follows?on_conflict=follower_id,followed_id`,
           {
             method: 'POST',
+            // See the posts insert: `on_conflict` alone does not upsert.
+            headers: {Prefer: 'resolution=merge-duplicates'},
             body: JSON.stringify([
               {
                 follower_id: profile.id,
@@ -4459,15 +5332,26 @@ export function createChapchapData(
       accessToken: string,
     ) {
       const profile = await profileForUser(c, accessToken)
-      if (
-        repo &&
-        repo !== didForUser(profile.id) &&
-        repo !== profile.handle &&
-        repo !== 'self'
-      ) {
-        throw new Error('Cannot write to another repository')
-      }
+      /*
+       * A delete normally names the caller's own repo, but the atproto clients
+       * derive `repo` from the record URI - and `@bsky/sdk`'s `deleteFollow`
+       * builds that URI from the *subject's* did (`at://<followed>/app.bsky.graph.follow/<rkey>`).
+       * The follow row is still the caller's own (`follower_id`), so the write is
+       * authorized by the row, not by the repo string. Accepting any repo here is
+       * therefore safe: every branch below filters on the caller's own id, and a
+       * mismatched repo would simply match nothing.
+       *
+       * Rejecting it made Unfollow fail every time with "Cannot write to another
+       * repository", which surfaced as the generic error toast.
+       */
       if (collection === COLLECTIONS.chatDeclaration) {
+        if (
+          repo &&
+          repo !== didForUser(profile.id) &&
+          repo !== profile.handle
+        ) {
+          throw new Error('Cannot write to another repository')
+        }
         if (rkey !== 'self') throw new Error('CHAPCHAP_CHAT_INVALID_REQUEST')
         await request(
           c,
@@ -4671,7 +5555,13 @@ export function createChapchapData(
         .join('')
       const ext = (type.split('/')[1] ?? 'bin').replace(/[^A-Za-z0-9+_-]/g, '')
       const path = `${profile.id}/${hashHex}.${ext}`
-      const b64 = btoa(String.fromCharCode(...bytes))
+      /*
+       * Chunked, not `btoa(String.fromCharCode(...bytes))`: spreading a
+       * multi-megabyte array into arguments throws "Maximum call stack size
+       * exceeded" (and plain crashes on Hermes), which surfaced as a failed
+       * upload for any photo big enough to matter.
+       */
+      const b64 = bytesToBase64(bytes)
       await request(
         c,
         '/rest/v1/chapchap_blobs',

@@ -4,6 +4,7 @@ import {useLingui} from '@lingui/react/macro'
 
 import {CHAPCHAP_DEFERRED_FEATURES_OFF} from '#/env'
 import {atoms as a, useTheme} from '#/alf'
+import {type ChapchapSurface} from '#/lib/chapchap-surfaces'
 import * as Layout from '#/components/Layout'
 import {Text} from '#/components/Typography'
 
@@ -16,8 +17,13 @@ import {Text} from '#/components/Typography'
  * that is not there: a plain "page not found", not a promise that a feature is
  * coming, and never a screen that fetches data the engine cannot serve.
  */
-export type DeferredFeature =
-  'messages' | 'lists' | 'customFeeds' | 'starterPacks' | 'posting'
+/**
+ * One list, not two: a deferred screen is deferred for the same reason and
+ * behind the same flag as the entry point that would open it, so the type is the
+ * surface name. `customFeeds` and `posting` are kept as aliases of the surfaces
+ * they covered before so existing call sites keep typechecking.
+ */
+export type DeferredFeature = ChapchapSurface | 'customFeeds' | 'posting'
 
 export function DeferredFeatureNotFound() {
   const t = useTheme()

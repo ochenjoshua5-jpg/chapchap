@@ -18,10 +18,6 @@ import {useProfileQuery} from '#/state/queries/profile'
 import {type SessionAccount, useSession} from '#/state/session'
 import {useOnboardingState} from '#/state/shell'
 import {
-  enabled as isGroupChatsAnnouncementEnabled,
-  GroupChatsAnnouncement,
-} from '#/components/dialogs/nuxs/GroupChatsAnnouncement'
-import {
   enabled as isInviteFriendsAnnouncementEnabled,
   InviteFriendsAnnouncement,
 } from '#/components/dialogs/nuxs/InviteFriendsAnnouncement'
@@ -36,14 +32,23 @@ type Context = {
   dismissActiveNux: () => void
 }
 
+/*
+ * Dialogs that are still served: every entry here must be backed by an
+ * implementation in `chapchap-engine`. Unimplemented XRPC methods answer 501
+ * `MethodNotImplemented` (see `ChapChapSession`), so announcing one would sell
+ * the user a feature that cannot work.
+ *
+ * `GroupChatsAnnouncement` is deliberately absent on that basis: group chat is
+ * not implemented (`chat.bsky.actor.getStatus` reports `canCreateGroups: false`
+ * and `chat.bsky.group.createGroup` answers 501), yet the announcement's main
+ * button pushed users straight into "new group chat". The component and its
+ * `Nux.GroupChatsAnnouncement` id stay in the tree so the NUX can be revived
+ * once group chat ships.
+ */
 const queuedNuxs: {
   id: Nux
   enabled?: (props: EnabledCheckProps) => boolean
 }[] = [
-  {
-    id: Nux.GroupChatsAnnouncement,
-    enabled: isGroupChatsAnnouncementEnabled,
-  },
   {
     id: Nux.InviteFriendsAnnouncement,
     enabled: isInviteFriendsAnnouncementEnabled,
@@ -195,7 +200,6 @@ function Inner({
   return (
     <Context.Provider value={ctx}>
       {/*For example, activeNux === Nux.NeueTypography && <NeueTypography />*/}
-      {activeNux === Nux.GroupChatsAnnouncement && <GroupChatsAnnouncement />}
       {/*
         Mounted unconditionally: it gates the announcement on `activeNux`
         internally, so it can keep the invite-friends dialog mounted across

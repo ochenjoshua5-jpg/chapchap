@@ -42,7 +42,6 @@ import {
 } from '#/screens/Search/components/StarterPackCard'
 import {ExploreInterestsCard} from '#/screens/Search/modules/ExploreInterestsCard'
 import {ExploreTrendingTopics} from '#/screens/Search/modules/ExploreTrendingTopics'
-import {ExploreTrendingVideos} from '#/screens/Search/modules/ExploreTrendingVideos'
 import {atoms as a, native, platform, useTheme} from '#/alf'
 import {Admonition} from '#/components/Admonition'
 import {Button} from '#/components/Button'
@@ -143,10 +142,6 @@ type ExploreScreenItems =
     }
   | {
       type: 'trendingTopics'
-      key: string
-    }
-  | {
-      type: 'trendingVideos'
       key: string
     }
   | {
@@ -802,9 +797,6 @@ export function Explore({
         case 'trendingTopics': {
           return <ExploreTrendingTopics />
         }
-        case 'trendingVideos': {
-          return <ExploreTrendingVideos />
-        }
         case 'profile': {
           return (
             <SuggestedProfileCard
@@ -1099,7 +1091,7 @@ export function Explore({
   const onItemSeen = useCallback(
     (item: ExploreScreenItems) => {
       let module: Metrics['explore:module:seen']['module']
-      if (item.type === 'trendingTopics' || item.type === 'trendingVideos') {
+      if (item.type === 'trendingTopics') {
         module = item.type
       } else if (item.type === 'profile') {
         module = 'suggestedAccounts'

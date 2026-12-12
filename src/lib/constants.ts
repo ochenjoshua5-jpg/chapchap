@@ -112,28 +112,31 @@ export const LANG_DROPDOWN_HITSLOP = {top: 10, bottom: 10, left: 4, right: 4}
 export const BACK_HITSLOP = HITSLOP_30
 export const MAX_POST_LINES = 25
 
-export const DISCOVER_FEED_URI =
-  'at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.generator/whats-hot'
-export const VIDEO_FEED_URI =
-  'at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.generator/thevids'
-export const STAGING_VIDEO_FEED_URI =
-  'at://did:plc:yofh3kx63drvfljkibw5zuxo/app.bsky.feed.generator/thevids'
-export const VIDEO_FEED_URIS = [VIDEO_FEED_URI, STAGING_VIDEO_FEED_URI]
-export const DISCOVER_SAVED_FEED = {
-  type: 'feed',
-  value: DISCOVER_FEED_URI,
-  pinned: true,
-}
+/*
+ * Bluesky's own feed generators (`whats-hot`, `thevids`, `with-friends`, ...)
+ * used to be referenced here. They are atproto records hosted by Bluesky, so
+ * ChapChap could neither fetch nor render them, and they are not part of this
+ * network. Discovery is served by `chapchap-engine/feeds.ts` instead
+ * (`feedUri('all-naalya')` and friends).
+ */
+
 export const TIMELINE_SAVED_FEED = {
   type: 'timeline',
   value: 'following',
   pinned: true,
 }
-export const VIDEO_SAVED_FEED = {
-  type: 'feed',
-  value: VIDEO_FEED_URI,
-  pinned: true,
-}
+
+/**
+ * ChapChap's school feed ("All Naalya"), the closest equivalent to the
+ * "Discover" tab this app used to point at on Bluesky.
+ *
+ * Spelled out rather than imported from `#/chapchap-engine/feeds` because that
+ * module pulls in the dag-cbor/CID hashing used to mint generator CIDs, and
+ * this file must stay importable from the app's entry surface. The two values
+ * are asserted to match in `chapchap-engine/feeds.test.ts`.
+ */
+export const CHAPCHAP_SCHOOL_FEED_ID = 'all-naalya'
+export const CHAPCHAP_SCHOOL_FEED_URI = `at://did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/app.bsky.feed.generator/${CHAPCHAP_SCHOOL_FEED_ID}`
 
 // ChapChap has no production Discover feed yet. Recommend only the native
 // Following timeline until a ChapChap-owned feed is implemented.
@@ -151,8 +154,12 @@ export const GIF_KLIPY_FEATURED = (params: string) =>
 
 export const MAX_LABELERS = 20
 
-export const VIDEO_SERVICE = CHAPCHAP_SERVICE
-export const VIDEO_SERVICE_DID = 'did:web:chapchap.app'
+/*
+ * There are deliberately no `VIDEO_SERVICE`/`VIDEO_SERVICE_DID` constants: this
+ * deployment has no video service, and the upload path is gated off in
+ * `#/lib/media/video/upload`. Reintroducing them means reintroducing a target
+ * no engine method serves.
+ */
 
 export const VIDEO_MAX_DURATION_MS = 10 * 60 * 1000 // 10 minutes in milliseconds
 /**

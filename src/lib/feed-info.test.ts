@@ -1,4 +1,4 @@
-import {DISCOVER_FEED_URI, TIMELINE_SAVED_FEED} from '#/lib/constants'
+import {CHAPCHAP_SCHOOL_FEED_URI, TIMELINE_SAVED_FEED} from '#/lib/constants'
 import {app} from '#/lexicons'
 import {type FeedSourceInfo} from '#/state/queries/feed'
 import {
@@ -41,7 +41,7 @@ describe('createFollowingFeedSourceInfo', () => {
 const discoverFeed = {
   id: 'discover',
   type: 'feed',
-  value: DISCOVER_FEED_URI,
+  value: CHAPCHAP_SCHOOL_FEED_URI,
   pinned: true,
 } satisfies app.bsky.actor.defs.SavedFeed
 
@@ -77,16 +77,16 @@ describe('resolvePinnedFeedInfos', () => {
   it('keeps Discover when the backend returns its generator metadata', () => {
     const discoverInfo = {
       type: 'feed',
-      uri: DISCOVER_FEED_URI,
-      feedDescriptor: `feedgen|${DISCOVER_FEED_URI}`,
+      uri: CHAPCHAP_SCHOOL_FEED_URI,
+      feedDescriptor: `feedgen|${CHAPCHAP_SCHOOL_FEED_URI}`,
     } as unknown as FeedSourceInfo
     const feeds = resolvePinnedFeedInfos(
       [discoverFeed],
-      new Map([[DISCOVER_FEED_URI, discoverInfo]]),
+      new Map([[CHAPCHAP_SCHOOL_FEED_URI, discoverInfo]]),
     )
 
     expect(feeds.map(feed => feed.feedDescriptor)).toEqual([
-      `feedgen|${DISCOVER_FEED_URI}`,
+      `feedgen|${CHAPCHAP_SCHOOL_FEED_URI}`,
     ])
   })
 })

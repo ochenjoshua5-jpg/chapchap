@@ -20,6 +20,7 @@ import {
   type NavigationProp,
 } from '#/lib/routes/types'
 import {combinedDisplayName} from '#/lib/strings/display-names'
+import {isChapchapSurfaceEnabled} from '#/lib/chapchap-surfaces'
 import {cleanError} from '#/lib/strings/errors'
 import {isInvalidHandle} from '#/lib/strings/handles'
 import {colors} from '#/lib/styles'
@@ -263,10 +264,18 @@ function ProfileScreenLoaded({
   // Reply deep links must work without a session so crawlers can index reply-heavy profiles.
   const showRepliesTab = hasSession || tab === 'replies'
   const showMediaTab = !hasLabeler
-  const showVideosTab = !hasLabeler
+  /*
+   * Video and the feed marketplace are not part of this build. Their tabs were
+   * still rendered here (the nav bars are gated, these were not), so tapping
+   * either opened an empty profile page inside a screen that cannot exist. The
+   * gate makes the tab disappear, and every index below is computed from these
+   * booleans, so the remaining tabs close the gap instead of leaving one.
+   */
+  const showVideosTab = !hasLabeler && isChapchapSurfaceEnabled('video')
   const showLikesTab = isMe
   const feedGenCount = profile.associated?.feedgens || 0
-  const showFeedsTab = isMe || feedGenCount > 0
+  const showFeedsTab =
+    (isMe || feedGenCount > 0) && isChapchapSurfaceEnabled('feeds')
   const starterPackCount = profile.associated?.starterPacks || 0
   const showStarterPacksTab = isMe || starterPackCount > 0
   // subtract starterpack count from list count, since starterpacks are a type of list

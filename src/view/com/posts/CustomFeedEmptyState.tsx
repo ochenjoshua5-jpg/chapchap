@@ -3,7 +3,7 @@ import {StyleSheet, View} from 'react-native'
 import {Trans, useLingui} from '@lingui/react/macro'
 import {useNavigation} from '@react-navigation/native'
 
-import {DISCOVER_FEED_URI} from '#/lib/constants'
+import {CHAPCHAP_SCHOOL_FEED_URI} from '#/lib/constants'
 import {usePalette} from '#/lib/hooks/usePalette'
 import {MagnifyingGlassIcon} from '#/lib/icons'
 import {getTabNavigationAction} from '#/lib/routes/navigation'
@@ -22,10 +22,10 @@ export function CustomFeedEmptyState() {
   const ax = useAnalytics()
   const feedFeedback = useFeedFeedbackContext()
   const {currentAccount} = useSession()
-  const hasLoggedDiscoverEmptyErrorRef = useRef(false)
+  const hasLoggedSchoolFeedEmptyErrorRef = useRef(false)
 
-  const logDiscoverEmptyError = useEffectEvent((did: string) => {
-    hasLoggedDiscoverEmptyErrorRef.current = true
+  const logSchoolFeedEmptyError = useEffectEvent((did: string) => {
+    hasLoggedSchoolFeedEmptyErrorRef.current = true
     ax.metric('feed:discover:emptyError', {userDid: did})
   })
 
@@ -34,10 +34,10 @@ export function CustomFeedEmptyState() {
     if (feedFeedback.feedSourceInfo && currentAccount?.did) {
       const uri = feedFeedback.feedSourceInfo.uri
       if (
-        uri === DISCOVER_FEED_URI &&
-        !hasLoggedDiscoverEmptyErrorRef.current
+        uri === CHAPCHAP_SCHOOL_FEED_URI &&
+        !hasLoggedSchoolFeedEmptyErrorRef.current
       ) {
-        logDiscoverEmptyError(currentAccount.did)
+        logSchoolFeedEmptyError(currentAccount.did)
       }
     }
   }, [feedFeedback.feedSourceInfo, currentAccount?.did])

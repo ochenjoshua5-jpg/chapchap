@@ -4,7 +4,7 @@ import {msg} from '@lingui/core/macro'
 import {useLingui} from '@lingui/react'
 import {Trans} from '@lingui/react/macro'
 
-import {DISCOVER_FEED_URI} from '#/lib/constants'
+import {CHAPCHAP_SCHOOL_FEED_URI} from '#/lib/constants'
 import {logger} from '#/logger'
 import {
   usePreferencesQuery,
@@ -32,11 +32,11 @@ export function FeedShutdownMsg({feedUri}: {feedUri: string}) {
   const feedConfig = preferences?.savedFeeds?.find(
     f => f.value === feedUri && f.pinned,
   )
-  const discoverFeedConfig = preferences?.savedFeeds?.find(
-    f => f.value === DISCOVER_FEED_URI,
+  const schoolFeedConfig = preferences?.savedFeeds?.find(
+    f => f.value === CHAPCHAP_SCHOOL_FEED_URI,
   )
   const hasFeedPinned = Boolean(feedConfig)
-  const hasDiscoverPinned = Boolean(discoverFeedConfig?.pinned)
+  const hasSchoolFeedPinned = Boolean(schoolFeedConfig?.pinned)
 
   const onRemoveFeed = useCallback(async () => {
     try {
@@ -44,8 +44,8 @@ export function FeedShutdownMsg({feedUri}: {feedUri: string}) {
         await removeFeed(feedConfig)
         Toast.show(_(msg`Removed from your feeds`))
       }
-      if (hasDiscoverPinned) {
-        setSelectedFeed(`feedgen|${DISCOVER_FEED_URI}`)
+      if (hasSchoolFeedPinned) {
+        setSelectedFeed(`feedgen|${CHAPCHAP_SCHOOL_FEED_URI}`)
       }
     } catch (err: any) {
       Toast.show(
@@ -58,15 +58,15 @@ export function FeedShutdownMsg({feedUri}: {feedUri: string}) {
       )
       logger.error('Failed to update feeds', {message: err})
     }
-  }, [removeFeed, feedConfig, _, hasDiscoverPinned, setSelectedFeed])
+  }, [removeFeed, feedConfig, _, hasSchoolFeedPinned, setSelectedFeed])
 
   const onReplaceFeed = useCallback(async () => {
     try {
       await replaceFeedWithDiscover({
         forYouFeedConfig: feedConfig,
-        discoverFeedConfig,
+        schoolFeedConfig,
       })
-      setSelectedFeed(`feedgen|${DISCOVER_FEED_URI}`)
+      setSelectedFeed(`feedgen|${CHAPCHAP_SCHOOL_FEED_URI}`)
       Toast.show(_(msg`The feed has been replaced with Discover.`))
     } catch (err: any) {
       Toast.show(
@@ -81,7 +81,7 @@ export function FeedShutdownMsg({feedUri}: {feedUri: string}) {
     }
   }, [
     replaceFeedWithDiscover,
-    discoverFeedConfig,
+    schoolFeedConfig,
     feedConfig,
     setSelectedFeed,
     _,
@@ -126,7 +126,7 @@ export function FeedShutdownMsg({feedUri}: {feedUri: string}) {
             </ButtonText>
             {isRemovePending && <ButtonIcon icon={Loader} />}
           </Button>
-          {!hasDiscoverPinned && (
+          {!hasSchoolFeedPinned && (
             <Button
               variant="solid"
               color="primary"

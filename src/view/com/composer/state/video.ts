@@ -6,12 +6,14 @@ import {msg} from '@lingui/core/macro'
 import {AbortError} from '#/lib/async/cancelable'
 import {VIDEO_MAX_SIZE_MB} from '#/lib/constants'
 import {compressVideo} from '#/lib/media/video/compress'
-import {UploadLimitError, VideoTooLargeError} from '#/lib/media/video/errors'
-import {MultipartUploadError} from '#/lib/media/video/multipart/api'
+import {
+  MultipartUploadError,
+  UploadLimitError,
+  VideoTooLargeError,
+} from '#/lib/media/video/errors'
 import {type VideoTelemetry} from '#/lib/media/video/telemetry'
 import {type CompressedVideo} from '#/lib/media/video/types'
 import {uploadVideo} from '#/lib/media/video/upload'
-import {createTokenlessVideoServiceClient} from '#/lib/media/video/util'
 import {isNetworkError} from '#/lib/strings/errors'
 import {logger} from '#/logger'
 import {app} from '#/lexicons'
@@ -333,10 +335,9 @@ export async function processVideo(
     signal,
   })
 
-  let uploadResponse: app.bsky.video.defs.JobStatus | undefined
   try {
     telemetry.uploadStarted(video.size)
-    uploadResponse = await uploadVideo({
+    await uploadVideo({
       video,
       client,
       dispatchUrl,
@@ -357,136 +358,6 @@ export async function processVideo(
       })
     }
     return
-  }
-
-  const jobId = uploadResponse.jobId
-  telemetry.uploadCompleted(jobId)
-  telemetry.processingStarted(jobId)
-  dispatch({
-    type: 'uploading_to_processing',
-    jobId,
-    signal,
-  })
-
-  let pollFailures = 0
-  while (true) {
-    if (signal.aborted) {
-      return // Exit async loop
-    }
-
-    const videoClient = createTokenlessVideoServiceClient()
-    let status: app.bsky.video.defs.JobStatus | undefined
-    let blob: BlobRef | undefined
-    try {
-      const response = await videoClient.call(app.bsky.video.getJobStatus, {
-        jobId,
-      })
-      status = response.jobStatus
-      pollFailures = 0
-
-      if (status.state === 'JOB_STATE_COMPLETED') {
-        blob = status.blob
-        if (!blob) {
-          throw new Error('Job completed, but did not return a blob')
-        }
-      } else if (status.state === 'JOB_STATE_FAILED') {
-        throw new Error(status.error ?? 'Job failed to process')
-      }
-    } catch (e) {
-      if (!status) {
-        pollFailures++
-        if (pollFailures < 50) {
-          await new Promise(resolve => setTimeout(resolve, 5000))
-          continue // Continue async loop
-        }
-      }
-
-      logger.error('Error processing video', {safeMessage: e})
-      telemetry.processingFailed(e)
-      dispatch({
-        type: 'to_error',
-        error: getProcessingErrorMessage(
-          status?.failureCode,
-          status?.error,
-          i18n,
-        ),
-        signal,
-      })
-      return // Exit async loop
-    }
-
-    if (blob) {
-      telemetry.processingCompleted()
-      dispatch({
-        type: 'to_done',
-        blobRef: blob,
-        signal,
-      })
-    } else {
-      dispatch({
-        type: 'update_job_status',
-        jobStatus: status,
-        signal,
-      })
-    }
-
-    if (
-      status.state !== 'JOB_STATE_COMPLETED' &&
-      status.state !== 'JOB_STATE_FAILED'
-    ) {
-      await new Promise(resolve => setTimeout(resolve, 1500))
-      continue // Continue async loop
-    }
-
-    return // Exit async loop
-  }
-}
-
-function getProcessingErrorMessage(
-  failureCode: string | undefined,
-  error: string | undefined,
-  i18n: I18n,
-) {
-  const validationError = getValidationErrorMessage(error, i18n)
-  if (failureCode === 'validation_failure') {
-    return (
-      validationError ?? i18n._(msg`The selected video could not be processed.`)
-    )
-  }
-  // Support workers deployed before failureCode was added.
-  if (!failureCode && validationError) {
-    return validationError
-  }
-
-  switch (failureCode) {
-    case 'encoding_failure':
-      return i18n._(msg`The selected video could not be encoded.`)
-    case 'pds_upload_failure':
-      return i18n._(
-        msg`The video could not be uploaded to your hosting provider. Please try again.`,
-      )
-    case 'pds_upload_unsupported_blob_size':
-      return i18n._(
-        msg`Your hosting provider does not support videos this large. Please try again with a smaller file.`,
-      )
-    case 'generic_failure':
-    default:
-      return i18n._(msg`Video failed to process`)
-  }
-}
-
-function getValidationErrorMessage(error: string | undefined, i18n: I18n) {
-  switch (error) {
-    case 'video_too_long':
-      return i18n._(msg`The selected video is too long.`)
-    case 'bad_aspect_ratio':
-      return i18n._(msg`The selected video has an unsupported aspect ratio.`)
-    case 'unsupported_codec':
-      return i18n._(msg`The selected video uses an unsupported format.`)
-    case 'encoded_video_too_large':
-      return i18n._(
-        msg`The processed video is too large. Please try again with a smaller file.`,
-      )
   }
 }
 

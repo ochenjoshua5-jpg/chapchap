@@ -12,7 +12,7 @@ import {useLingui} from '@lingui/react'
 import {type NavigationProp, useNavigation} from '@react-navigation/native'
 import {useQueryClient} from '@tanstack/react-query'
 
-import {DISCOVER_FEED_URI, VIDEO_FEED_URIS} from '#/lib/constants'
+import {CHAPCHAP_SCHOOL_FEED_URI} from '#/lib/constants'
 import {createFollowingFeedSourceInfo} from '#/lib/feed-info'
 import {useOpenComposer} from '#/lib/hooks/useOpenComposer'
 import {getRootNavigation, getTabState, TabState} from '#/lib/routes/helpers'
@@ -102,12 +102,15 @@ function FeedPageInner({
   const scrollElRef = useRef<ListMethods>(null)
   const [hasNew, setHasNew] = useState(false)
   const setHomeBadge = useSetHomeBadge()
+  /*
+   * A feed is video-mode only when its generator declares the video content
+   * mode. This used to also match Bluesky's `thevids` generators by URI; those
+   * are upstream feeds this backend does not serve, so the URI list is gone.
+   */
   const isVideoFeed = useMemo(() => {
-    const isBskyVideoFeed = VIDEO_FEED_URIS.includes(feedInfo.uri)
     const feedIsVideoMode =
       feedInfo.contentMode === app.bsky.feed.defs.contentModeVideo.value
-    const _isVideoFeed = isBskyVideoFeed || feedIsVideoMode
-    return IS_NATIVE && _isVideoFeed
+    return IS_NATIVE && feedIsVideoMode
   }, [feedInfo])
   const t = useTheme()
   const {gtMobile} = useBreakpoints()
@@ -165,7 +168,7 @@ function FeedPageInner({
   }, [ax, scrollToTop, feed, queryClient])
 
   const shouldPrefetch = IS_NATIVE && isPageAdjacent
-  const isDiscoverFeed = feedInfo.uri === DISCOVER_FEED_URI
+  const isDiscoverFeed = feedInfo.uri === CHAPCHAP_SCHOOL_FEED_URI
   return (
     <View
       testID={testID}

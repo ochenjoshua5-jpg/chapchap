@@ -44,6 +44,7 @@ type Captured = {
   url: string
   body?: any
   token?: string
+  headers?: Record<string, string>
 }
 
 function pathOf(input: RequestInfo | URL): string {
@@ -101,7 +102,21 @@ function makeFetch({
     }
     let body: unknown
     if (init?.body) body = JSON.parse(String(init.body))
-    captured.push({method, path, url: String(input), body, token})
+    let prefer: string | undefined
+    if (headers && typeof (headers as any).get === 'function') {
+      prefer = (headers as any).get('prefer')
+    } else if (headers && typeof headers === 'object') {
+      const key = Object.keys(headers).find(k => k.toLowerCase() === 'prefer')
+      if (key) prefer = (headers as Record<string, string>)[key]
+    }
+    captured.push({
+      method,
+      path,
+      url: String(input),
+      body,
+      token,
+      headers: prefer ? {prefer} : undefined,
+    })
 
     const ok = (data: unknown, status = 200) =>
       new Response(JSON.stringify(data), {
@@ -147,8 +162,33 @@ function makeFetch({
       return ok(rows)
     }
     if (path.startsWith('/rest/v1/chapchap_preferences') && method === 'POST') {
-      for (const row of body as any[]) {
-        preferences[row.key] = row.value
+      /*
+       * Model PostgREST, not a wishful key-value store. `on_conflict` only
+       * names the target; the merge happens only when the request carries
+       * `Prefer: resolution=merge-duplicates`, and without it an existing
+       * (profile_id, key) is a 23505 duplicate-key error. The headers are
+       * checked here on purpose: a fake that silently overwrote would hide
+       * the exact bug that made every preference write fail after the first.
+       */
+      const merges = prefer?.includes('resolution=merge-duplicates')
+      const rows = body as any[]
+      const conflict = rows.find(
+        row =>
+          !merges &&
+          preferences[row.key] !== undefined &&
+          preferences[row.key].profileId === row.profile_id,
+      )
+      if (conflict) {
+        return new Response(
+          JSON.stringify({
+            code: '23505',
+            message: `duplicate key value violates unique constraint (${conflict.key})`,
+          }),
+          {status: 409, headers: {'Content-Type': 'application/json'}},
+        )
+      }
+      for (const row of rows) {
+        preferences[row.key] = {...row.value, profileId: row.profile_id}
       }
       return ok([])
     }
@@ -419,6 +459,39 @@ describe('ChapChap Supabase data layer', () => {
     expect(postCall).toBeTruthy()
     const got = await data.getPreferences(TOKEN)
     expect(got.preferences.length).toBe(1)
+  })
+
+  it('upserts over an existing preference key (Prefer: resolution=merge-duplicates)', async () => {
+    const m = makeFetch()
+    globalThis.fetch = m.fetch as any
+    const data = createChapchapData(URL, ANON)
+
+    await data.putPreferences(TOKEN, {
+      preferences: [
+        {$type: 'app.bsky.actor.defs#bskyAppStatePref', isBetaUser: false},
+      ],
+    })
+    // A second write of the same key is an UPDATE, not a duplicate insert.
+    await expect(
+      data.putPreferences(TOKEN, {
+        preferences: [
+          {$type: 'app.bsky.actor.defs#bskyAppStatePref', isBetaUser: true},
+        ],
+      }),
+    ).resolves.toEqual({})
+
+    const postCalls = m.captured.filter(
+      c => c.path.includes('chapchap_preferences') && c.method === 'POST',
+    )
+    expect(postCalls).toHaveLength(2)
+    for (const call of postCalls) {
+      // `path` is the parsed route; the conflict target lives on the raw URL.
+      expect(call.url).toContain('on_conflict=profile_id,key')
+      expect(call.headers?.prefer).toBe('resolution=merge-duplicates')
+    }
+    const got = await data.getPreferences(TOKEN)
+    expect(got.preferences).toHaveLength(1)
+    expect(got.preferences[0]).toMatchObject({isBetaUser: true})
   })
 
   it('creates, reads, likes, reposts, follows, and deletes records', async () => {
