@@ -33,42 +33,48 @@ describe('linkRequiresWarning', () => {
     ['http://site.pages', 'http://site.pages.dev', true],
     ['http://site.pages.dev', 'site.pages', true],
     ['http://site.pages', 'site.pages.dev', true],
-    ['http://bsky.app/profile/bob.test/post/3kbeuduu7m22v', 'my post', false],
-    ['https://bsky.app/profile/bob.test/post/3kbeuduu7m22v', 'my post', false],
-    ['http://bsky.app/', 'bluesky', false],
-    ['https://bsky.app/', 'bluesky', false],
+    // this deployment's own domain is trusted, so its links need no warning
+    ['http://chapchap.app/profile/bob.test/post/3kbeuduu7m22v', 'my post', false],
     [
-      'http://bsky.app/profile/bob.test/post/3kbeuduu7m22v',
-      'http://bsky.app/profile/bob.test/post/3kbeuduu7m22v',
+      'https://chapchap.app/profile/bob.test/post/3kbeuduu7m22v',
+      'my post',
+      false,
+    ],
+    ['http://chapchap.app/', 'chapchap', false],
+    ['https://chapchap.app/', 'chapchap', false],
+    [
+      'http://chapchap.app/profile/bob.test/post/3kbeuduu7m22v',
+      'http://chapchap.app/profile/bob.test/post/3kbeuduu7m22v',
       false,
     ],
     [
-      'https://bsky.app/profile/bob.test/post/3kbeuduu7m22v',
-      'http://bsky.app/profile/bob.test/post/3kbeuduu7m22v',
+      'https://chapchap.app/profile/bob.test/post/3kbeuduu7m22v',
+      'http://chapchap.app/profile/bob.test/post/3kbeuduu7m22v',
       false,
     ],
     [
-      'http://bsky.app/',
-      'http://bsky.app/profile/bob.test/post/3kbeuduu7m22v',
+      'http://chapchap.app/',
+      'http://chapchap.app/profile/bob.test/post/3kbeuduu7m22v',
       false,
     ],
     [
-      'https://bsky.app/',
-      'http://bsky.app/profile/bob.test/post/3kbeuduu7m22v',
+      'https://chapchap.app/',
+      'http://chapchap.app/profile/bob.test/post/3kbeuduu7m22v',
       false,
     ],
+    // a trusted link whose text claims a different domain still warns
     [
-      'http://bsky.app/profile/bob.test/post/3kbeuduu7m22v',
+      'http://chapchap.app/profile/bob.test/post/3kbeuduu7m22v',
       'https://google.com',
       true,
     ],
     [
-      'https://bsky.app/profile/bob.test/post/3kbeuduu7m22v',
+      'https://chapchap.app/profile/bob.test/post/3kbeuduu7m22v',
       'https://google.com',
       true,
     ],
-    ['http://bsky.app/', 'https://google.com', true],
-    ['https://bsky.app/', 'https://google.com', true],
+    ['http://chapchap.app/', 'https://google.com', true],
+    ['https://chapchap.app/', 'https://google.com', true],
 
     // case insensitive
     ['https://Example.com', 'example.com', false],
@@ -79,8 +85,14 @@ describe('linkRequiresWarning', () => {
     ['example.com', 'example.com', true],
     ['/profile', 'Username', false],
     ['#', 'Show More', false],
-    ['https://docs.bsky.app', 'https://docs.bsky.app', false],
-    ['https://bsky.app/compose/intent?text=test', 'Compose a post', false],
+    ['https://docs.chapchap.app', 'https://docs.chapchap.app', false],
+    [
+      'https://chapchap.app/compose/intent?text=test',
+      'Compose a post',
+      false,
+    ],
+    // an external host is never treated as internal content
+    ['https://bsky.app/compose/intent?text=test', 'Compose a post', true],
   ]
 
   it.each(cases)(
@@ -147,6 +159,11 @@ describe('splitApexDomain', () => {
   )
 })
 
+/*
+ * "Trusted" means "served by this deployment". The upstream Bluesky hosts this
+ * table used to accept are third-party destinations here, so they are expected
+ * to be untrusted like any other external domain.
+ */
 describe('isTrustedUrl', () => {
   const cases = [
     ['#', true],
@@ -155,24 +172,20 @@ describe('isTrustedUrl', () => {
     ['/profile', true],
     ['/profile/', true],
     ['/profile/bob.test', true],
-    ['https://bsky.app', true],
-    ['https://bsky.app/', true],
-    ['https://bsky.app/profile/bob.test', true],
-    ['https://www.bsky.app', true],
-    ['https://www.bsky.app/', true],
-    ['https://docs.bsky.app', true],
-    ['https://bsky.social', true],
-    ['https://bsky.social/blog', true],
-    ['https://blueskyweb.xyz', true],
-    ['https://blueskyweb.zendesk.com', true],
-    ['http://bsky.app', true],
-    ['http://bsky.social', true],
-    ['http://blueskyweb.xyz', true],
-    ['http://blueskyweb.zendesk.com', true],
+    ['https://chapchap.app', true],
+    ['https://chapchap.app/', true],
+    ['https://chapchap.app/profile/bob.test', true],
+    ['https://www.chapchap.app', true],
+    ['https://www.chapchap.app/', true],
+    ['http://chapchap.app', true],
+    ['http://www.chapchap.app', true],
     ['https://google.com', false],
     ['https://docs.google.com', false],
     ['https://google.com/#', false],
-    ['https://blueskywebxzendesk.com', false],
+    ['https://bsky.app', false],
+    ['https://bsky.social', false],
+    ['https://blueskyweb.zendesk.com', false],
+    ['https://chapchapappzendesk.com', false],
   ]
 
   it.each(cases)('given input uri %p, returns %p', (str, expected) => {

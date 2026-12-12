@@ -8,12 +8,14 @@ import {startUriToStarterPackUri} from '#/lib/strings/starter-pack'
 import {logger} from '#/logger'
 
 export const BSKY_APP_HOST = 'https://chapchap.app'
-export const BSKY_HOSTING_ENDSWITH = '.host.bsky.network'
+/*
+ * Hosts the app treats as "ours" when deciding whether text that looks like a
+ * URL is trying to impersonate another app. Only the deployment's own domain
+ * belongs here - the upstream Bluesky hosts this list used to carry are not
+ * destinations this app serves.
+ */
 const BSKY_TRUSTED_HOSTS = [
-  'bsky\\.app',
-  'bsky\\.social',
-  'blueskyweb\\.xyz',
-  'blueskyweb\\.zendesk\\.com',
+  'chapchap\\.app',
   ...(__DEV__ ? ['localhost:19006', 'localhost:8100'] : []),
 ]
 
@@ -101,33 +103,22 @@ export function toBskyAppUrl(url: string): string {
   return new URL(url, BSKY_APP_HOST).toString()
 }
 
-export function toNiceHostingUrl(url: string): string {
-  try {
-    const urlp = new URL(url)
-    if (urlp.host.endsWith(BSKY_HOSTING_ENDSWITH)) {
-      return 'Bluesky'
-    }
-    return urlp.host
-  } catch {
-    return url
-  }
-}
-
 /**
- * Whether the given service URL points at a Bluesky-operated PDS. True when the
- * host is `bsky.social` (the {@link CHAPCHAP_SERVICE} host) or ends with
- * `.host.bsky.network`. Returns false if the URL can't be parsed.
+ * Whether the given service URL points at the deployment's own service host.
+ * There is no shared PDS network here, so the only "ours" host is
+ * {@link CHAPCHAP_SERVICE}. Returns false if the URL can't be parsed.
  */
 export function isBlueskyHostedUrl(url: string): boolean {
   try {
     const {host} = new URL(url)
-    return (
-      host === new URL(CHAPCHAP_SERVICE).host ||
-      host.endsWith(BSKY_HOSTING_ENDSWITH)
-    )
+    return host === new URL(CHAPCHAP_SERVICE).host
   } catch {
     return false
   }
+}
+
+export function isTrustedUrl(url: string): boolean {
+  return TRUSTED_REGEX.test(url)
 }
 
 export function isBskyAppUrl(url: string): boolean {
@@ -158,10 +149,6 @@ export function isExternalUrl(url: string): boolean {
   const external = !isBskyAppUrl(url) && url.startsWith('http')
   const rss = isBskyRSSUrl(url)
   return external || rss
-}
-
-export function isTrustedUrl(url: string): boolean {
-  return TRUSTED_REGEX.test(url)
 }
 
 export function isBskyPostUrl(url: string): boolean {

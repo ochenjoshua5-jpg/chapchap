@@ -1,6 +1,6 @@
 import {AbortError} from '#/lib/async/cancelable'
 import {isRetryableHttpStatus} from '#/lib/strings/errors'
-import {MultipartUploadError} from './api'
+import {MultipartUploadError} from '../errors'
 
 export function isRetryableMultipartError(err: unknown) {
   return (

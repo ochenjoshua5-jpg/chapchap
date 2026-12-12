@@ -134,8 +134,8 @@ export function Content({state}: {state: PolicyUpdateState}) {
               <Trans>
                 Learn more about these changes and how to share your thoughts
                 with us by{' '}
-                <InlineLinkText {...links.blog} style={linkStyle}>
-                  reading our blog post.
+                <InlineLinkText {...links.guidelines} style={linkStyle}>
+                  reading our Community Guidelines.
                 </InlineLinkText>
               </Trans>
             </Text>

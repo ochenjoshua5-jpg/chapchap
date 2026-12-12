@@ -1,6 +1,6 @@
 import {RichText} from '@bsky/sdk/richtext'
 
-import {DISCOVER_FEED_URI, TIMELINE_SAVED_FEED} from '#/lib/constants'
+import {CHAPCHAP_SCHOOL_FEED_URI, TIMELINE_SAVED_FEED} from '#/lib/constants'
 import {type app} from '#/lexicons'
 import {
   type FeedSourceInfo,
@@ -67,14 +67,14 @@ export function resolvePinnedFeedInfos(
     }
   }
 
-  const discoverIsUnavailable = pinnedItems.some(
+  const schoolFeedIsUnavailable = pinnedItems.some(
     item =>
       item.type === 'feed' &&
-      item.value === DISCOVER_FEED_URI &&
+      item.value === CHAPCHAP_SCHOOL_FEED_URI &&
       !resolved.has(item.value),
   )
   const hasFollowing = result.some(item => item.feedDescriptor === 'following')
-  if (discoverIsUnavailable && !hasFollowing) {
+  if (schoolFeedIsUnavailable && !hasFollowing) {
     result.unshift(createFollowingFeedSourceInfo())
   }
 

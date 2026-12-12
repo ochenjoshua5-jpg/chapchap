@@ -7,7 +7,7 @@ import {
 } from '@bsky/sdk/moderation'
 import {Trans, useLingui} from '@lingui/react/macro'
 
-import {DISCOVER_FEED_URI} from '#/lib/constants'
+import {CHAPCHAP_SCHOOL_FEED_URI} from '#/lib/constants'
 import {sanitizeDisplayName} from '#/lib/strings/display-names'
 import {sanitizeHandle} from '#/lib/strings/handles'
 import {useSession} from '#/state/session'
@@ -197,7 +197,7 @@ export function WizardFeedCard({
   dispatch: (action: WizardAction) => void
   moderationOpts: ModerationOpts
 }) {
-  const isDiscover = generator.uri === DISCOVER_FEED_URI
+  const isDiscover = generator.uri === CHAPCHAP_SCHOOL_FEED_URI
   const included = isDiscover || state.feeds.some(f => f.uri === generator.uri)
   const disabled = isDiscover || (!included && state.feeds.length >= 3)
   const moderationUi = moderateFeedGenerator(generator, moderationOpts).ui(

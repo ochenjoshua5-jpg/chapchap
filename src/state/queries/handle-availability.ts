@@ -84,5 +84,14 @@ export async function checkHandleAvailability(
   })
   if (!response.ok) throw new Error('Could not check username availability')
   const matches = (await response.json()) as Array<{id: string}>
-  return {available: matches.length === 0} as const
+  /*
+   * Shape the result like the lexicon's union so the UI can tell "available"
+   * apart from "taken, here are alternatives" without a second request. This
+   * backend offers no generated suggestions, so a taken handle carries an
+   * empty list and the suggestions block simply does not render.
+   */
+  if (matches.length === 0) {
+    return {available: true as const, suggestions: []}
+  }
+  return {available: false as const, suggestions: []}
 }

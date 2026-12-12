@@ -32,7 +32,7 @@ import {
   type FeedTunerFn,
   type ValidFeedPostNumbering,
 } from '#/lib/api/feed-manip'
-import {DISCOVER_FEED_URI} from '#/lib/constants'
+import {CHAPCHAP_SCHOOL_FEED_URI} from '#/lib/constants'
 import {logger} from '#/logger'
 import {STALE} from '#/state/queries'
 import {DEFAULT_LOGGED_OUT_PREFERENCES} from '#/state/queries/preferences/const'
@@ -165,8 +165,8 @@ export function usePostFeedQuery(
     result: InfiniteData<FeedPage>
   } | null>(null)
   const isDiscover =
-    feedDesc.includes(DISCOVER_FEED_URI) &&
-    feedDesc !== `feedgen|${DISCOVER_FEED_URI}`
+    feedDesc.includes(CHAPCHAP_SCHOOL_FEED_URI) &&
+    feedDesc !== `feedgen|${CHAPCHAP_SCHOOL_FEED_URI}`
 
   /**
    * The number of posts to fetch in a single request. Because we filter
@@ -454,7 +454,7 @@ function createApi({
         return new FollowingFeedAPI({client})
       }
     }
-  } else if (feedDesc === `feedgen|${DISCOVER_FEED_URI}`) {
+  } else if (feedDesc === `feedgen|${CHAPCHAP_SCHOOL_FEED_URI}`) {
     return new HomeFeedAPI({client, userInterests})
   } else if (feedDesc.startsWith('author')) {
     const [__, actor, filter] = feedDesc.split('|')

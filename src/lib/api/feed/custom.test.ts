@@ -1,6 +1,6 @@
 import {type Client} from '@atproto/lex'
 
-import {DISCOVER_FEED_URI} from '#/lib/constants'
+import {CHAPCHAP_SCHOOL_FEED_URI} from '#/lib/constants'
 import {CustomFeedAPI as FollowingV2CustomFeedAPI} from '#/features/followingV2/home/api/custom'
 import {CustomFeedAPI as LegacyCustomFeedAPI} from './custom'
 
@@ -33,7 +33,7 @@ describe.each([
   ['legacy', LegacyCustomFeedAPI],
   ['following v2', FollowingV2CustomFeedAPI],
 ] as const)('CustomFeedAPI (%s)', (_name, CustomFeedAPI) => {
-  it.each([DISCOVER_FEED_URI, thirdPartyFeed] as const)(
+  it.each([CHAPCHAP_SCHOOL_FEED_URI, thirdPartyFeed] as const)(
     'does not send platform or geolocation headers for authenticated fetches and peeks: %s',
     async feed => {
       const call = jest.fn().mockResolvedValue({feed: []})
@@ -85,7 +85,7 @@ describe.each([
     )
   })
 
-  it.each([DISCOVER_FEED_URI, thirdPartyFeed] as const)(
+  it.each([CHAPCHAP_SCHOOL_FEED_URI, thirdPartyFeed] as const)(
     'does not make network requests for logged-out reads: %s',
     async feed => {
       const api = new CustomFeedAPI({

@@ -26,7 +26,7 @@ import {
   FeedTuner,
   type FeedViewPostsSlice,
 } from '#/lib/api/feed-manip'
-import {DISCOVER_FEED_URI} from '#/lib/constants'
+import {CHAPCHAP_SCHOOL_FEED_URI} from '#/lib/constants'
 import {useNonReactiveCallback} from '#/lib/hooks/useNonReactiveCallback'
 import {isNetworkError} from '#/lib/strings/errors'
 import {logger} from '#/logger'
@@ -183,8 +183,8 @@ export function usePostFeedQuery(
     tuned: {page: FeedPageUnselected; selected: FeedPage}[]
   } | null>(null)
   const isDiscover =
-    feedDesc.includes(DISCOVER_FEED_URI) &&
-    feedDesc !== `feedgen|${DISCOVER_FEED_URI}`
+    feedDesc.includes(CHAPCHAP_SCHOOL_FEED_URI) &&
+    feedDesc !== `feedgen|${CHAPCHAP_SCHOOL_FEED_URI}`
 
   // Make sure this doesn't invalidate unless really needed.
   const selectArgs = useMemo(
@@ -1210,7 +1210,7 @@ function createApi({
     } else {
       return new FollowingFeedAPI({client})
     }
-  } else if (feedDesc === `feedgen|${DISCOVER_FEED_URI}`) {
+  } else if (feedDesc === `feedgen|${CHAPCHAP_SCHOOL_FEED_URI}`) {
     return new HomeFeedAPI({client, userInterests})
   } else if (feedDesc.startsWith('author')) {
     const [__, actor, filter] = feedDesc.split('|')

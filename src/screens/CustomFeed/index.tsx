@@ -6,7 +6,6 @@ import {useIsFocused} from '@react-navigation/native'
 import {type NativeStackScreenProps} from '@react-navigation/native-stack'
 import {useQueryClient} from '@tanstack/react-query'
 
-import {VIDEO_FEED_URIS} from '#/lib/constants'
 import {useOpenComposer} from '#/lib/hooks/useOpenComposer'
 import {useSetTitle} from '#/lib/hooks/useSetTitle'
 import {type CommonNavigatorParams} from '#/lib/routes/types'
@@ -183,12 +182,15 @@ export function CustomFeedScreenInner({
     )
   }, [l])
 
+  /*
+   * A feed is video-mode only when its generator declares the video content
+   * mode. This used to also match Bluesky's `thevids` generators by URI; those
+   * are upstream feeds this backend does not serve, so the URI list is gone.
+   */
   const isVideoFeed = useMemo(() => {
-    const isBskyVideoFeed = VIDEO_FEED_URIS.includes(feedInfo.uri)
     const feedIsVideoMode =
       feedInfo.contentMode === app.bsky.feed.defs.contentModeVideo.value
-    const _isVideoFeed = isBskyVideoFeed || feedIsVideoMode
-    return IS_NATIVE && _isVideoFeed
+    return IS_NATIVE && feedIsVideoMode
   }, [feedInfo])
 
   const isTrending = false

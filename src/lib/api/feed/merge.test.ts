@@ -1,6 +1,6 @@
 import {type Client} from '@atproto/lex'
 
-import {DISCOVER_FEED_URI} from '#/lib/constants'
+import {CHAPCHAP_SCHOOL_FEED_URI} from '#/lib/constants'
 import {getContentLanguages} from '#/state/preferences/languages'
 import {app} from '#/lexicons'
 import {device} from '#/storage'
@@ -22,7 +22,7 @@ describe('MergeFeedAPI', () => {
       client: {call} as unknown as Client,
       feedParams: {
         mergeFeedEnabled: true,
-        mergeFeedSources: [DISCOVER_FEED_URI, thirdPartyFeed],
+        mergeFeedSources: [CHAPCHAP_SCHOOL_FEED_URI, thirdPartyFeed],
       },
       feedTuners: [],
       userInterests: 'music',
@@ -39,7 +39,7 @@ describe('MergeFeedAPI', () => {
       }
       expect(call).toHaveBeenCalledWith(
         app.bsky.feed.getFeed,
-        expect.objectContaining({feed: DISCOVER_FEED_URI}),
+        expect.objectContaining({feed: CHAPCHAP_SCHOOL_FEED_URI}),
         headers,
       )
       expect(call).toHaveBeenCalledWith(

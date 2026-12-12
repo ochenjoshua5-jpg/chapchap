@@ -22,7 +22,8 @@ import {type RichText as RichTextType} from '@bsky/sdk/richtext'
 import {useLingui} from '@lingui/react/macro'
 import {useQueryClient} from '@tanstack/react-query'
 
-import {DISCOVER_FEED_URI} from '#/lib/constants'
+import {isChapchapSurfaceEnabled} from '#/lib/chapchap-surfaces'
+import {CHAPCHAP_SCHOOL_FEED_URI} from '#/lib/constants'
 import {useBottomBarOffset} from '#/lib/hooks/useBottomBarOffset'
 import {useInitialNumToRender} from '#/lib/hooks/useInitialNumToRender'
 import {useNonReactiveCallback} from '#/lib/hooks/useNonReactiveCallback'
@@ -261,7 +262,13 @@ let PostFeed = ({
   const [feedType, feedUriOrActorDid, feedTab] = feed.split('|')
   const videoGridColumns = useVideoGridColumns()
   const {rightNavVisible} = useLayoutBreakpoints()
-  const areVideoFeedsEnabled = IS_NATIVE
+  /*
+   * The video grid is part of the deferred video surface. On native it also
+   * needs the trending splice to exist at all; with the surface off there are no
+   * video rows to lay out, so the grid stays collapsed.
+   */
+  const areVideoFeedsEnabled =
+    IS_NATIVE && isChapchapSurfaceEnabled('video')
 
   const trendingIndices = ax.features.getValue(
     ax.features.TrendingDiscoverValues,
@@ -334,7 +341,7 @@ let PostFeed = ({
     }
 
     // Discover always has fresh content
-    if (feedUriOrActorDid === DISCOVER_FEED_URI) {
+    if (feedUriOrActorDid === CHAPCHAP_SCHOOL_FEED_URI) {
       return onHasNew(true)
     }
 
@@ -448,7 +455,7 @@ let PostFeed = ({
     let feedKind: 'following' | 'discover' | 'profile' | 'thevids' | undefined
     if (feedType === 'following') {
       feedKind = 'following'
-    } else if (feedUriOrActorDid === DISCOVER_FEED_URI) {
+    } else if (feedUriOrActorDid === CHAPCHAP_SCHOOL_FEED_URI) {
       feedKind = 'discover'
     } else if (
       feedType === 'author' &&
@@ -566,7 +573,7 @@ let PostFeed = ({
                     // Show composer prompt for Discover and Following feeds
                     if (
                       hasSession &&
-                      (feedUriOrActorDid === DISCOVER_FEED_URI ||
+                      (feedUriOrActorDid === CHAPCHAP_SCHOOL_FEED_URI ||
                         feed === 'following')
                     ) {
                       arr.push({

@@ -4,7 +4,7 @@ import {AtUri} from '@atproto/syntax'
 import {Trans, useLingui} from '@lingui/react/macro'
 import {useQueryClient} from '@tanstack/react-query'
 
-import {VIDEO_FEED_URI} from '#/lib/constants'
+import {CHAPCHAP_SCHOOL_FEED_URI} from '#/lib/constants'
 import {makeCustomFeedLink} from '#/lib/routes/links'
 import {useTrendingSettingsApi} from '#/state/preferences/trending'
 import {RQKEY, usePostFeedQuery} from '#/state/queries/post-feed'
@@ -26,7 +26,13 @@ import * as bsky from '#/types/bsky'
 
 const CARD_WIDTH = 108
 
-const FEED_DESC = `feedgen|${VIDEO_FEED_URI}`
+/*
+ * This section used to read Bluesky's `thevids` generator. It now reads
+ * ChapChap's own school feed; when that has no video posts the query comes back
+ * empty and the section renders nothing, instead of advertising a feed this
+ * backend cannot fetch.
+ */
+const FEED_DESC = `feedgen|${CHAPCHAP_SCHOOL_FEED_URI}`
 const FEED_PARAMS: {
   feedCacheKey: 'discover'
 } = {
@@ -168,7 +174,7 @@ function VideoCards({
             moderation={item.moderation}
             sourceContext={{
               type: 'feedgen',
-              uri: VIDEO_FEED_URI,
+              uri: CHAPCHAP_SCHOOL_FEED_URI,
               sourceInterstitial: 'discover',
             }}
             onInteract={() => {
@@ -190,7 +196,7 @@ function ViewMoreCard() {
   const {t: l} = useLingui()
 
   const href = useMemo(() => {
-    const urip = new AtUri(VIDEO_FEED_URI)
+    const urip = new AtUri(CHAPCHAP_SCHOOL_FEED_URI)
     return makeCustomFeedLink(urip.host, urip.rkey, undefined, 'discover')
   }, [])
 

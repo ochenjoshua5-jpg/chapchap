@@ -1,4 +1,4 @@
-import {forwardRef} from 'react'
+import {forwardRef, type ComponentRef} from 'react'
 import {type TextProps, View} from 'react-native'
 import {type PathProps, type SvgProps} from 'react-native-svg'
 import {Image} from 'expo-image'
@@ -11,7 +11,7 @@ type Props = {
   style?: TextProps['style']
 } & Omit<SvgProps, 'style'>
 
-export const Logo = forwardRef<View, Props>(function LogoImpl(props, ref) {
+export const Logo = forwardRef<ComponentRef<typeof View>, Props>(function LogoImpl(props, ref) {
   const {allowVariants: _allowVariants, fill: _fill, style, ...rest} = props
   const styles = flatten(style)
   // @ts-expect-error width may be passed as string or number
