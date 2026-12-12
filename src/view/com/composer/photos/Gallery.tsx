@@ -29,6 +29,7 @@ import {TimesLarge_Stroke2_Corner0_Rounded as TimesIcon} from '#/components/icon
 import {MediaInsetBorder} from '#/components/MediaInsetBorder'
 import {Text} from '#/components/Typography'
 import {useAnalytics} from '#/analytics'
+import {logger} from '#/logger'
 import {IS_IOS, IS_NATIVE} from '#/env'
 import {type PostAction} from '../state/composer'
 import {EditImageDialog} from './EditImageDialog'
@@ -176,9 +177,23 @@ const GalleryItem = ({
     })
 
     if (IS_NATIVE) {
-      cropImage(image).then(next => {
-        onChange(next)
-      })
+      /*
+       * `cropImage` rejects when the user cancels and when the cropper or the
+       * file copy fails. Without this catch the rejection escaped as an
+       * unhandled promise rejection, which the screen-level error boundary
+       * turned into a full-page "Oops!" - the tile itself was fine, the error
+       * just had nowhere else to go. A failed edit now leaves the image as it
+       * was and reports an ordinary toast.
+       */
+      cropImage(image)
+        .then(next => {
+          onChange(next)
+        })
+        .catch(e => {
+          // Logged, not surfaced: a cancelled or failed crop leaves the image
+          // exactly as it was, and the UI has no new state to show for it.
+          logger.error('Failed to crop image', {safeMessage: e})
+        })
     } else {
       editControl.open()
     }

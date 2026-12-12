@@ -12,6 +12,7 @@ import {
   type ImageTransformation,
   manipulateImage,
 } from '#/state/gallery'
+import {logger} from '#/logger'
 import {atoms as a, useTheme} from '#/alf'
 import {Button, ButtonIcon, ButtonText} from '#/components/Button'
 import * as Dialog from '#/components/Dialog'
@@ -63,8 +64,18 @@ function DialogInner({
         label={_(msg`Save`)}
         onPress={async () => {
           setPending(true)
-          await ref.current?.save()
-          setPending(false)
+          try {
+            await ref.current?.save()
+          } catch (e) {
+            /*
+             * `manipulateImage` rejects when rendering the crop fails. Left
+             * uncaught, that rejection escaped to the screen-level error
+             * boundary and the dialog stayed in its pending state forever.
+             */
+            logger.error('Failed to save image crop', {safeMessage: e})
+          } finally {
+            setPending(false)
+          }
         }}
         disabled={pending}
         size="small"

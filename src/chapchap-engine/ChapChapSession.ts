@@ -18,6 +18,7 @@ import {jsonResponse, SessionTokenError} from './http'
 import {GUEST_READ_ONLY_MESSAGE} from './guest'
 import {NO_RESTRICTIONS_AGE_ASSURANCE_CONFIG} from '#/ageAssurance/const'
 import {type app, type chat} from '#/lexicons'
+import {resolveContentType, toArrayBuffer} from './blob-body'
 
 // Fake JWT so `isSignupQueued` (jwt-decode based) returns false without
 // throwing on ChapChap's non-JWT access tokens.
@@ -797,23 +798,27 @@ export class ChapChapSession {
           return jsonResponse(result)
         }
         case 'com.atproto.repo.uploadBlob': {
-          const body = init?.body
-          let bytes: ArrayBuffer
-          if (body instanceof ArrayBuffer) {
-            bytes = body
-          } else if (body instanceof Uint8Array) {
-            bytes = body as unknown as ArrayBuffer
-          } else if (typeof body === 'string') {
-            bytes = new TextEncoder().encode(body).buffer
-          } else {
-            return jsonResponse(
-              {error: 'InvalidRequest', message: 'Blob body required'},
-              400,
-            )
+          /*
+           * Normalise whatever the client handed us. `upload-blob.ts` passes a
+           * Blob, React Native's fetch passes views and streams, and a typed
+           * array from another realm fails `instanceof` - so all shape
+           * detection lives in `toArrayBuffer` rather than here.
+           */
+          const parsed = await toArrayBuffer(init?.body)
+          if (!parsed.ok) {
+            return jsonResponse(parsed.error, 400)
           }
-          const type = headers.get('content-type') || 'application/octet-stream'
+          /*
+           * A missing or generic content type is sniffed from the bytes: the
+           * engine rebuilds the image from this string, so
+           * "application/octet-stream" would render as a broken picture.
+           */
+          const type = resolveContentType(
+            headers.get('content-type'),
+            parsed.bytes,
+          )
           const result = await this.#engine.uploadBlob(accessToken, {
-            body: bytes,
+            body: parsed.bytes as unknown as ArrayBuffer,
             type,
           })
           return jsonResponse(result.data)

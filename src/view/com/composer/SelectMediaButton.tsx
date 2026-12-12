@@ -20,6 +20,7 @@ import {useSheetWrapper} from '#/components/Dialog/sheet-wrapper'
 import {Image_Stroke2_Corner2_Rounded as ImageIcon} from '#/components/icons/Image'
 import * as toast from '#/components/Toast'
 import {IS_NATIVE, IS_WEB} from '#/env'
+import {logger} from '#/logger'
 import {isAnimatedGif} from './videos/isAnimatedGif'
 import {hasWebCodecs} from './videos/metadata'
 
@@ -454,11 +455,21 @@ export function SelectMediaButton({
        * Report the selected assets and any errors back to the
        * composer.
        */
-      onSelectAssets({
-        type,
-        assets,
-        errors,
-      })
+      try {
+        await onSelectAssets({
+          type,
+          assets,
+          errors,
+        })
+      } catch (e) {
+        /*
+         * Reading and preparing a picked file can fail (a revoked temp file, an
+         * unreadable asset). Those errors used to escape this handler as an
+         * unhandled rejection, which the screen-level error boundary rendered
+         * as a full-page crash while the composer was still mounted.
+         */
+        logger.error('Failed to prepare selected media', {safeMessage: e})
+      }
     },
     [_, onSelectAssets, selectionCountRemaining, allowedAssetTypes],
   )

@@ -23,7 +23,7 @@ view and edit my profile → notifications → search people in my school → si
 | Home feed | `app.bsky.feed.getTimeline` | yes | `chapchap_posts` joined to `chapchap_profiles`, scoped to the caller's network |
 | School feed (Explore) | `app.bsky.feed.getTimeline` | yes | same timeline, from the top |
 | Compose text | `com.atproto.repo.createRecord` (`app.bsky.feed.post`) | yes | `chapchap_posts` (`record` keeps text, facets, reply refs, image embeds) |
-| Compose images | `com.atproto.repo.uploadBlob` + image embed | yes | `chapchap_blobs`; rendered back as `app.bsky.embed.images#view` |
+| Compose images | `com.atproto.repo.uploadBlob` + image embed | yes | `chapchap_blobs`; rendered back as `app.bsky.embed.images#view`. Body normalisation (Blob/view/stream/string) lives in `blob-body.ts` |
 | Like / unlike | `createRecord` / `deleteRecord` (`app.bsky.feed.like`) | yes | `chapchap_post_likes`, counters maintained by trigger |
 | Repost / unrepost | `createRecord` / `deleteRecord` (`app.bsky.feed.repost`) | yes | `chapchap_post_reposts`, counters by trigger |
 | Reply | `createRecord` with `reply` | yes | `chapchap_posts.root_id` / `reply_to_id`, reply count by trigger |
@@ -49,6 +49,39 @@ hex string, so `byteaToBase64` converts it (no `Buffer` — Hermes has none).
 function keyed to the same `read_network_blob` rule. `blobUrlsByPath` is the one
 place that would change; views already carry `{thumb, fullsize}` from there.
 
+## 1a. The blob upload contract
+
+`com.atproto.repo.uploadBlob` takes a `*/*` payload, so what arrives as
+`init.body` depends on the caller and the platform, and the engine has to accept
+all of it. Requests are normalised in `src/chapchap-engine/blob-body.ts`:
+
+| Body shape | Where it comes from | Handling |
+| --- | --- | --- |
+| `Blob` / `File` | `src/lib/api/upload-blob.ts` passes one; this is the composer and Edit Profile path | `blob.arrayBuffer()`, else `FileReader.readAsArrayBuffer` (React Native's Blob historically has neither the former nor a backing ArrayBuffer) |
+| any `ArrayBuffer.isView` | React Native `fetch` passes views | copied from `byteOffset`..`byteOffset + byteLength` - **not** the whole backing buffer |
+| `ArrayBuffer` (incl. cross-realm, `SharedArrayBuffer`) | direct callers, workers | wrapped |
+| `ReadableStream<Uint8Array>` | streaming callers (`lex-client` allows it) | drained to completion, capped at the size limit |
+| `string` | text blobs (e.g. captions) | UTF-8 encoded |
+
+Shape detection is structural (`ArrayBuffer.isView`, `Symbol.toStringTag`) rather
+than `instanceof`, because a typed array created in another realm fails
+`instanceof`.
+
+Two rules the helper enforces so a bad upload is a message rather than a crash:
+
+- **Empty or unknown bodies are a 400 `InvalidRequest`** with a message naming
+  what was wrong. This is what a photo upload used to hit: the helper handed the
+  session a `Blob`, the session accepted only `ArrayBuffer`/`Uint8Array`/`string`,
+  and every image came back `400 "Blob body required"`.
+- **More than `MAX_BLOB_BYTES` (20 MB) is refused by name.** Bytes are
+  base64-encoded into a Postgres `bytea` column; encoding is chunked
+  (`bytesToBase64`) so a multi-megabyte array is never spread into one call.
+
+The content type comes from the header when it is specific. When it is missing
+or generic (`application/octet-stream`, `*/*`, empty), it is sniffed from the
+first bytes - JPEG, PNG, WebP, or GIF - because the engine rebuilds the image as
+a `data:` URL from that string and a wrong type renders as nothing.
+
 ## 2. Implemented methods (complete list)
 
 Authenticated XRPC, implemented in `data.ts` and routed in
@@ -59,7 +92,10 @@ Authenticated XRPC, implemented in `data.ts` and routed in
 `app.bsky.feed.getTimeline`, `getFeed`, `getAuthorFeed`, `getPosts`,
 `getPostThread`, `getLikes`, `getRepostedBy`, `getFeedGenerators`;
 `app.bsky.graph.getFollows`, `getFollowers`;
-`app.bsky.notification.listNotifications`, `getUnreadCount`, `updateSeen`;
+`app.bsky.notification.listNotifications`, `getUnreadCount`, `updateSeen`,
+`getPreferences`, `putPreferencesV2`, `listActivitySubscriptions`,
+`putActivitySubscription`; `chat.bsky.notification.getPreferences`,
+`putPreferences`;
 `com.atproto.repo.createRecord`, `putRecord`, `deleteRecord`, `applyWrites`,
 `getRecord`, `uploadBlob`;
 `app.chapchap.schools.listSchools` (school picker).
@@ -98,6 +134,8 @@ Record collections accepted: `app.bsky.feed.post`, `app.bsky.feed.like`,
 | `010`–`012` | handle uniqueness, universal access code, signup trigger |
 | `013_chapchap_core_loop.sql` | column grants so the engine can insert posts; trigger-maintained like/repost/reply counters; `chapchap_profiles.description` + `avatar_path`; a network-scoped blob read policy |
 | `016_chapchap_signup_feedback.sql` | access-code expiry/status contract and distinct signup error codes for duplicate email versus username |
+| `017_chapchap_direct_chat.sql` | direct-chat tables and RPCs (hidden behind the `messages` surface) |
+| `018_chapchap_notification_preferences.sql` | `chapchap_notification_preferences`, one row per profile, RLS `profile_id = auth.uid()`; backs the notification settings screen |
 
 Migration `013` fixed four root causes:
 
@@ -139,6 +177,15 @@ client bug.
 - `src/chapchap-engine/core-loop.test.ts` — school-scoped search, profile record
   read/write, avatar upload → stored path, image post → `images#view`, follow
   lists, like/repost lists, blob helpers. 19 tests.
+- `src/chapchap-engine/blob-body.test.ts` — every accepted upload body shape,
+  `byteOffset`/`byteLength` handling, the `FileReader` fallback, the size limit,
+  and content-type sniffing. 22 tests.
+- `src/chapchap-engine/upload-blob-e2e.test.ts` — the real `fetchHandler` end to
+  end from a `Blob`: bytes land in `chapchap_blobs`, the post is created with an
+  `images` embed and reads back as `app.bsky.embed.images#view`; avatar uploads
+  from Edit Profile take the same path. 6 tests.
+- `src/chapchap-engine/notification-preferences.test.ts` — defaults, the partial
+  update merge, chat shapes, and the guest read-only case.
 - `src/chapchap-engine/data.test.ts` — pre-existing coverage of posts, likes,
   reposts, follows, preferences, guests.
 - `src/lib/api/post-support.test.ts` — which composer drafts the engine accepts.

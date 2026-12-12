@@ -1265,6 +1265,18 @@ const BASE64_ALPHABET =
  * bare `data:` URL cannot be built from it. This is a straight hex-to-base64
  * encoder; it exists instead of `Buffer` so the same code runs on Hermes.
  */
+const BASE64_CHUNK = 0x8000
+
+/** Base64-encode bytes without spreading the whole array into one call. */
+function bytesToBase64(bytes: Uint8Array): string {
+  let out = ''
+  for (let i = 0; i < bytes.length; i += BASE64_CHUNK) {
+    const chunk = bytes.subarray(i, i + BASE64_CHUNK)
+    out += btoa(String.fromCharCode.apply(null, chunk as unknown as number[]))
+  }
+  return out
+}
+
 export function byteaToBase64(value: string): string {
   const hex = value.startsWith('\\x') ? value.slice(2) : value
   if (hex.length === 0) return ''
@@ -4867,7 +4879,13 @@ export function createChapchapData(
         .join('')
       const ext = (type.split('/')[1] ?? 'bin').replace(/[^A-Za-z0-9+_-]/g, '')
       const path = `${profile.id}/${hashHex}.${ext}`
-      const b64 = btoa(String.fromCharCode(...bytes))
+      /*
+       * Chunked, not `btoa(String.fromCharCode(...bytes))`: spreading a
+       * multi-megabyte array into arguments throws "Maximum call stack size
+       * exceeded" (and plain crashes on Hermes), which surfaced as a failed
+       * upload for any photo big enough to matter.
+       */
+      const b64 = bytesToBase64(bytes)
       await request(
         c,
         '/rest/v1/chapchap_blobs',
