@@ -198,6 +198,16 @@ const GatedStarterPackScreenShort = gateDeferredFeature(
   'starterPacks',
 )
 const GatedStarterPackWizard = gateDeferredFeature(Wizard, 'starterPacks')
+/*
+ * Bookmarks and the feed marketplace are deferred surfaces, so their screens
+ * must not be reachable even by a deep link (`/bookmarks`, `/feeds`): the
+ * navigation bars no longer offer them, but `linking.ts` still resolves those
+ * paths. Gating the component means the route lands on "not found" instead of an
+ * empty screen backed by endpoints this build does not implement.
+ */
+const GatedBookmarksScreen = gateDeferredFeature(BookmarksScreen, 'bookmarks')
+const GatedFeedsScreen = gateDeferredFeature(FeedsScreen, 'feeds')
+const GatedSavedFeeds = gateDeferredFeature(SavedFeeds, 'feeds')
 import TopicScreen from '#/screens/Topic'
 import {type Theme, useBreakpoints, useTheme} from '#/alf'
 import {
@@ -474,7 +484,7 @@ function commonScreens(Stack: typeof Flat, unreadCountLabel?: string) {
       />
       <Stack.Screen
         name="SavedFeeds"
-        getComponent={() => SavedFeeds}
+        getComponent={() => GatedSavedFeeds}
         options={{title: title(msg`Edit My Feeds`), requireAuth: true}}
       />
       <Stack.Screen
@@ -656,7 +666,7 @@ function commonScreens(Stack: typeof Flat, unreadCountLabel?: string) {
       />
       <Stack.Screen
         name="Feeds"
-        getComponent={() => FeedsScreen}
+        getComponent={() => GatedFeedsScreen}
         options={{title: title(msg`Feeds`)}}
       />
       <Stack.Screen
@@ -681,7 +691,7 @@ function commonScreens(Stack: typeof Flat, unreadCountLabel?: string) {
       />
       <Stack.Screen
         name="Bookmarks"
-        getComponent={() => BookmarksScreen}
+        getComponent={() => GatedBookmarksScreen}
         options={{
           title: title(msg`Saved Posts`),
           requireAuth: true,

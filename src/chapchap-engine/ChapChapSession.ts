@@ -535,6 +535,33 @@ export class ChapChapSession {
           )
           return jsonResponse(result)
         }
+        /*
+         * Runtime config and push registration are not per-screen calls - a
+         * signed-in client fires them on its own - so a 501 here shows up as a
+         * console error on launch and in the XRPC audit, even though the caller
+         * catches it.
+         *
+         * `getConfig` is answered with the configuration this backend actually
+         * has: trends/live/topics are off because none of them exist here, and
+         * `checkEmailConfirmed` stays false because sign-in does not gate on a
+         * confirmed address.
+         */
+        case 'app.bsky.unspecced.getConfig': {
+          return jsonResponse({
+            checkEmailConfirmed: false,
+            liveNow: [],
+          })
+        }
+        /*
+         * Push tokens are stored on the device and re-registered on launch. There
+         * is no push service behind this engine, so registration is accepted and
+         * forgotten rather than refused: refusing makes the client retry forever
+         * and log an error the user cannot act on.
+         */
+        case 'app.bsky.notification.registerPush':
+        case 'app.bsky.notification.unregisterPush': {
+          return jsonResponse({})
+        }
         case 'app.bsky.feed.getSuggestedFeeds': {
           // No feed generators exist on this backend; the lexicon's empty list
           // is the correct answer and lets the surface render its empty state.

@@ -155,6 +155,17 @@ const SCREENS: Record<string, [string, string?][]> = {
     ['app.bsky.notification.getUnreadCount'],
     ['app.bsky.notification.getPreferences'],
   ],
+  /*
+   * Not a screen: the calls a signed-in client makes on its own at launch. They
+   * are in the audit because a 501 here is invisible - the caller catches it - and
+   * yet it is the most common source of console noise and of the "something went
+   * wrong" banners that wrap them.
+   */
+  Launch: [
+    ['app.bsky.unspecced.getConfig'],
+    ['app.bsky.notification.registerPush'],
+    ['app.bsky.notification.unregisterPush'],
+  ],
   Profile: [
     ['app.bsky.actor.getProfile', `?actor=${encodeURIComponent(PEER_DID)}`],
     [

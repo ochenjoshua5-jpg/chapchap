@@ -26,6 +26,7 @@ import * as Toast from '#/components/Toast'
 import {useAnalytics} from '#/analytics'
 import {useFeedItemFeedback} from '#/features/feedFeedback'
 import {type app} from '#/lexicons'
+import {isChapchapSurfaceEnabled} from '#/lib/chapchap-surfaces'
 import {BookmarkButton} from './BookmarkButton'
 import {
   PostControlButton,
@@ -287,14 +288,22 @@ let PostControls = ({
         <View />
       </View>
       <View style={[a.flex_row, a.justify_end, secondaryControlSpacingStyles]}>
-        <BookmarkButton
-          post={post}
-          big={big}
-          logContext={logContext}
-          hitSlop={{
-            right: secondaryControlSpacingStyles.gap / 2,
-          }}
-        />
+        {/*
+         * Bookmarks are not part of this build: there is no bookmark record in
+         * the engine, so the button saved nothing and the Saved Posts screen
+         * stayed empty. The row is `justify_end`, so removing it lets the share
+         * button take its place instead of leaving a gap.
+         */}
+        {isChapchapSurfaceEnabled('bookmarks') && (
+          <BookmarkButton
+            post={post}
+            big={big}
+            logContext={logContext}
+            hitSlop={{
+              right: secondaryControlSpacingStyles.gap / 2,
+            }}
+          />
+        )}
         <ShareMenuButton
           testID="postShareBtn"
           post={post}

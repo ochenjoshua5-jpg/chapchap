@@ -950,6 +950,18 @@ export const ComposePost = ({
         post.shortenedGraphemeLength > 0 || post.embed.media || post.embed.link,
     )
 
+    /*
+     * Drafts are not part of this build. The "Save draft?" sheet existed only to
+     * offer a save that could not be honoured, so cancelling discards directly
+     * and the sheet never opens. `Discard post?` below still confirms when the
+     * content is over the limit, which is a real, unsaved-data warning rather
+     * than an offer to save.
+     */
+    if (!isChapchapSurfaceEnabled('drafts')) {
+      onClose()
+      return
+    }
+
     // Show discard prompt if there's content AND either:
     // - No draft is loaded (new composition)
     // - Draft is loaded but has been modified
@@ -1582,7 +1594,7 @@ export const ComposePost = ({
             confirmButtonColor="negative"
             onConfirm={handleDiscard}
           />
-        ) : (
+        ) : isChapchapSurfaceEnabled('drafts') ? (
           <Prompt.Outer control={discardPromptControl}>
             <Prompt.Content>
               <Prompt.TitleText>
@@ -1629,7 +1641,7 @@ export const ComposePost = ({
               />
             </Prompt.Actions>
           </Prompt.Outer>
-        )}
+        ) : null}
 
         <Prompt.Basic
           control={emptyPostsPromptControl}

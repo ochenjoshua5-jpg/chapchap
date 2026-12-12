@@ -256,7 +256,15 @@ describe('notification preferences XRPCs', () => {
     expect(rows.size).toBe(0)
   })
 
-  it('keeps registerPush at 501 and does not depend on it', async () => {
+  /*
+   * Registering a device is accepted and dropped.
+   *
+   * The point of keeping it out of this suite's way is that the notification
+   * settings screen must not depend on push: there is no push service here, and a
+   * 501 on every launch was noise the user could not act on. What must stay true
+   * is that registration never *fails* and never leaks into the preference reads.
+   */
+  it('accepts push registration and leaves the preference reads alone', async () => {
     const {fetch} = makeFetch()
     const session = createSession(fetch)
 
@@ -269,12 +277,9 @@ describe('notification preferences XRPCs', () => {
         appId: 'app',
       }),
     })
-    expect(res.status).toBe(501)
-    await expect(res.json()).resolves.toMatchObject({
-      error: 'MethodNotImplemented',
-    })
+    expect(res.status).toBe(200)
 
-    // The settings screen's own two reads are unaffected by that 501.
+    // The settings screen's own two reads are unaffected by registration.
     const prefs = await callXrpc(
       session,
       'app.bsky.notification.getPreferences',

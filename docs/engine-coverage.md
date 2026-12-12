@@ -238,6 +238,95 @@ mismatched repo matches nothing. The guard now only applies to the one branch
 where `repo` *is* the identity — `app.bsky.chat.declaration`. `fetchHandler` also
 translates that error into a proper XRPC error instead of a 500.
 
+## 2b. Deferred entry points are gated, not just hidden
+
+Hiding a surface from navigation only removes the *button*. A deferred control
+that is still rendered looks fine in review and fails when a user presses it:
+an empty screen, or an error toast for an endpoint this backend does not
+implement. Every entry point is therefore gated at its render site with
+`isChapchapSurfaceEnabled('<surface>')` from `src/lib/chapchap-surfaces.ts`,
+driven by `CHAPCHAP_DEFERRED_FEATURES_OFF`.
+
+The flag is `process.env.EXPO_PUBLIC_CHAPCHAP_DEFERRED_FEATURES_OFF !== 'false'`,
+so it is **on by default**, and every shippable profile in `eas.json`
+(`development`, `e2e`, `preview`, `production`, `testflight`,
+`testflight-android`) now pins it to `true` explicitly so it cannot drift.
+`src/lib/chapchap-surfaces.test.ts` resolves each profile through its `extends`
+chain and fails if any of them resolves false.
+
+Entry points that were still visible and are now gated:
+
+| Entry point | Where | Surface |
+| --- | --- | --- |
+| bookmark icon on post action rows | `components/PostControls/index.tsx` | `bookmarks` |
+| Saved Posts item in the drawer | `view/shell/Drawer.tsx` | `bookmarks` |
+| `Save draft?` / `Save changes?` sheet | `view/com/composer/Composer.tsx` | `drafts` |
+| draft button in the composer top bar | `view/com/composer/Composer.tsx` | `drafts` |
+| `Videos` tab on profiles | `view/screens/Profile.tsx` | `video` |
+| `Feeds` tab on profiles | `view/screens/Profile.tsx` | `feeds` |
+| "Discover new custom feeds" (end of feed) | `view/com/posts/FollowingEndOfFeed.tsx` | `feeds` |
+| same, empty following feed | `view/com/posts/FollowingEmptyState.tsx` | `feeds` |
+| `Feeds ✨` tab in the home header | `view/com/home/HomeHeader.tsx` | `feeds` |
+
+Two of these needed a behaviour change, not just a `&&`:
+
+- **Composer cancel.** With drafts off, cancelling closes the composer directly.
+  The sheet offered a save the engine could not honour, so it never opens. The
+  over-limit `Discard post?` confirmation still appears — that is a real
+  unsaved-data warning rather than an offer to save.
+- **Bookmarks in the drawer.** The menu item is gone, and the post action row is
+  `justify_end`, so the share button takes the freed space instead of leaving a
+  gap.
+
+The composer **Labels** control stays: labels are stored in the post record
+(`app.bsky.feed.post#labels`) and `postView` spreads the stored record, so they
+round-trip. It fails the "data isn't stored by the engine" test, so it is a
+working core-loop control and gating it would remove working behaviour.
+
+### Deep links
+
+Removing a button does not remove the route: a stale link, an old bookmark or a
+hand-typed URL still navigates. The `Bookmarks`, `Feeds` and `SavedFeeds` screens
+are wrapped in `gateDeferredFeature(...)`, so while the flag is on they render
+the plain "We couldn't find that page" not-found state instead of mounting and
+fetching endpoints with no backend. `src/components/UnsupportedFeature.test.tsx`
+covers the wrapper for every deferred surface.
+
+### The guard
+
+`scripts/check-chapchap-surface-gates.mjs` runs as part of `pnpm lint` and fails
+with the file, line and surface for any render site that is missing its gate. A
+render site passes when the gate appears on the line, in the enclosing JSX
+expression (`{gate && <Button/>}`), or in the block that owns it
+(`if (gate) { ... }`). Its rules name a marker and a surface, and the exempt
+paths are only the registry, the not-found screen, generated Lingui catalogs,
+and the internals of a deferred feature (where the gate belongs at the entry
+point, not on every internal line).
+
+## 2c. Remaining 501 fall-throughs, and why each is safe
+
+Every nsid a core screen can reach is enumerated and exercised in
+`src/chapchap-engine/core-screens.test.ts` (ten surfaces, including the calls a
+signed-in client fires on its own at launch). The remaining 501s are listed here
+so a new one cannot be added by accident without this table changing.
+
+| nsid | why 501 is correct | what happens on screen |
+| --- | --- | --- |
+| `app.bsky.notification.registerPush` / `unregisterPush` | **implemented** — accepted and forgotten; there is no push service | nothing; the client stops retrying |
+| `app.bsky.unspecced.getConfig` | **implemented** — trends/live/topics are `false`, `checkEmailConfirmed` `false` | nothing |
+| `app.bsky.unspecced.getTrendingTopics`, `getTrends` | trending is a deferred surface; its entry points are gated | not reachable |
+| `app.bsky.labeler.getServices` | labelers are a deferred surface | not reachable |
+| `com.atproto.moderation.createReport` | reporting needs a moderation queue this backend does not have; the report dialog is gated | not reachable |
+| `com.atproto.repo.listRecords` | the engine has no generic record log; every read is a domain method | not reachable from a core screen |
+| `app.bsky.bookmark.*` | deferred surface, gated and route-gated | not-found page |
+| `app.bsky.draft.*` | deferred surface, gated | not reachable |
+| `app.bsky.graph.getLists*`, `app.bsky.feed.getActorFeeds`, `getStarterPacksWithMembership`, `contact.*`, `unspecced.getAtmosphere*`, `unspecced.getOnboardingSuggested*`, `unspecced.getSuggestedOnboardingUsers` | deferred surfaces (lists, feeds marketplace, starter packs, contacts, Atmosphere, onboarding) | not reachable |
+
+`com.atproto.identity.resolveHandle` and `com.atproto.server.getSession` are not
+in this table: they never reach the data layer. `ChapChapSession.fetchHandler`
+routes them to the auth router (`#auth`) before the engine's switch, which is why
+an unauthenticated call answers **401**, not 501.
+
 ## 3. Deliberately not implemented (hidden in this build)
 
 | Area | Missing methods | Hidden by |

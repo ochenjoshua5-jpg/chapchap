@@ -1,3 +1,4 @@
+import {isChapchapSurfaceEnabled} from '#/lib/chapchap-surfaces'
 import {useCallback} from 'react'
 import {StyleSheet, View} from 'react-native'
 import {Trans, useLingui} from '@lingui/react/macro'
@@ -57,21 +58,31 @@ export function FollowingEmptyState() {
           </Button>
         </View>
 
-        <Text type="xl-medium" style={[s.textCenter, pal.text, s.mt20]}>
-          <Trans>You can also discover new Custom Feeds to follow.</Trans>
-        </Text>
-        <View style={[a.mt_md, a.align_center]}>
-          <Button
-            label={l`Discover new custom feeds`}
-            onPress={onPressDiscoverFeeds}
-            color="secondary_inverted"
-            size="large">
-            <ButtonText>
-              <Trans>Discover new custom feeds</Trans>
-            </ButtonText>
-            <ButtonIcon icon={ChevronRightIcon} />
-          </Button>
-        </View>
+        {/*
+         * The feed marketplace is not part of this build. The copy and the button
+         * are removed together so the interstitial ends on "Find accounts to
+         * follow" - the one action that still leads somewhere - instead of
+         * leaving a heading with no button under it.
+         */}
+        {isChapchapSurfaceEnabled('feeds') && (
+          <>
+            <Text type="xl-medium" style={[s.textCenter, pal.text, s.mt20]}>
+              <Trans>You can also discover new Custom Feeds to follow.</Trans>
+            </Text>
+            <View style={[a.mt_md, a.align_center]}>
+              <Button
+                label={l`Discover new custom feeds`}
+                onPress={onPressDiscoverFeeds}
+                color="secondary_inverted"
+                size="large">
+                <ButtonText>
+                  <Trans>Discover new custom feeds</Trans>
+                </ButtonText>
+                <ButtonIcon icon={ChevronRightIcon} />
+              </Button>
+            </View>
+          </>
+        )}
       </View>
     </View>
   )
