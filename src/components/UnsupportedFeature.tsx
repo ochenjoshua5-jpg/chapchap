@@ -23,10 +23,7 @@ import {Text} from '#/components/Typography'
  * surface name. `customFeeds` and `posting` are kept as aliases of the surfaces
  * they covered before so existing call sites keep typechecking.
  */
-export type DeferredFeature =
-  | ChapchapSurface
-  | 'customFeeds'
-  | 'posting'
+export type DeferredFeature = ChapchapSurface | 'customFeeds' | 'posting'
 
 export function DeferredFeatureNotFound() {
   const t = useTheme()
