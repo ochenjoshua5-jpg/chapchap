@@ -15,6 +15,7 @@ import {
 import {createAuthRouter} from './auth'
 import {signInAsGuest} from './auth-client'
 import {jsonResponse, SessionTokenError} from './http'
+import {recordXrpcCall} from './request-log'
 import {GUEST_READ_ONLY_MESSAGE} from './guest'
 import {NO_RESTRICTIONS_AGE_ASSURANCE_CONFIG} from '#/ageAssurance/const'
 import {type app, type chat} from '#/lexicons'
@@ -117,7 +118,51 @@ export class ChapChapSession {
    * `MethodNotImplemented` so callers surface an error instead of handing an
    * empty object to code that expects real data shapes.
    */
+  /**
+   * Serve one XRPC request.
+   *
+   * This is a thin recording wrapper: every answer, including the ones built by
+   * the catch block below, passes through {@link recordXrpcCall} so the dev log
+   * and the screen audit see the same status the caller does.
+   */
   async fetchHandler(path: string, init?: RequestInit): Promise<Response> {
+    const nsid = path.match(/^\/xrpc\/([^?]+)/)?.[1] ?? ''
+    try {
+      const response = await this.#dispatch(path, init)
+      /*
+       * The entry is recorded as a mutable object so the error code can be
+       * filled in from the cloned body a tick later. `Response.body` is
+       * single-use and the caller owns this one, so the clone is what gets
+       * read - and an audit reads the log after the calls have settled.
+       */
+      const entry = {
+        nsid,
+        status: response.status,
+        error: undefined as string | undefined,
+        unimplemented: response.status === 501,
+      }
+      recordXrpcCall(entry)
+      if (response.status < 200 || response.status >= 300) {
+        void response
+          .clone()
+          .json()
+          .then((body: {error?: unknown}) => {
+            if (typeof body?.error === 'string') entry.error = body.error
+          })
+          .catch(() => {})
+      }
+      return response
+    } catch (e) {
+      recordXrpcCall({
+        nsid,
+        status: 500,
+        error: e instanceof Error ? e.name : 'Unknown',
+      })
+      throw e
+    }
+  }
+
+  async #dispatch(path: string, init?: RequestInit): Promise<Response> {
     if (this.#destroyed) throw new Error('session disposed')
     let nsid: string
     try {
@@ -399,6 +444,101 @@ export class ChapChapSession {
             accessToken,
           )
           return jsonResponse(result)
+        }
+        case 'app.bsky.graph.getSuggestedFollowsByActor': {
+          const {nsid: _nsid, params} = parseXrpcParams(path, init)
+          const result = await this.#engine.getSuggestedFollowsByActor(
+            {
+              actor: params.actor as string,
+              limit: params.limit ? Number(params.limit) : 25,
+            },
+            accessToken,
+          )
+          return jsonResponse(result)
+        }
+        case 'app.bsky.graph.getKnownFollowers': {
+          const {nsid: _nsid, params} = parseXrpcParams(path, init)
+          const result = await this.#engine.getKnownFollowers(
+            {
+              actor: params.actor as string,
+              limit: params.limit ? Number(params.limit) : 50,
+              cursor: params.cursor as string | undefined,
+            },
+            accessToken,
+          )
+          return jsonResponse(result)
+        }
+        case 'app.bsky.graph.getRelationships': {
+          const {nsid: _nsid, params} = parseXrpcParams(path, init)
+          const others = Array.isArray(params.others)
+            ? params.others.map(String)
+            : params.others === undefined
+              ? []
+              : [String(params.others)]
+          const result = await this.#engine.getRelationships(
+            {actor: params.actor as string | undefined, others},
+            accessToken,
+          )
+          return jsonResponse(result)
+        }
+        case 'app.bsky.graph.getMutes': {
+          const {nsid: _nsid, params} = parseXrpcParams(path, init)
+          const result = await this.#engine.getMutes(
+            {
+              limit: params.limit ? Number(params.limit) : 50,
+              cursor: params.cursor as string | undefined,
+            },
+            accessToken,
+          )
+          return jsonResponse(result)
+        }
+        case 'app.bsky.feed.getQuotes': {
+          const {nsid: _nsid, params} = parseXrpcParams(path, init)
+          const result = await this.#engine.getQuotes(
+            {
+              uri: params.uri as string,
+              limit: params.limit ? Number(params.limit) : 50,
+              cursor: params.cursor as string | undefined,
+            },
+            accessToken,
+          )
+          return jsonResponse(result)
+        }
+        case 'app.bsky.actor.getSuggestions': {
+          const {nsid: _nsid, params} = parseXrpcParams(path, init)
+          const result = await this.#engine.getSuggestions(
+            {
+              limit: params.limit ? Number(params.limit) : 50,
+              cursor: params.cursor as string | undefined,
+            },
+            accessToken,
+          )
+          return jsonResponse(result)
+        }
+        case 'app.bsky.unspecced.getSuggestedUsers':
+        case 'app.bsky.unspecced.getSuggestedUsersForExplore': {
+          const {nsid: _nsid, params} = parseXrpcParams(path, init)
+          const result = await this.#engine.getSuggestedUsers(
+            {
+              category: params.category as string | undefined,
+              limit: params.limit ? Number(params.limit) : 25,
+            },
+            accessToken,
+          )
+          return jsonResponse(result)
+        }
+        case 'app.bsky.unspecced.getSuggestedUsersSkeleton': {
+          const {nsid: _nsid, params} = parseXrpcParams(path, init)
+          const result = await this.#engine.getSuggestedUsersSkeleton(
+            {limit: params.limit ? Number(params.limit) : 25},
+            accessToken,
+          )
+          return jsonResponse(result)
+        }
+        case 'app.bsky.feed.getSuggestedFeeds': {
+          // No feed generators exist on this backend; the lexicon's empty list
+          // is the correct answer and lets the surface render its empty state.
+          return jsonResponse({feeds: []})
         }
         case 'app.bsky.feed.getActorLikes': {
           const {nsid: _nsid, params} = parseXrpcParams(path, init)

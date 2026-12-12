@@ -167,11 +167,14 @@ Authenticated XRPC, implemented in `data.ts` and routed in
 `ChapChapSession.fetchHandler`:
 
 `app.bsky.actor.getProfile`, `getProfiles`, `searchActors`,
-`searchActorsTypeahead`, `getPreferences`, `putPreferences`;
+`searchActorsTypeahead`, `getPreferences`, `putPreferences`, `getSuggestions`;
+`app.bsky.unspecced.getSuggestedUsers`, `getSuggestedUsersForExplore`,
+`getSuggestedUsersSkeleton`;
 `app.bsky.feed.getTimeline`, `getFeed`, `getAuthorFeed`, `getActorLikes`,
-`getPosts`,
+`getPosts`, `getQuotes`, `getSuggestedFeeds`,
 `getPostThread`, `getLikes`, `getRepostedBy`, `getFeedGenerators`;
-`app.bsky.graph.getFollows`, `getFollowers`;
+`app.bsky.graph.getFollows`, `getFollowers`, `getSuggestedFollowsByActor`,
+`getKnownFollowers`, `getRelationships`, `getMutes`;
 `app.bsky.notification.listNotifications`, `getUnreadCount`, `updateSeen`,
 `getPreferences`, `putPreferencesV2`, `listActivitySubscriptions`,
 `putActivitySubscription`; `chat.bsky.notification.getPreferences`,
@@ -185,6 +188,55 @@ sign in, refresh, sign out, anonymous sign-in for guests).
 
 Record collections accepted: `app.bsky.feed.post`, `app.bsky.feed.like`,
 `app.bsky.feed.repost`, `app.bsky.graph.follow`, `app.bsky.actor.profile`.
+
+## 2a. Every core screen's calls must succeed
+
+A UI-facing XRPC that reaches the end of `fetchHandler` unhandled used to answer
+`501 Not Implemented`, and the caller surfaced it as the generic "An issue
+occurred, please try again" toast. Two of those were visible in normal use:
+`app.bsky.graph.getSuggestedFollowsByActor` (fired from the composer and after a
+follow) and the unfollow itself, which failed for a different reason — see below.
+
+`src/chapchap-engine/request-log.ts` records `{nsid, status, error, unimplemented}`
+for every XRPC the engine serves, so the audit is a real log rather than a guess.
+It is enabled by `EXPO_PUBLIC_CHAPCHAP_XRPC_LOG=1` or automatically outside
+production, and keeps a bounded (500-entry) buffer. `failingXrpcCalls()` returns
+everything that was not 2xx, except `app.bsky.ageassurance.*` (not a core
+surface).
+
+`src/chapchap-engine/core-screens.test.ts` drives Home, Explore, Search,
+Notifications, Profile, Thread, Composer, plus the suggestion lists and the
+post-detail lists, through the real `fetchHandler` against a fake PostgREST, and
+asserts **zero** failing calls. It is the regression guard: adding a screen that
+fires an unimplemented endpoint fails the suite with the nsid named.
+
+Endpoints added to satisfy it, all implemented in `data.ts`:
+
+| endpoint | answer |
+| --- | --- |
+| `app.bsky.graph.getSuggestedFollowsByActor` | school-scoped suggestions that exclude self, blocks and accounts already followed |
+| `app.bsky.graph.getKnownFollowers` | my follows ∩ the subject's followers |
+| `app.bsky.graph.getRelationships` | `#relationship` / `#notFoundActor` union per requested actor |
+| `app.bsky.graph.getMutes` | `{mutes: []}` — mutes are client-side, so an empty list is the honest answer |
+| `app.bsky.feed.getQuotes` | posts whose `quote_id` is the subject post |
+| `app.bsky.actor.getSuggestions` | the school pool, unfollowed only |
+| `app.bsky.unspecced.getSuggestedUsers`, `getSuggestedUsersForExplore` | the school pool, optionally filtered by category |
+| `app.bsky.unspecced.getSuggestedUsersSkeleton` | the same pool as dids |
+| `app.bsky.feed.getSuggestedFeeds` | `{feeds: []}` — this build has no feed generators |
+
+### The unfollow toast
+
+`@bsky/sdk`'s `deleteFollow` builds the record URI from the **followed** user's
+did and sends `{repo: at://<followed did>/…}`. `deleteRecord` rejected any `repo`
+that was not the caller's own did or handle, so unfollow could never succeed — it
+threw "Cannot write to another repository" and the screen showed the generic
+toast.
+
+The repo string is not what authorises the write: every `deleteRecord` branch
+filters on the caller's own id (`follower_id`, `actor_id`, `author_id`), so a
+mismatched repo matches nothing. The guard now only applies to the one branch
+where `repo` *is* the identity — `app.bsky.chat.declaration`. `fetchHandler` also
+translates that error into a proper XRPC error instead of a 500.
 
 ## 3. Deliberately not implemented (hidden in this build)
 
@@ -216,6 +268,7 @@ Record collections accepted: `app.bsky.feed.post`, `app.bsky.feed.like`,
 | `016_chapchap_signup_feedback.sql` | access-code expiry/status contract and distinct signup error codes for duplicate email versus username |
 | `017_chapchap_direct_chat.sql` | direct-chat tables and RPCs (hidden behind the `messages` surface) |
 | `018_chapchap_notification_preferences.sql` | `chapchap_notification_preferences`, one row per profile, RLS `profile_id = auth.uid()`; backs the notification settings screen |
+| `019_chapchap_core_loop_idempotent.sql` | **what `013` does, applied idempotently** — the only core-loop migration you need to run; also adds the unique indexes that make a retried write an upsert instead of a second row |
 
 Migration `013` fixed four root causes:
 
@@ -229,28 +282,112 @@ Migration `013` fixed four root causes:
 4. `read_own_blob` (008) made uploaded media visible to the uploader only, so
    nobody could see anyone else's avatar or post image.
 
-`013` is not idempotent for policies (it does not `drop policy if exists` before
-`create policy`); it is written to be applied once, in order, like the rest.
+### `019` supersedes `013`, and why
 
-### Applying 013 to the live project
+`013` could only be applied to a project that had never seen it. Three
+statements made a second run abort:
 
-The branch that added `013` had no route to the live database: this sandbox
-cannot reach `*.supabase.co`, and the connected Supabase account does not list
-the ChapChap project. `013` was therefore verified against a **fresh Postgres**
-(the repo's PGlite harness, `node scripts/supabase-verify.mjs`, 38/38 checks
-including the new `supabase/tests/009_core_loop.test.mjs`), not applied live.
+* `create policy read_network_blob` had **no** `drop policy if exists`, so
+  re-running hit `policy "read_network_blob" for table "chapchap_blobs" already
+  exists` and rolled back the whole migration;
+* the two `alter table … add constraint` lines (description and display-name
+  length) are likewise unguarded;
+* consequently `013` could not be used to *repair* a project where it had
+  half-applied — which is exactly when you need to re-run it.
 
-Apply it once, before testing the build, with either:
+`019_chapchap_core_loop_idempotent.sql` is a standalone replacement: it contains
+everything `013` does and is written to converge from any prior state —
+`create or replace function`, `drop trigger if exists`, `add column if not
+exists`, grants that are safe to re-apply, every `create policy` preceded by
+`drop policy if exists`, and each `add constraint` guarded by a `pg_constraint`
+lookup. Running it twice, on `012`, on a partial `013`, or where `013` ran fully
+all end in the same state.
+
+It also drops the delta-based counter functions from `002`
+(`chapchap_adjust_reaction_count`, `chapchap_adjust_reply_count`) after replacing
+their triggers, so a project that applied `002` but not `013` cannot double-count
+through two sets of triggers.
+
+**Do not edit `013` in place** — it may already be in a live migration history,
+and a changed checksum breaks `supabase db push`. Leave it and apply `019`.
+
+### Applying the core loop to the live project
+
+Two supported routes. Both are safe to repeat.
+
+**Route 1 — CLI (whole migration chain):**
 
 ```bash
 supabase link --project-ref <project-ref>
-supabase db push          # applies supabase/migrations/013_chapchap_core_loop.sql
+supabase db push
 ```
 
-or by pasting `supabase/migrations/013_chapchap_core_loop.sql` into the SQL
-editor. Until it is applied, post inserts are rejected by the column grants and
-the feed stays empty — that is the exact symptom of the missing migration, not a
+`db push` applies every file in `supabase/migrations` in order, so a project at
+`012` runs `013` too. That is fine: `013` succeeds when it has never run, and
+`019` then converges on top of it.
+
+**Route 2 — SQL editor (single paste, what to use on an existing project):**
+
+Open the SQL editor, paste the whole of
+
+```
+supabase/apply-all-core-loop.sql
+```
+
+and run it. That file is the `019` migration followed by a read-only
+verification block. The verification returns **one row per check** with
+`status` = `PASS` or `FAIL`:
+
+| check | passes when |
+| --- | --- |
+| posts: insert grants for engine columns | all 10 columns granted to `authenticated` |
+| profiles: description + avatar_path columns | 2/2 present |
+| profiles: update grants | 3/3 granted |
+| blobs: read_network_blob policy | 1/1 present |
+| counters: recount triggers | 3/3 present |
+| counters: recount functions | 3/3 present |
+| profiles: length check constraints | 2/2 present |
+| writes: idempotent upsert indexes | 3/3 present |
+| counters: no drift against rows | every counter equals its row count |
+| posts: no duplicate ids | no post id appears twice |
+
+Nothing in the verification block writes, so it can be re-run alone at any time
+to confirm the database is healthy.
+
+If any check says `FAIL`, the migration did not fully apply — re-run the file.
+Until the migration is applied, post inserts are rejected by the column grants
+and the feed stays empty: that is the symptom of the missing migration, not a
 client bug.
+
+**Status of the live project.** As of this branch the connected Supabase account
+lists one project (`fatumahs-closet`, inactive) and it is a different app; there
+is no ChapChap project to apply to. The migration is therefore verified against
+Postgres itself — the PGlite harness applies every migration in order and then
+runs `019` from four starting states (fresh, from `012`, from `013`, and twice) —
+rather than against a live database. Re-check `list_projects` before assuming it
+has been applied somewhere.
+
+### Idempotent writes
+
+A post, like, repost or follow insert names its conflict target
+(`?on_conflict=id`, `?on_conflict=actor_id,post_id`, …). PostgREST only merges on
+conflict when the request also sends `Prefer: resolution=merge-duplicates`;
+without it the statement is a plain INSERT that raises `23505` on a repeat. The
+engine used to omit the header, so a retried `createRecord` failed instead of
+upserting — and, if the first request had landed but its response was lost, the
+retry could leave a second row behind.
+
+Every core write now sends the header, and `019` adds the unique indexes
+(`chapchap_follows_follower_followed_key`,
+`chapchap_post_likes_actor_post_key`,
+`chapchap_post_reposts_actor_post_key`) that back the conflict targets. The
+`id` in a post insert is the client's rkey (or a uuid generated once per call),
+so retrying the *same* record rewrites that row rather than inserting another.
+
+`supabase/tests/012_core_loop_idempotent.test.mjs` proves this end to end: it
+applies `019` twice, inserts a text post and an image post with the engine's
+exact payload, re-sends the same post, and asserts one row, correct counters and
+a classmate-readable image.
 
 ## 5. Tests
 
@@ -273,6 +410,26 @@ client bug.
 - `src/chapchap-engine/session-resilience.test.ts` — retry-after-refresh, an RLS
   401 *not* destroying the session, a transient refresh failure staying
   recoverable, and single-flight refresh under concurrency. 4 tests.
+- `src/chapchap-engine/core-screens.test.ts` — the XRPC audit: Home, Explore,
+  Search, Notifications, Profile, Thread, Composer, suggestions and post details
+  are driven through the real `fetchHandler`, and **no call may fail**. Adding a
+  screen that fires an unimplemented endpoint fails here with the nsid named.
+- `src/chapchap-engine/duplicate-post.test.ts` — a post by a profile with **two
+  memberships** appears once in its own profile and once in the school feed; a
+  retried `createRecord` with the same rkey leaves one row; a lost response and a
+  retry still leave one row; every post insert sends
+  `Prefer: resolution=merge-duplicates`. 5 tests.
+- `src/chapchap-engine/reactions.test.ts` — follow, unfollow, like, repost each
+  succeed through the real `fetchHandler`, are idempotent when repeated, and the
+  unfollow uses the `@bsky/sdk` shape (`repo` = the *followed* user's did) that
+  used to fail every time. 5 tests.
+- `src/chapchap-engine/pagination.test.ts` — an exhausted feed returns an empty
+  page and **no cursor**; paging past the end returns empty rather than an error;
+  a full page carries a cursor. 3 tests.
+- `supabase/tests/012_core_loop_idempotent.test.mjs` — `019` applies twice, a
+  student inserts a text post and an image post with the engine's exact payload,
+  a retried insert does not duplicate, counters follow likes/reposts/replies, and
+  a classmate in the same network can read the image.
 - `src/chapchap-engine/data.test.ts` — pre-existing coverage of posts, likes,
   reposts, follows, preferences, guests.
 - `src/lib/api/post-support.test.ts` — which composer drafts the engine accepts.

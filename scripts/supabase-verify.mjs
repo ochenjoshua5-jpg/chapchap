@@ -92,6 +92,185 @@ async function applyMigrations(db) {
   return true
 }
 
+/**
+ * 019 has to converge from every state a real project can be in, because 013
+ * could not: it is the migration you paste to *repair* a project where 013
+ * half-applied.
+ *
+ * Four scenarios, each on its own fresh database:
+ *
+ *   fresh     - 001..018, then 019: the migration itself.
+ *   012       - 001..012, then 019: a project that never got 013 at all.
+ *   013       - 001..013, then 019: a project where 013 applied fully.
+ *   twice     - 001..018, 019, 019: the re-run an operator will do.
+ *
+ * Each one then asserts the same end state, so a repair that only works from one
+ * starting point fails loudly.
+ */
+async function checkIdempotentCoreLoop() {
+  const scenarios = [
+    {name: 'fresh (001..018 then 019)', upTo: '018', apply19First: false},
+    {name: 'from 012 state', upTo: '012', apply19First: false},
+    {name: 'from 013-applied state', upTo: '013', apply19First: false},
+    {name: 'applied twice', upTo: '018', apply19First: true},
+  ]
+
+  for (const scenario of scenarios) {
+    const db = new PGlite()
+    try {
+      await db.exec(SUPABASE_SHIM)
+      const files = (await readdir(migrationsDir))
+        .filter(f => f.endsWith('.sql'))
+        .sort()
+
+      let applied = true
+      for (const file of files) {
+        if (file > `${scenario.upTo}_`) break
+        const sql = await readFile(join(migrationsDir, file), 'utf8')
+        try {
+          await db.exec(sql)
+        } catch (error) {
+          record(
+            `019 ${scenario.name}: setup ${file}`,
+            false,
+            String(error?.message || error).split('\n')[0],
+          )
+          applied = false
+          break
+        }
+      }
+      if (!applied) continue
+
+      const migration = await readFile(
+        join(migrationsDir, '019_chapchap_core_loop_idempotent.sql'),
+        'utf8',
+      )
+      try {
+        await db.exec(migration)
+        if (scenario.apply19First) await db.exec(migration)
+        record(`019 ${scenario.name}: applies`, true)
+      } catch (error) {
+        record(
+          `019 ${scenario.name}: applies`,
+          false,
+          String(error?.message || error).split('\n')[0],
+        )
+        continue
+      }
+
+      const checks = await verifyCoreLoopState(db)
+      for (const check of checks) {
+        record(`019 ${scenario.name}: ${check.name}`, check.ok, check.detail)
+      }
+    } finally {
+      await db.close()
+    }
+  }
+}
+
+/** The end state 019 promises, asserted once per scenario above. */
+async function verifyCoreLoopState(db) {
+  const out = []
+  const push = (name, ok, detail = '') => out.push({name, ok, detail})
+
+  const columns = await db.query(`
+    select column_name from information_schema.columns
+     where table_schema = 'public' and table_name = 'chapchap_profiles'
+       and column_name in ('description', 'avatar_path')
+  `)
+  push(
+    'profile columns exist',
+    columns.rows.length === 2,
+    `${columns.rows.length}/2`,
+  )
+
+  const insertGrants = await db.query(`
+    select column_name from information_schema.column_privileges
+     where table_schema = 'public' and table_name = 'chapchap_posts'
+       and grantee = 'authenticated' and privilege_type = 'INSERT'
+       and column_name in ('id','author_id','body','text','record',
+                           'feed_topic','root_id','reply_to_id','quote_id','created_at')
+  `)
+  push(
+    'posts insert grants',
+    insertGrants.rows.length === 10,
+    `${insertGrants.rows.length}/10`,
+  )
+
+  const updateGrants = await db.query(`
+    select column_name from information_schema.column_privileges
+     where table_schema = 'public' and table_name = 'chapchap_profiles'
+       and grantee = 'authenticated' and privilege_type = 'UPDATE'
+       and column_name in ('display_name','description','avatar_path')
+  `)
+  push(
+    'profiles update grants',
+    updateGrants.rows.length === 3,
+    `${updateGrants.rows.length}/3`,
+  )
+
+  const policy = await db.query(`
+    select 1 from pg_policies
+     where schemaname = 'public' and tablename = 'chapchap_blobs'
+       and policyname = 'read_network_blob'
+  `)
+  push(
+    'read_network_blob policy',
+    policy.rows.length === 1,
+    `${policy.rows.length}/1`,
+  )
+
+  const triggers = await db.query(`
+    select distinct tgname from pg_trigger
+     where not tgisinternal
+       and tgname in ('chapchap_like_count','chapchap_repost_count','chapchap_reply_count')
+  `)
+  push(
+    'counter triggers',
+    triggers.rows.length === 3,
+    `${triggers.rows.length}/3`,
+  )
+
+  const fns = await db.query(`
+    select p.proname from pg_proc p
+      join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public'
+       and p.proname in ('chapchap_refresh_like_count',
+                         'chapchap_refresh_repost_count',
+                         'chapchap_refresh_reply_count')
+  `)
+  push('counter functions', fns.rows.length === 3, `${fns.rows.length}/3`)
+
+  // The 002 delta functions must be gone, or a project that applied 002 but not
+  // 013 would double-count through both sets of triggers.
+  const legacy = await db.query(`
+    select p.proname from pg_proc p
+      join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public'
+       and p.proname in ('chapchap_adjust_reaction_count','chapchap_adjust_reply_count')
+  `)
+  push(
+    'legacy delta functions removed',
+    legacy.rows.length === 0,
+    `${legacy.rows.length} left`,
+  )
+
+  const indexes = await db.query(`
+    select indexname from pg_indexes
+     where schemaname = 'public'
+       and indexname in ('chapchap_follows_follower_followed_key',
+                         'chapchap_post_likes_actor_post_key',
+                         'chapchap_post_reposts_actor_post_key')
+  `)
+  push(
+    'idempotent upsert indexes',
+    indexes.rows.length === 3,
+    `${indexes.rows.length}/3`,
+  )
+
+  return out
+}
+
 async function checkSignupTrigger(db) {
   const schoolId = (
     await db.query(
@@ -378,6 +557,18 @@ try {
   }
 } finally {
   await db.close()
+}
+
+// 019 runs on its own databases: it is a repair migration, so it has to be
+// proven from each starting state rather than only from a clean one.
+try {
+  await checkIdempotentCoreLoop()
+} catch (error) {
+  record(
+    '019 idempotency scenarios',
+    false,
+    String(error?.message || error).split('\n')[0],
+  )
 }
 
 if (results.some(r => !r.ok)) allGood = false

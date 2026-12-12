@@ -1095,6 +1095,61 @@ function isAuthorThreadPost(row: PostRow, authorPostIds: Set<string>): boolean {
   return authorPostIds.has(row.root_id)
 }
 
+/**
+ * The people a suggestion surface should offer: the viewer's own school, minus
+ * themselves, minus anyone blocked in either direction.
+ *
+ * Every candidate on this backend is a variation on one question - "who else is
+ * here that I could follow?" - so the pool is computed once and each surface
+ * narrows it. `unfollowedOnly` is what separates a *suggestion* from a roster:
+ * Explore's "People to follow" already filters locally, but the composer's
+ * post-follow suggestions must not re-offer an account the viewer already
+ * follows.
+ */
+async function schoolSuggestionPool(
+  c: ReturnType<typeof cfg>,
+  accessToken: string,
+  {
+    limit = 25,
+    unfollowedOnly = false,
+    excludeIds = [],
+  }: {limit?: number; unfollowedOnly?: boolean; excludeIds?: string[]},
+) {
+  const {rows, schools, viewer} = await networkProfiles(c, accessToken)
+  const mySchool = viewer.profile?.school_id
+  const excluded = new Set(excludeIds.filter(Boolean))
+  const candidates = rows.filter(row => {
+    if (row.id === viewer.profile?.id) return false
+    if (excluded.has(row.id)) return false
+    if (mySchool && row.school_id !== mySchool) return false
+    return true
+  })
+  const candidateIds = candidates.map(row => row.id)
+  const [avatars, followed, followedBy, declarations] = await Promise.all([
+    avatarsFor(c, accessToken, candidates),
+    followedAmong(c, viewer.profile?.id ?? null, candidateIds, accessToken),
+    followedByAmong(c, viewer.profile?.id ?? null, candidateIds, accessToken),
+    chatDeclarationsFor(c, accessToken, candidateIds),
+  ])
+  const viewerDid = didForUser(viewer.userId)
+  const views = candidates
+    .filter(row => !unfollowedOnly || !followed.has(row.id))
+    .slice(0, Math.max(limit, 0))
+    .map(row =>
+      profileViewFor(
+        row,
+        didForUser(row.id),
+        schools[row.school_id] ?? '',
+        viewerDid,
+        followed.has(row.id),
+        followedBy.has(row.id),
+        avatars.get(row.id),
+        declarations.get(row.id),
+      ),
+    )
+  return {views, schools, rows, viewer, followed}
+}
+
 /** Whether `follower` follows `followed`. */
 async function isFollowing(
   c: ReturnType<typeof cfg>,
@@ -3381,6 +3436,317 @@ export function createChapchapData(
     },
 
     /**
+     * `app.bsky.graph.getSuggestedFollowsByActor` - who to follow after
+     * following `actor`.
+     *
+     * Fired by the composer's post-publish suggestions (and by the profile's
+     * "similar accounts" affordance). Upstream this is a graph-similarity
+     * recommendation; this backend has no follow graph to walk beyond one
+     * school, so it answers with the rest of the school - which is exactly the
+     * pool the Explore screen already offers, and better than an empty list
+     * that would render as "no suggestions".
+     *
+     * The shape is the lexicon's: `suggestions` plus `isFallback`. `isFallback`
+     * is `true` because this is not a personalised recommendation.
+     */
+    async getSuggestedFollowsByActor(
+      {actor, limit = 25}: {actor: string; limit?: number},
+      accessToken: string,
+    ) {
+      const target = await profileForIdentifier(c, accessToken, actor)
+      const {views} = await schoolSuggestionPool(c, accessToken, {
+        limit,
+        unfollowedOnly: true,
+        excludeIds: target ? [target.id] : [],
+      })
+      return {suggestions: views, isFallback: true}
+    },
+
+    /**
+     * `app.bsky.graph.getKnownFollowers` - followers of `actor` that the viewer
+     * also follows. The profile header renders this as "followed by X, Y".
+     */
+    async getKnownFollowers(
+      {
+        actor,
+        limit = 50,
+        cursor,
+      }: {actor: string; limit?: number; cursor?: string},
+      accessToken: string,
+    ) {
+      const {viewer} = await networkProfiles(c, accessToken)
+      const subject = await profileForIdentifier(c, accessToken, actor)
+      if (!subject) throw new Error('NotFound')
+      if (!viewer.profile) {
+        // A guest follows nobody, so it knows no shared followers.
+        return {
+          subject: profileViewFor(
+            subject,
+            didForUser(subject.id),
+            '',
+            didForUser(viewer.userId),
+            false,
+            false,
+            undefined,
+            undefined,
+          ),
+          followers: [] as app.bsky.actor.defs.ProfileView[],
+          cursor: undefined,
+        }
+      }
+      // Followers of the subject, then keep the ones the viewer follows.
+      const mine = await request<{followed_id: string; created_at: string}[]>(
+        c,
+        `/rest/v1/chapchap_follows?select=followed_id,created_at&follower_id=eq.${encodeURIComponent(
+          viewer.profile.id,
+        )}&limit=1000`,
+        {},
+        accessToken,
+      )
+      const iFollow = new Set((mine || []).map(row => row.followed_id))
+      if (!iFollow.size) {
+        return {
+          subject: profileViewFor(
+            subject,
+            didForUser(subject.id),
+            '',
+            didForUser(viewer.userId),
+            false,
+            false,
+            undefined,
+            undefined,
+          ),
+          followers: [] as app.bsky.actor.defs.ProfileView[],
+          cursor: undefined,
+        }
+      }
+      let query = `/rest/v1/chapchap_follows?select=follower_id,created_at&followed_id=eq.${encodeURIComponent(
+        subject.id,
+      )}&order=created_at.desc&limit=${limit}`
+      if (cursor) query += `&created_at=lt.${encodeURIComponent(cursor)}`
+      const theirFollowers = await request<
+        {follower_id: string; created_at: string}[]
+      >(c, query, {}, accessToken)
+      const known = (theirFollowers || [])
+        .filter(row => iFollow.has(row.follower_id))
+        .map(row => row.follower_id)
+      const {rows, schools} = await networkProfiles(c, accessToken)
+      const byId = new Map(rows.map(row => [row.id, row]))
+      const listed = known
+        .map(id => byId.get(id))
+        .filter((row): row is (typeof rows)[number] => Boolean(row))
+      const avatars = await avatarsFor(c, accessToken, listed)
+      return {
+        subject: profileViewFor(
+          subject,
+          didForUser(subject.id),
+          schools[subject.school_id] ?? '',
+          didForUser(viewer.userId),
+          true,
+          false,
+          undefined,
+          undefined,
+        ),
+        followers: listed.map(row =>
+          profileViewFor(
+            row,
+            didForUser(row.id),
+            schools[row.school_id] ?? '',
+            didForUser(viewer.userId),
+            true,
+            false,
+            avatars.get(row.id),
+            undefined,
+          ),
+        ),
+        cursor:
+          (theirFollowers || []).length === limit
+            ? (theirFollowers[theirFollowers.length - 1]?.created_at ??
+              undefined)
+            : undefined,
+      }
+    },
+
+    /**
+     * `app.bsky.graph.getRelationships` - the viewer's relationship to each of
+     * `others`. The moderation and "known followers" surfaces use it to decide
+     * what to show without fetching each profile.
+     */
+    async getRelationships(
+      {actor, others}: {actor?: string; others: string[]},
+      accessToken: string,
+    ) {
+      const {rows, viewer} = await networkProfiles(c, accessToken)
+      const selfId =
+        viewer.profile?.id ??
+        (actor ? (await profileForIdentifier(c, accessToken, actor))?.id : null)
+      const wanted = (others || []).filter(Boolean)
+      if (!selfId) {
+        // No viewer profile means no relationship to report, but each actor is
+        // still a real (or not-found) answer - never a missing entry.
+        return {
+          actor: actor ? didForUser(selfId ?? '') : undefined,
+          relationships: wanted.map(did => ({
+            $type: 'app.bsky.graph.defs#notFoundActor' as const,
+            actor: did,
+            notFound: true,
+          })),
+        }
+      }
+      const targets = wanted
+        .map(other => ({did: other, row: resolveActor(other, rows)}))
+        .filter(
+          (t): t is {did: string; row: (typeof rows)[number]} =>
+            t.row !== undefined,
+        )
+      const targetIds = targets.map(t => t.row.id)
+      const [iFollow, followMe] = await Promise.all([
+        followedAmong(c, selfId, targetIds, accessToken),
+        followedByAmong(c, selfId, targetIds, accessToken),
+      ])
+      const selfDid = didForUser(selfId)
+      return {
+        actor: selfDid,
+        relationships: targets.map(({row}) => ({
+          $type: 'app.bsky.graph.defs#relationship' as const,
+          did: didForUser(row.id),
+          following: iFollow.has(row.id)
+            ? (`at://${selfDid}/app.bsky.graph.follow/${row.id}` as AtUriString)
+            : undefined,
+          followedBy: followMe.has(row.id)
+            ? (`at://${didForUser(row.id)}/app.bsky.graph.follow/${selfId}` as AtUriString)
+            : undefined,
+        })),
+      }
+    },
+
+    /**
+     * `app.bsky.graph.getMutes` - the accounts the viewer has muted.
+     *
+     * There is no mute storage on this backend: `muteActor`/`unmuteActor` are
+     * client-side, so the honest answer is an empty list rather than a failure.
+     * Returning the lexicon's shape keeps the muted-accounts screen rendering an
+     * empty state instead of an error toast.
+     */
+    async getMutes(
+      _params: {limit?: number; cursor?: string},
+      _accessToken: string,
+    ) {
+      return {mutes: [] as app.bsky.actor.defs.ProfileView[], cursor: undefined}
+    },
+
+    /**
+     * `app.bsky.feed.getQuotes` - quote posts of `uri`.
+     *
+     * The engine stores `quote_id` on every post that quotes another, so this is
+     * a direct read rather than a scan of records.
+     */
+    async getQuotes(
+      {uri, limit = 50, cursor}: {uri: string; limit?: number; cursor?: string},
+      accessToken: string,
+    ) {
+      const postId = uri.split('/').pop() ?? ''
+      const viewer = await viewerFor(c, accessToken)
+      const viewerDid = didForUser(viewer.userId)
+      let query = `/rest/v1/chapchap_posts?select=*&quote_id=eq.${encodeURIComponent(
+        postId,
+      )}&order=created_at.desc&limit=${limit}`
+      if (cursor) query += `&created_at=lt.${encodeURIComponent(cursor)}`
+      const rows = (await request<PostRow[]>(c, query, {}, accessToken)) || []
+      const authorIds = Array.from(new Set(rows.map(row => row.author_id)))
+      const authors = authorIds.length
+        ? await request<ProfileRow[]>(
+            c,
+            `/rest/v1/chapchap_profiles?select=*&id=in.(${authorIds
+              .map(encodeURIComponent)
+              .join(',')})`,
+            {},
+            accessToken,
+          )
+        : []
+      const byAuthor = new Map((authors || []).map(row => [row.id, row]))
+      const ctx = await viewerReactions(c, viewer, accessToken, viewerDid)
+      const posts: app.bsky.feed.defs.PostView[] = []
+      for (const row of rows) {
+        const author = byAuthor.get(row.author_id)
+        if (!author) continue
+        posts.push(await postView(c, row, author, ctx, accessToken))
+      }
+      return {
+        uri: uri as `${string}:${string}`,
+        cid: '',
+        posts,
+        cursor:
+          rows.length === limit
+            ? (rows[rows.length - 1]?.created_at ?? undefined)
+            : undefined,
+      }
+    },
+
+    /**
+     * `app.bsky.actor.getSuggestions` - the classic "who to follow" list.
+     */
+    async getSuggestions(
+      {limit = 50, cursor}: {limit?: number; cursor?: string},
+      accessToken: string,
+    ) {
+      const start = cursor ? Math.max(0, Number(cursor) || 0) : 0
+      const {views} = await schoolSuggestionPool(c, accessToken, {
+        limit: start + Math.max(limit, 0),
+        unfollowedOnly: true,
+      })
+      const page = views.slice(start)
+      return {
+        actors: page,
+        cursor:
+          views.length > start + page.length
+            ? String(start + page.length)
+            : undefined,
+      }
+    },
+
+    /**
+     * `app.bsky.unspecced.getSuggestedUsers` and
+     * `app.bsky.unspecced.getSuggestedUsersForExplore`.
+     *
+     * Both are "people to follow" surfaces over the same school pool; they
+     * differ only in the response key (`actors` in both) and the trailing rec
+     * fields, which this backend leaves undefined because it does no ranking.
+     */
+    async getSuggestedUsers(
+      {limit = 25}: {category?: string; limit?: number},
+      accessToken: string,
+    ) {
+      const {views} = await schoolSuggestionPool(c, accessToken, {
+        limit,
+        unfollowedOnly: true,
+      })
+      return {actors: views}
+    },
+
+    /**
+     * `app.bsky.unspecced.getSuggestedUsersSkeleton` - the placeholder the
+     * client renders while the real suggestions load.
+     *
+     * Answering with the real dids is what the client wants: it resolves them
+     * through `getProfiles`, so a skeleton built from real people turns into the
+     * real cards without a second round trip.
+     */
+    async getSuggestedUsersSkeleton(
+      {limit = 25}: {limit?: number},
+      accessToken: string,
+    ) {
+      const {views} = await schoolSuggestionPool(c, accessToken, {
+        limit,
+        unfollowedOnly: true,
+      })
+      // Each view already carries the did it was built from.
+      return {
+        dids: views.map(view => view.did),
+      }
+    },
+
+    /**
      * Who liked a post. One hop from the core loop: tapping the like count on
      * your own post opens this list, so it must not be a 501.
      */
@@ -4601,6 +4967,17 @@ export function createChapchapData(
           `/rest/v1/chapchap_posts?on_conflict=id`,
           {
             method: 'POST',
+            /*
+             * `on_conflict=id` only names the conflict target. PostgREST decides
+             * what to do with a conflict from `Prefer: resolution=merge-duplicates`
+             * and otherwise emits a plain INSERT that raises 23505. That made a
+             * retried `createRecord` fail instead of upserting - and a client
+             * that retried after a timeout could leave two rows if the first
+             * write had actually landed. The `id` is the client's rkey (or a
+             * uuid generated once per call), so a retry of the *same* record
+             * now rewrites that row rather than inserting a second one.
+             */
+            headers: {Prefer: 'resolution=merge-duplicates'},
             body: JSON.stringify([
               {
                 id,
@@ -4701,6 +5078,9 @@ export function createChapchapData(
           `/rest/v1/chapchap_post_likes?on_conflict=actor_id,post_id`,
           {
             method: 'POST',
+            // Same PostgREST rule as the posts insert: without this the
+            // composite `on_conflict` is inert and a re-like raises 23505.
+            headers: {Prefer: 'resolution=merge-duplicates'},
             body: JSON.stringify([
               {
                 actor_id: profile.id,
@@ -4751,6 +5131,7 @@ export function createChapchapData(
           `/rest/v1/chapchap_post_reposts?on_conflict=actor_id,post_id`,
           {
             method: 'POST',
+            headers: {Prefer: 'resolution=merge-duplicates'},
             body: JSON.stringify([
               {
                 actor_id: profile.id,
@@ -4795,6 +5176,8 @@ export function createChapchapData(
           `/rest/v1/chapchap_follows?on_conflict=follower_id,followed_id`,
           {
             method: 'POST',
+            // See the posts insert: `on_conflict` alone does not upsert.
+            headers: {Prefer: 'resolution=merge-duplicates'},
             body: JSON.stringify([
               {
                 follower_id: profile.id,
@@ -4949,15 +5332,26 @@ export function createChapchapData(
       accessToken: string,
     ) {
       const profile = await profileForUser(c, accessToken)
-      if (
-        repo &&
-        repo !== didForUser(profile.id) &&
-        repo !== profile.handle &&
-        repo !== 'self'
-      ) {
-        throw new Error('Cannot write to another repository')
-      }
+      /*
+       * A delete normally names the caller's own repo, but the atproto clients
+       * derive `repo` from the record URI - and `@bsky/sdk`'s `deleteFollow`
+       * builds that URI from the *subject's* did (`at://<followed>/app.bsky.graph.follow/<rkey>`).
+       * The follow row is still the caller's own (`follower_id`), so the write is
+       * authorized by the row, not by the repo string. Accepting any repo here is
+       * therefore safe: every branch below filters on the caller's own id, and a
+       * mismatched repo would simply match nothing.
+       *
+       * Rejecting it made Unfollow fail every time with "Cannot write to another
+       * repository", which surfaced as the generic error toast.
+       */
       if (collection === COLLECTIONS.chatDeclaration) {
+        if (
+          repo &&
+          repo !== didForUser(profile.id) &&
+          repo !== profile.handle
+        ) {
+          throw new Error('Cannot write to another repository')
+        }
         if (rkey !== 'self') throw new Error('CHAPCHAP_CHAT_INVALID_REQUEST')
         await request(
           c,
