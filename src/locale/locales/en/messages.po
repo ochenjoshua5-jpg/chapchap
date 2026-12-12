@@ -3046,11 +3046,6 @@ msgstr "Blogging"
 msgid "bloomscrolling booksky"
 msgstr "bloomscrolling booksky"
 
-#: src/components/dialogs/ServerInput.tsx:144
-#: src/components/dialogs/ServerInput.tsx:146
-msgid "Bluesky"
-msgstr ""
-
 #: src/screens/PostThread/components/ThreadItemAnchor.tsx:684
 msgid "Bluesky cannot confirm the authenticity of the claimed date."
 msgstr ""
@@ -3059,13 +3054,8 @@ msgstr ""
 msgid "Bluesky helps friends find each other by creating an encoded digital fingerprint, called a \"hash\", and then looking for matching hashes."
 msgstr ""
 
-#: src/components/dialogs/ServerInput.tsx:214
 #: src/screens/Login/components/HostingProviderDialog.tsx:236
 msgid "Bluesky is an open network where you can choose your hosting provider. If you're a developer, you can host your own server."
-msgstr ""
-
-#: src/components/dialogs/ServerInput.tsx:162
-msgid "Bluesky is an open network where you can choose your own provider. If you're new here, we recommend sticking with the default Bluesky Social option."
 msgstr ""
 
 #: src/components/ProgressGuide/List.tsx:115
@@ -3532,6 +3522,19 @@ msgstr "Changing your password will sign you out. You’ll need to sign in again
 #: src/components/OTAChannelNotice.tsx:207
 msgid "Channel"
 msgstr "Channel"
+
+#: src/components/dialogs/ServerInput.tsx:144
+#: src/components/dialogs/ServerInput.tsx:146
+msgid "ChapChap"
+msgstr "ChapChap"
+
+#: src/components/dialogs/ServerInput.tsx:214
+msgid "ChapChap is an open network where you can choose your hosting provider. If you're a developer, you can host your own server."
+msgstr "ChapChap is an open network where you can choose your hosting provider. If you're a developer, you can host your own server."
+
+#: src/components/dialogs/ServerInput.tsx:162
+msgid "ChapChap is an open network where you can choose your own provider. If you're new here, we recommend sticking with the default ChapChap option."
+msgstr "ChapChap is an open network where you can choose your own provider. If you're new here, we recommend sticking with the default ChapChap option."
 
 #: src/screens/Onboarding/StepFindContactsIntro/index.tsx:43
 msgid "ChapChap is more fun with friends"
