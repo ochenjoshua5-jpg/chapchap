@@ -400,6 +400,18 @@ export class ChapChapSession {
           )
           return jsonResponse(result)
         }
+        case 'app.bsky.feed.getActorLikes': {
+          const {nsid: _nsid, params} = parseXrpcParams(path, init)
+          const result = await this.#engine.getActorLikes(
+            {
+              actor: params.actor as string,
+              limit: params.limit ? Number(params.limit) : 50,
+              cursor: params.cursor as string | undefined,
+            },
+            accessToken,
+          )
+          return jsonResponse(result)
+        }
         case 'app.bsky.feed.getPostThread': {
           const {nsid: _nsid, params} = parseXrpcParams(path, init)
           const result = await this.#engine.getPostThread(

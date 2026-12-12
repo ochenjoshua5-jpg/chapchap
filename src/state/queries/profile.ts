@@ -75,6 +75,7 @@ export function useProfileQuery({
 }) {
   const client = useAppviewClient()
   const {getUnstableProfile} = useUnstableProfileViewCache()
+  const {isSessionReady} = useSession()
   return useQuery<app.bsky.actor.defs.ProfileViewDetailed>({
     // WARNING
     // this staleTime is load-bearing
@@ -92,7 +93,13 @@ export function useProfileQuery({
       if (!did) return
       return getUnstableProfile(did) as app.bsky.actor.defs.ProfileViewDetailed
     },
-    enabled: !!did,
+    /*
+     * Hold the first fetch until the signed-in bundle is live. On cold start the
+     * public client is installed before the stored account resumes, and it
+     * answers data reads with a 401 `AuthenticationRequired` - "Sign in to
+     * continue" to a user who is signed in. See `isSessionReady`.
+     */
+    enabled: !!did && isSessionReady,
   })
 }
 
@@ -104,8 +111,9 @@ export function useProfilesQuery({
   maintainData?: boolean
 }) {
   const client = useAppviewClient()
+  const {isSessionReady} = useSession()
   return useQuery({
-    enabled: handles.length > 0,
+    enabled: handles.length > 0 && isSessionReady,
     staleTime: STALE.MINUTES.FIVE,
     queryKey: profilesQueryKey(handles),
     queryFn: async () => {

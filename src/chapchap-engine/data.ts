@@ -113,8 +113,8 @@ type ChatReactionRow = {
 
 type ChatHiddenRow = {message_id: string}
 
-type LikeRow = {post_id: string; created_at: string}
-type RepostRow = {post_id: string; created_at: string}
+type LikeRow = {post_id: string; actor_id?: string; created_at: string}
+type RepostRow = {post_id: string; actor_id?: string; created_at: string}
 
 type NotificationKind =
   'like' | 'repost' | 'follow' | 'reply' | 'mention' | 'quote'
@@ -240,20 +240,44 @@ function cfg(
   }
 }
 
+/**
+ * Whether a PostgREST/GoTrue answer means *this access token* is no longer
+ * usable, as opposed to the request being refused for some other reason.
+ *
+ * This used to be `status === 401 || <jwt-ish text>`, which misread every 401.
+ * PostgREST also answers 401 for row-level-security refusals and for a policy
+ * that evaluates `auth.uid()` to null, and GoTrue answers 401 for a token it
+ * cannot verify - none of which means the *session* has expired. Treating them
+ * as expiries rotated the refresh token and, when the rotation was rejected
+ * too, destroyed the session of a perfectly signed-in user.
+ *
+ * Only the specific JWT/schema-cache codes count now. The text check stays in
+ * addition to the code check because a proxy in front of PostgREST can rewrite
+ * the body.
+ */
 async function isExpiredTokenResponse(response: Response): Promise<boolean> {
-  if (response.status === 401) return true
+  if (response.status !== 400 && response.status !== 401) return false
+  let body: {
+    code?: string
+    error?: string
+    message?: string
+    msg?: string
+  } = {}
   try {
-    const body = (await response.clone().json()) as {
-      code?: string
-      error?: string
-      message?: string
-      msg?: string
-    }
-    const text = `${body.code ?? ''} ${body.error ?? ''} ${body.message ?? ''} ${body.msg ?? ''}`
-    return /PGRST30[13]|JWT expired|token is expired|invalid JWT/i.test(text)
+    body = (await response.clone().json()) as typeof body
   } catch {
-    return false
+    // A non-JSON body cannot identify an expiry; fall through to the text check
+    // on an empty string, which never matches.
   }
+  const code = `${body.code ?? ''}`
+  // PGRST301/302/303: JWT problems PostgREST reports as such. GoTrue uses
+  // `error_code`-style codes; `bad_jwt` and `session_not_found` both mean the
+  // token is dead, and nothing else in the 401/400 space does.
+  if (/PGRST30[123]|bad_jwt|session_not_found|JWTExpired/i.test(code)) {
+    return true
+  }
+  const text = `${body.code ?? ''} ${body.error ?? ''} ${body.message ?? ''} ${body.msg ?? ''}`
+  return /JWT expired|token is expired|invalid JWT/i.test(text)
 }
 
 async function supabaseFetch(
@@ -995,6 +1019,80 @@ function resolveActor(
     return rows.find(r => didForUser(r.id) === actor)
   }
   return undefined
+}
+
+/**
+ * Look a profile up by handle *or* did, without loading the network.
+ *
+ * `resolveActor` does this against rows a caller already fetched, but the author
+ * feed has no such list - it needs the one actor and nothing else. Asking
+ * PostgREST for `handle=eq.` alone is what made a DID-scoped author feed look
+ * like a missing account.
+ */
+async function profileForIdentifier(
+  c: ReturnType<typeof cfg>,
+  accessToken: string,
+  actor: string,
+): Promise<ProfileRow | undefined> {
+  if (!actor) return undefined
+  if (actor.startsWith('did:')) {
+    /*
+     * DIDs are derived from the profile's uuid (`didForUser`, a hash), so they
+     * cannot be reversed into an id in PostgREST. Read the same network-scoped
+     * list the read paths already use and resolve in memory; it is one query,
+     * the same one `getProfile` makes.
+     */
+    try {
+      const {rows} = await networkProfiles(c, accessToken)
+      return resolveActor(actor, rows)
+    } catch {
+      return undefined
+    }
+  }
+  const rows = await request<ProfileRow[]>(
+    c,
+    `/rest/v1/chapchap_profiles?select=*&handle=eq.${encodeURIComponent(actor)}&limit=1`,
+    {},
+    accessToken,
+  )
+  return rows?.[0]
+}
+
+/**
+ * Whether a stored post carries an image embed - what the Media tab shows.
+ *
+ * The canonical record is the source of truth (the `record` column keeps the
+ * full post), so this reads it rather than trusting a denormalised flag that
+ * does not exist. Only `app.bsky.embed.images` counts: that is the input shape
+ * the composer writes and the one `embedViewFor` turns into the `#view` the
+ * client renders. Matching on the prefix would also count a stored view, which
+ * the viewer returns no embed for.
+ */
+function hasImageEmbed(row: PostRow): boolean {
+  const record = row.record as
+    {embed?: {$type?: string; images?: unknown[]}} | null | undefined
+  const embed = record?.embed
+  if (!embed || embed.$type !== 'app.bsky.embed.images') return false
+  return Array.isArray(embed.images) && embed.images.length > 0
+}
+
+/**
+ * Whether a post belongs on `posts_and_author_threads`: top-level posts, plus
+ * replies that continue a thread the author started.
+ *
+ * `root_id` is the id of the thread's first post (see `replyIds`), so a reply is
+ * the author's own thread when its root is one of *this* author's posts. The
+ * caller passes the set of the author's post ids it has already seen, and the
+ * walk adds roots as it goes, which is what lets a self-thread of several
+ * generations stay together on the tab.
+ *
+ * A reply whose root is not in the set belongs to somebody else's thread and is
+ * left to the Replies tab.
+ */
+function isAuthorThreadPost(row: PostRow, authorPostIds: Set<string>): boolean {
+  if (!row.reply_to_id) return true
+  if (!row.root_id) return false
+  return authorPostIds.has(row.root_id)
 }
 
 /** Whether `follower` follows `followed`. */
@@ -4166,38 +4264,222 @@ export function createChapchapData(
       },
       accessToken: string,
     ) {
+      /*
+       * `actor` is an "at-identifier": the profile screen passes the account's
+       * DID (`author|${profile.did}|...`), while other callers pass a handle.
+       *
+       * This used to query `handle=eq.${actor}` only. A DID therefore matched no
+       * row, the method threw `Actor not found`, and because the screen had
+       * already rendered the header from `getProfile` - which resolves either
+       * form - the failure only showed up as permanently empty Posts, Replies,
+       * Media and Likes tabs. Resolve both forms here, the way `getProfile`
+       * does.
+       */
       const viewer = await viewerFor(c, accessToken)
       const viewerDid = didForUser(viewer.userId)
       // A guest has no posts of its own, so its author feed is simply empty
       // rather than an "actor not found" error.
       if (viewer.isGuest && (actor === GUEST_HANDLE || actor === viewerDid))
         return {feed: [], cursor: undefined}
-      const rows = await request<ProfileRow[]>(
+      const target = await profileForIdentifier(c, accessToken, actor)
+      if (!target) throw new Error('Actor not found')
+
+      let query = `/rest/v1/chapchap_posts?select=*&author_id=eq.${encodeURIComponent(target.id)}&order=created_at.desc&limit=${limit}`
+      /*
+       * `filter` follows the lexicon's `getAuthorFeed` enum:
+       *
+       * - `posts_with_replies`     posts and replies (the default)
+       * - `posts_no_replies`       top-level posts only
+       * - `posts_and_replies_only` replies only - the Replies tab
+       * - `posts_with_media`       posts with an image embed - the Media tab
+       * - `posts_and_author_threads` posts plus the author's own thread replies
+       * - `posts_with_video`       posts with a video embed, which this build
+       *                            never produces; answered as empty rather than
+       *                            as every post, which is what treating it as an
+       *                            unknown filter did
+       *
+       * The distinction only exists at this level for the two that a column can
+       * answer (`no_replies` / `and_replies_only`). The embed-based ones need the
+       * record, so they are filtered after the read - but paged *before* it, so a
+       * page is not silently emptied by post-filtering.
+       */
+      if (filter === 'posts_no_replies') {
+        query += `&reply_to_id=is.null&root_id=is.null`
+      } else if (filter === 'posts_and_replies_only') {
+        query += `&reply_to_id=not.is.null`
+      } else if (filter === 'posts_with_video') {
+        // No video upload path exists in this build; the tab is hidden, but a
+        // direct call must not read as "every post".
+        return {feed: [], cursor: undefined}
+      }
+      if (cursor) query += `&created_at=lt.${encodeURIComponent(cursor)}`
+
+      const wantsMedia = filter === 'posts_with_media'
+      const wantsAuthorThreads = filter === 'posts_and_author_threads'
+      /*
+       * Roots of threads the author started, grown as pages are read. Seeded with
+       * every id seen so a post that is its own root qualifies immediately.
+       */
+      const authorPostIds = new Set<string>()
+      /*
+       * Over-fetch when the filter is applied in memory: filtering after the
+       * page was cut can return zero rows for a page that has matches further
+       * down, which is what an "empty but loading" tab looks like. Ask for a
+       * page big enough to fill the requested one in the common case, and let
+       * the cursor walk backwards through `created_at`.
+       */
+      const pageSize =
+        wantsMedia || wantsAuthorThreads
+          ? Math.min(Math.max(limit, 1) * 4, 200)
+          : limit
+      const fetchQuery = query.replace(`limit=${limit}`, `limit=${pageSize}`)
+      const ctx = await viewerReactions(c, viewer, accessToken, viewerDid)
+      const feed: app.bsky.feed.defs.FeedViewPost[] = []
+      let posts: PostRow[] | undefined
+      let lastCreatedAt: string | undefined
+      /*
+       * Walk pages until the requested count is filled or the author's posts run
+       * out. Bounded so a pathological filter cannot loop forever.
+       */
+      for (let page = 0; page < 10; page++) {
+        posts = await request<PostRow[]>(
+          c,
+          page === 0
+            ? fetchQuery
+            : `${fetchQuery}&created_at=lt.${encodeURIComponent(lastCreatedAt ?? '')}`,
+          {},
+          accessToken,
+        )
+        const rows = posts || []
+        if (!rows.length) break
+        lastCreatedAt = rows[rows.length - 1]?.created_at
+        for (const row of rows) {
+          if (wantsAuthorThreads) authorPostIds.add(row.id)
+          if (feed.length >= limit) break
+          if (wantsMedia && !hasImageEmbed(row)) continue
+          if (wantsAuthorThreads && !isAuthorThreadPost(row, authorPostIds)) {
+            continue
+          }
+          feed.push({post: await postView(c, row, target, ctx, accessToken)})
+        }
+        if (feed.length >= limit || rows.length < pageSize) break
+        if (!lastCreatedAt) break
+      }
+      /*
+       * The cursor is the `created_at` of the oldest row already returned, so the
+       * next page continues strictly older. It is only emitted when the feed can
+       * still grow - either the requested page filled up, or the source page did
+       * and there may be more behind it. An exhausted read returns no cursor,
+       * which is what stops the caller paging through an empty tail forever.
+       */
+      const sourceExhausted = !posts || posts.length < pageSize
+      const more = feed.length >= limit || !sourceExhausted
+      const cursorOut = more && lastCreatedAt ? lastCreatedAt : undefined
+      return {
+        feed,
+        cursor: cursorOut,
+      }
+    },
+
+    /**
+     * `app.bsky.feed.getActorLikes` - the posts an actor liked, newest like
+     * first, as a feed of `FeedViewPost`s.
+     *
+     * The Likes tab used to answer 501 `MethodNotImplemented`, so it showed its
+     * skeleton and then stayed empty forever. There is no "liked by actor" view
+     * in PostgREST without a join, so this reads the like rows and then the posts
+     * they point at, in the same order.
+     *
+     * Scoping: the like rows are read through RLS, and the posts are read with
+     * the same viewer token every other read uses, so a like on a post outside
+     * the caller's network simply drops out at the second read. That keeps the
+     * tab consistent with the rest of the app rather than leaking a post the feed
+     * would refuse to show.
+     *
+     * Guests have no likes of their own and cannot have any; like the author
+     * feed, that is an empty page rather than an error. Another actor's likes are
+     * readable exactly when RLS lets their like rows be read.
+     */
+    async getActorLikes(
+      {
+        actor,
+        limit = 50,
+        cursor,
+      }: {actor: string; limit?: number; cursor?: string},
+      accessToken: string,
+    ) {
+      const viewer = await viewerFor(c, accessToken)
+      const viewerDid = didForUser(viewer.userId)
+      if (viewer.isGuest && (actor === GUEST_HANDLE || actor === viewerDid)) {
+        return {feed: [] as app.bsky.feed.defs.FeedViewPost[]}
+      }
+      const target = await profileForIdentifier(c, accessToken, actor)
+      if (!target) throw new Error('Actor not found')
+
+      /*
+       * Newest like first. `created_at` is the like time, which is the order the
+       * tab is meant to show; the post's own timestamp is unrelated.
+       */
+      let likeQuery = `/rest/v1/chapchap_post_likes?select=post_id,created_at&actor_id=eq.${encodeURIComponent(
+        target.id,
+      )}&order=created_at.desc&limit=${limit}`
+      if (cursor) {
+        likeQuery += `&created_at=lt.${encodeURIComponent(cursor)}`
+      }
+      const likes = await request<{post_id: string; created_at: string}[]>(
         c,
-        `/rest/v1/chapchap_profiles?select=*&handle=eq.${encodeURIComponent(actor)}&limit=1`,
+        likeQuery,
         {},
         accessToken,
       )
-      if (!rows?.[0]) throw new Error('Actor not found')
-      const target = rows[0]
-      const targetDid = didForUser(target.id)
-      let query = `/rest/v1/chapchap_posts?select=*&author_id=eq.${encodeURIComponent(target.id)}&order=created_at.desc&limit=${limit}`
-      if (filter === 'posts_no_replies')
-        query += `&reply_to_id=is.null&root_id=is.null`
-      else if (filter === 'posts_and_replies_only')
-        query += `&reply_to_id=not.is.null`
-      if (cursor) query += `&created_at=lt.${encodeURIComponent(cursor)}`
-      const posts = await request<PostRow[]>(c, query, {}, accessToken)
+      const ordered = likes || []
+      if (!ordered.length) {
+        return {feed: [] as app.bsky.feed.defs.FeedViewPost[]}
+      }
+
+      const postIds = Array.from(
+        new Set(ordered.map(row => row.post_id).filter(Boolean)),
+      )
+      const posts = await request<PostRow[]>(
+        c,
+        `/rest/v1/chapchap_posts?select=*&id=in.(${postIds
+          .map(encodeURIComponent)
+          .join(',')})`,
+        {},
+        accessToken,
+      )
+      const byPost = new Map((posts || []).map(row => [row.id, row]))
+      const authorIds = Array.from(
+        new Set((posts || []).map(row => row.author_id)),
+      )
+      const authors = authorIds.length
+        ? await request<ProfileRow[]>(
+            c,
+            `/rest/v1/chapchap_profiles?select=*&id=in.(${authorIds
+              .map(encodeURIComponent)
+              .join(',')})`,
+            {},
+            accessToken,
+          )
+        : []
+      const byAuthor = new Map((authors || []).map(row => [row.id, row]))
       const ctx = await viewerReactions(c, viewer, accessToken, viewerDid)
+
       const feed: app.bsky.feed.defs.FeedViewPost[] = []
-      for (const row of posts || []) {
-        feed.push({post: await postView(c, row, target, ctx, accessToken)})
+      for (const like of ordered) {
+        const row = byPost.get(like.post_id)
+        const author = row ? byAuthor.get(row.author_id) : undefined
+        // A post the viewer may not read drops out here rather than rendering as
+        // a hole; the like still counts toward the page so the cursor stays
+        // aligned with the like rows.
+        if (!row || !author) continue
+        feed.push({post: await postView(c, row, author, ctx, accessToken)})
       }
       return {
         feed,
         cursor:
-          posts.length === limit
-            ? (posts[posts.length - 1]?.created_at ?? undefined)
+          ordered.length === limit
+            ? (ordered[ordered.length - 1]?.created_at ?? undefined)
             : undefined,
       }
     },

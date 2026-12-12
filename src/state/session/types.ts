@@ -11,6 +11,20 @@ export type SessionStateContext = {
   currentAccount: SessionAccount | undefined
   hasSession: boolean
   /**
+   * True once the session for `currentAccount` is actually usable: either the
+   * app has no stored account (so the public bundle is the right one), or the
+   * stored account's session has finished resuming.
+   *
+   * Cold start installs the *public* bundle before it resumes the stored
+   * account, so for the first moments of launch `hasSession` is false while
+   * `accounts` is not empty. Queries that fired there were answered by the
+   * logged-out client with a 401 `AuthenticationRequired`, which the UI renders
+   * as "Sign in to continue" - for a user who is signed in. Query hooks gate
+   * their `enabled` flag on this so they stay idle until the bundle matches the
+   * account, and then run exactly once against the real session.
+   */
+  isSessionReady: boolean
+  /**
    * True for a read-only guest session: an anonymous Supabase user with no
    * school profile. Screens use it to hide write surfaces.
    */

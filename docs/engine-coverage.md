@@ -31,6 +31,8 @@ view and edit my profile → notifications → search people in my school → si
 | Thread view | `app.bsky.feed.getPostThread` | yes | `chapchap_posts` |
 | Who liked / reposted | `app.bsky.feed.getLikes`, `getRepostedBy` | yes | `chapchap_post_likes`, `chapchap_post_reposts` |
 | Profile view | `app.bsky.actor.getProfile`, `getProfiles` | yes | detailed profile views, school labels, avatar/banner blobs, and RLS-scoped counts |
+| Profile tabs (Posts / Replies / Media) | `app.bsky.feed.getAuthorFeed` | yes | `chapchap_posts`, filtered by the lexicon's `filter` value; the actor may be a handle **or** a did, which is what every tab passes |
+| Profile tab (Likes) | `app.bsky.feed.getActorLikes` | yes | `chapchap_post_likes` joined to `chapchap_posts`, network-scoped, newest like first |
 | Followers / following lists | `app.bsky.graph.getFollowers`, `getFollows` | yes | `chapchap_follows` |
 | Edit profile | `com.atproto.repo.getRecord` / `putRecord` (`app.bsky.actor.profile`) | yes | `chapchap_profiles.display_name` / `description` / `avatar_path` / `banner_path` |
 | Notifications | `app.bsky.notification.listNotifications`, `getUnreadCount`, `updateSeen` | yes | `chapchap_notifications` |
@@ -82,6 +84,83 @@ or generic (`application/octet-stream`, `*/*`, empty), it is sniffed from the
 first bytes - JPEG, PNG, WebP, or GIF - because the engine rebuilds the image as
 a `data:` URL from that string and a wrong type renders as nothing.
 
+## 1b. The author feed and the profile tabs
+
+Every profile tab is one `getAuthorFeed` call whose descriptor is built from the
+account's **did**, not its handle:
+
+```text
+author|${profile.did}|posts_and_author_threads   Posts
+author|${profile.did}|posts_and_replies_only    Replies
+author|${profile.did}|posts_with_media          Media
+likes|${profile.did}                             Likes -> getActorLikes
+```
+
+Two things used to break this, and both looked like "the tab is empty" rather
+than like an error:
+
+1. **The actor was only matched by handle.** `getAuthorFeed` queried
+   `handle=eq.${actor}`, so a did matched nothing and the method threw
+   `Actor not found`. `getProfile` resolves handle *or* did, which is why the
+   header rendered correctly while every tab below it stayed empty. Actor
+   resolution now goes through `profileForIdentifier`, the same rule the rest of
+   the engine uses.
+2. **Three of the six lexicon filters were not implemented.**
+   `posts_with_media`, `posts_and_author_threads` and `posts_with_video` fell
+   through to the unfiltered query. The first two are now applied - by the
+   record for media, by `root_id` for author threads - and `posts_with_video` is
+   an explicit empty page for a build with no video upload path.
+
+The two embed-based filters are applied after the read, so the read is widened
+(`limit × 4`, capped at 200) and walked with the cursor until the requested page
+fills or the author's posts run out. That is what keeps the Media tab from
+returning a page of non-media posts and looking permanently empty. The cursor is
+the `created_at` of the oldest row returned, and is omitted when the source is
+exhausted so a caller does not page through an empty tail forever.
+
+`getActorLikes` reads the like rows newest-first, then the posts they point at,
+then their authors. A post the viewer's RLS will not return drops out of the
+feed rather than rendering as a hole, which keeps the Likes tab consistent with
+what every other read shows.
+
+## 1c. A signed-in user must never be told to sign in
+
+The profile screen's full-screen "Sign in to continue" (with Retry) came from
+three separate places, each of which is now closed:
+
+**Cold start ran data queries against the logged-out client.** `getInitialState`
+installs the *public* bundle and only then resumes the stored account, so for the
+first moments of launch an account is persisted while `appviewClient` is still
+the public one. That client answers every data nsid with
+`401 AuthenticationRequired` by design. Queries that fired in that window put the
+error on screen, and Retry worked because by then the session existed.
+`SessionStateContext` now carries `isSessionReady`, and the profile, profiles and
+post-feed queries gate `enabled` on it, so they run once - against the real
+session. With nothing stored the flag is true from the first render, so a genuine
+browse is unaffected.
+
+**Every 401 was read as "the access token expired".** `isExpiredTokenResponse`
+returned true for any 401. PostgREST also answers 401 for an RLS refusal and for a
+policy that evaluates `auth.uid()` to null, and those are not expiries: treating
+them as such rotated the refresh token and, when the rotation was rejected too,
+destroyed a live session. Only the JWT/schema-cache codes count now
+(`PGRST301`/`302`/`303`, `bad_jwt`, `session_not_found`, `JWTExpired`, plus the
+historical text forms).
+
+**Nothing retried after a refresh.** `supabaseFetch` now retries the original
+request once with the token the refresh produced, and only reports
+`ExpiredToken` when *that* also comes back expired. Refresh itself was already
+single-flight; a test pins it so parallel profile reads cannot invalidate each
+other's token.
+
+Chat prefetches were the fourth contributor, and are the reason this could appear
+on a non-chat screen. `chat.bsky.convo.getConvoAvailability` is called by the
+profile header's message button, and `chat.bsky.actor.getStatus` by the chat
+screens' shared hook. Both are now gated on
+`isChapchapSurfaceEnabled('messages')` as well as `hasSession`, so while messages
+are a deferred surface they are silent no-ops instead of requests that can fail.
+`useUnreadCountsQuery` already worked this way.
+
 ## 2. Implemented methods (complete list)
 
 Authenticated XRPC, implemented in `data.ts` and routed in
@@ -89,7 +168,8 @@ Authenticated XRPC, implemented in `data.ts` and routed in
 
 `app.bsky.actor.getProfile`, `getProfiles`, `searchActors`,
 `searchActorsTypeahead`, `getPreferences`, `putPreferences`;
-`app.bsky.feed.getTimeline`, `getFeed`, `getAuthorFeed`, `getPosts`,
+`app.bsky.feed.getTimeline`, `getFeed`, `getAuthorFeed`, `getActorLikes`,
+`getPosts`,
 `getPostThread`, `getLikes`, `getRepostedBy`, `getFeedGenerators`;
 `app.bsky.graph.getFollows`, `getFollowers`;
 `app.bsky.notification.listNotifications`, `getUnreadCount`, `updateSeen`,
@@ -186,6 +266,13 @@ client bug.
   from Edit Profile take the same path. 6 tests.
 - `src/chapchap-engine/notification-preferences.test.ts` — defaults, the partial
   update merge, chat shapes, and the guest read-only case.
+- `src/chapchap-engine/profile-tabs.test.ts` — the profile tabs through the real
+  `fetchHandler`: did-vs-handle actors, each of the six `filter` values, cursor
+  paging without repeats, `getActorLikes` for own and other actors, and counts
+  coming from the database. 12 tests.
+- `src/chapchap-engine/session-resilience.test.ts` — retry-after-refresh, an RLS
+  401 *not* destroying the session, a transient refresh failure staying
+  recoverable, and single-flight refresh under concurrency. 4 tests.
 - `src/chapchap-engine/data.test.ts` — pre-existing coverage of posts, likes,
   reposts, follows, preferences, guests.
 - `src/lib/api/post-support.test.ts` — which composer drafts the engine accepts.

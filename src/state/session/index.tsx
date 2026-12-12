@@ -63,6 +63,8 @@ const StateContext = createContext<SessionStateContext>({
   accounts: [],
   currentAccount: undefined,
   hasSession: false,
+  // Nothing stored means nothing is pending, so a bare tree is ready.
+  isSessionReady: true,
   isGuest: false,
 })
 StateContext.displayName = 'SessionStateContext'
@@ -137,6 +139,30 @@ export function Provider({children}: React.PropsWithChildren<{}>) {
   const [store] = useState(() => new SessionStore())
   const state = useSyncExternalStore(store.subscribe, store.getState)
   const onboardingDispatch = useOnboardingDispatch()
+  /*
+   * Cold start installs the public bundle and resumes the stored account
+   * afterwards, so there is a window where an account is persisted but its
+   * session is not live yet. Data queries that ran in that window were answered
+   * by the logged-out client with a 401 `AuthenticationRequired`, which renders
+   * as "Sign in to continue" to a user who is in fact signed in.
+   *
+   * `resumeAttempt` records the account a resume is in flight for, so the
+   * context can hold `isSessionReady` false until the bundle catches up. It is
+   * keyed by did: a failed resume for one account must not keep a later one
+   * waiting, and `resumeSession` clears it in a `finally`.
+   */
+  const [resumeAttempt, setResumeAttempt] = useState<{
+    did: string
+  } | null>(null)
+  /*
+   * How a resume ended is what decides whether waiting is still reasonable.
+   * A resume that settles without installing a bundle means the stored tokens
+   * were unusable (the reducer removes the account) or the network failed; in
+   * both cases queries must not stay disabled forever.
+   */
+  const [resumeSettled, setResumeSettled] = useState<{
+    did: string
+  } | null>(null)
 
   // Refresh-token generations that have already failed during expiry rescue.
   const failedExpiryTokensRef = useRef<Map<string, Set<string>>>(new Map())
@@ -454,6 +480,8 @@ export function Provider({children}: React.PropsWithChildren<{}>) {
         account: redactAccount(storedAccount),
       })
       const signal = cancelPendingTask()
+      const resumedDid = storedAccount.did
+      setResumeAttempt({did: resumedDid})
       let resumed: Awaited<ReturnType<typeof createSessionBundleAndResume>>
       try {
         resumed = await createSessionBundleAndResume(
@@ -468,6 +496,16 @@ export function Provider({children}: React.PropsWithChildren<{}>) {
           })
         }
         throw error
+      } finally {
+        /*
+         * Clear unconditionally, including for a superseded or failed resume:
+         * the flag means "a resume is in flight for this account", and leaving
+         * it set would keep every query disabled forever.
+         */
+        setResumeAttempt(current =>
+          current?.did === resumedDid ? null : current,
+        )
+        setResumeSettled({did: resumedDid})
       }
       const {bundle, account} = resumed
 
@@ -703,6 +741,44 @@ export function Provider({children}: React.PropsWithChildren<{}>) {
     })
   }, [store, state, resumeSession, onSessionChange, cancelPendingTask])
 
+  /*
+   * True when the installed bundle can answer data requests for the account the
+   * app intends to be signed in as.
+   *
+   * - No stored account: the public bundle is correct, nothing is pending.
+   * - A bundle is already live for the current did: ready.
+   * - An account is stored but the bundle is still the public one (cold start,
+   *   account switch): not ready, so queries wait instead of being answered by
+   *   the logged-out client.
+   */
+  const isSessionReady = useMemo(() => {
+    // A bundle is live: it is the right client for the current account.
+    if (state.currentBundleState.did) return true
+    // Nothing stored: the public bundle is the intended one, not a placeholder.
+    if (!state.accounts.length) return true
+    /*
+     * An account is stored, but only the public bundle exists. That is either
+     * the moment before its resume starts (cold start, right after a switch) or
+     * the resume itself - in both cases a data read here would be answered by
+     * the logged-out client, so hold the query.
+     */
+    if (!resumeAttempt) {
+      const intendedDid = state.accounts[0]?.did
+      /*
+       * Recovery: the resume already ran and produced no bundle, so the stored
+       * tokens are unusable or the network failed. Stop waiting - the reducer
+       * has logged the account out, or the retry affordance takes over.
+       */
+      return !!resumeSettled && resumeSettled.did === intendedDid
+    }
+    return false
+  }, [
+    state.currentBundleState.did,
+    state.accounts,
+    resumeAttempt,
+    resumeSettled,
+  ])
+
   const stateContext = useMemo(
     () => ({
       accounts: state.accounts,
@@ -710,6 +786,7 @@ export function Provider({children}: React.PropsWithChildren<{}>) {
         a => a.did === state.currentBundleState.did,
       ),
       hasSession: !!state.currentBundleState.did,
+      isSessionReady,
       /*
        * A guest is recognised by the display handle, because that is the only
        * trace an anonymous user leaves in a persisted account: it has no
@@ -719,7 +796,7 @@ export function Provider({children}: React.PropsWithChildren<{}>) {
         state.accounts.find(a => a.did === state.currentBundleState.did)
           ?.handle === GUEST_HANDLE,
     }),
-    [state],
+    [state, isSessionReady],
   )
 
   const api = useMemo(
