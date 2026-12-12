@@ -225,7 +225,10 @@ describe('useFeedFeedback', () => {
 
 describe('useFeedFeedbackCore', () => {
   it('sends publication clicks and unspecced feedback to the first-party publication feed', () => {
-    const publications = feed(CHAPCHAP_SCHOOL_FEED_URI, 'did:web:discover.bsky.app')
+    const publications = feed(
+      CHAPCHAP_SCHOOL_FEED_URI,
+      'did:web:discover.bsky.app',
+    )
     const {result} = renderHook(() =>
       useFeedFeedbackCore({
         feedUri: publications.uri,

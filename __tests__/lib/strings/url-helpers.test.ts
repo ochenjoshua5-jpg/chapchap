@@ -34,7 +34,11 @@ describe('linkRequiresWarning', () => {
     ['http://site.pages.dev', 'site.pages', true],
     ['http://site.pages', 'site.pages.dev', true],
     // this deployment's own domain is trusted, so its links need no warning
-    ['http://chapchap.app/profile/bob.test/post/3kbeuduu7m22v', 'my post', false],
+    [
+      'http://chapchap.app/profile/bob.test/post/3kbeuduu7m22v',
+      'my post',
+      false,
+    ],
     [
       'https://chapchap.app/profile/bob.test/post/3kbeuduu7m22v',
       'my post',
@@ -86,11 +90,7 @@ describe('linkRequiresWarning', () => {
     ['/profile', 'Username', false],
     ['#', 'Show More', false],
     ['https://docs.chapchap.app', 'https://docs.chapchap.app', false],
-    [
-      'https://chapchap.app/compose/intent?text=test',
-      'Compose a post',
-      false,
-    ],
+    ['https://chapchap.app/compose/intent?text=test', 'Compose a post', false],
     // an external host is never treated as internal content
     ['https://bsky.app/compose/intent?text=test', 'Compose a post', true],
   ]

@@ -319,8 +319,7 @@ let PostFeed = ({
    * needs the trending splice to exist at all; with the surface off there are no
    * video rows to lay out, so the grid stays collapsed.
    */
-  const areVideoFeedsEnabled =
-    IS_NATIVE && isChapchapSurfaceEnabled('video')
+  const areVideoFeedsEnabled = IS_NATIVE && isChapchapSurfaceEnabled('video')
 
   /*
    * The trending topics, suggested-account and video interstitials are Bluesky

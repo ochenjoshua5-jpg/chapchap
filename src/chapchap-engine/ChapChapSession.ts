@@ -17,6 +17,7 @@ import {signInAsGuest} from './auth-client'
 import {jsonResponse, SessionTokenError} from './http'
 import {GUEST_READ_ONLY_MESSAGE} from './guest'
 import {NO_RESTRICTIONS_AGE_ASSURANCE_CONFIG} from '#/ageAssurance/const'
+import {type app, type chat} from '#/lexicons'
 
 // Fake JWT so `isSignupQueued` (jwt-decode based) returns false without
 // throwing on ChapChap's non-JWT access tokens.
@@ -604,6 +605,76 @@ export class ChapChapSession {
             accessToken,
           )
           return jsonResponse({})
+        }
+        /*
+         * Notification preferences. Upstream keeps the app preferences on the
+         * appview and the chat ones on the chat service; both are answered from
+         * the engine's own per-account row so the settings screen resolves
+         * instead of showing "Failed to load notification settings".
+         *
+         * `putPreferencesV2` and the chat `putPreferences` both accept a partial
+         * body and return the resulting preferences, which is what the client
+         * caches. Guests are answered with defaults on read and refused on
+         * write, keeping their settings read-only.
+         */
+        case 'app.bsky.notification.getPreferences': {
+          return jsonResponse(
+            await this.#engine.getNotificationPreferences(accessToken),
+          )
+        }
+        case 'app.bsky.notification.putPreferencesV2': {
+          const {params} = parseXrpcParams(path, init)
+          const update =
+            params as Partial<app.bsky.notification.defs.Preferences>
+          return jsonResponse(
+            await this.#engine.putNotificationPreferences(accessToken, update),
+          )
+        }
+        case 'chat.bsky.notification.getPreferences': {
+          return jsonResponse(
+            await this.#engine.getChatNotificationPreferences(accessToken),
+          )
+        }
+        case 'chat.bsky.notification.putPreferences': {
+          const {params} = parseXrpcParams(path, init)
+          const update =
+            params as Partial<chat.bsky.notification.defs.Preferences>
+          return jsonResponse(
+            await this.#engine.putChatNotificationPreferences(
+              accessToken,
+              update,
+            ),
+          )
+        }
+        /*
+         * Activity subscriptions have no table: there is no activity feed to
+         * subscribe to. An empty list is a valid answer, so the "Activity from
+         * others" screen shows its empty state instead of an error.
+         */
+        case 'app.bsky.notification.listActivitySubscriptions': {
+          const {params} = parseXrpcParams(path, init)
+          return jsonResponse(
+            await this.#engine.listActivitySubscriptions(
+              {
+                limit: params.limit ? Number(params.limit) : undefined,
+                cursor: params.cursor as string | undefined,
+              },
+              accessToken,
+            ),
+          )
+        }
+        case 'app.bsky.notification.putActivitySubscription': {
+          const {params} = parseXrpcParams(path, init)
+          return jsonResponse(
+            await this.#engine.putActivitySubscription(
+              {
+                subject: params.subject as string,
+                activitySubscription:
+                  params.activitySubscription as app.bsky.notification.defs.ActivitySubscription,
+              },
+              accessToken,
+            ),
+          )
         }
         case 'app.bsky.notification.registerPush': {
           // ChapChap has no push courier. Upstream returns

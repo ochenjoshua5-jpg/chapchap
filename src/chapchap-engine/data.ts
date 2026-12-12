@@ -22,6 +22,12 @@ import {
 } from './feeds'
 import {didForUser} from './auth'
 import {GUEST_HANDLE, GUEST_READ_ONLY_MESSAGE} from './guest'
+import {
+  defaultAppNotificationPreferences,
+  defaultChatNotificationPreferences,
+  mergeAppNotificationPreferences,
+  mergeChatNotificationPreferences,
+} from './notification-preferences'
 import {SessionTokenError} from './http'
 
 type ProfileRow = {
@@ -123,6 +129,11 @@ type NotificationRow = {
   reason_subject: string | null
   created_at: string
   read_at: string | null
+}
+
+type NotificationPreferencesRow = {
+  app_preferences?: unknown
+  chat_preferences?: unknown
 }
 
 const NOTIFICATION_KINDS = new Set<NotificationKind>([
@@ -3763,6 +3774,180 @@ export function createChapchapData(
         accessToken,
       )
       return {}
+    },
+
+    /**
+     * Read this account's notification preferences.
+     *
+     * Guests have no profile row and therefore no stored copy: they are answered
+     * with the defaults, which is what makes their settings screen render
+     * normally and read-only (every write is refused below).
+     */
+    async getNotificationPreferences(accessToken: string): Promise<{
+      preferences: app.bsky.notification.defs.Preferences
+    }> {
+      const viewer = await viewerFor(c, accessToken)
+      if (!viewer.profile) {
+        return {preferences: defaultAppNotificationPreferences()}
+      }
+      const rows = await request<NotificationPreferencesRow[]>(
+        c,
+        `/rest/v1/chapchap_notification_preferences?select=app_preferences&profile_id=eq.${encodeURIComponent(viewer.profile.id)}&limit=1`,
+        {},
+        accessToken,
+      )
+      return {
+        preferences: mergeAppNotificationPreferences(
+          (rows?.[0]?.app_preferences ??
+            {}) as Partial<app.bsky.notification.defs.Preferences>,
+          {},
+        ),
+      }
+    },
+
+    /**
+     * Apply a partial update to the app notification preferences.
+     *
+     * `putPreferencesV2` sends only the fields the user touched, so the stored
+     * object is merged rather than replaced. The row is created on first write;
+     * the upsert header is the same one `putPreferences` needs for the same
+     * reason (see the note there).
+     */
+    async putNotificationPreferences(
+      accessToken: string,
+      update: Partial<app.bsky.notification.defs.Preferences>,
+    ): Promise<{preferences: app.bsky.notification.defs.Preferences}> {
+      const viewer = await viewerFor(c, accessToken)
+      if (!viewer.profile) {
+        // Guest writes are refused by RLS; fail here with the guest wording so
+        // the caller shows a legible message instead of a bare 500.
+        throw new Error(GUEST_READ_ONLY_MESSAGE)
+      }
+      const existing = await request<NotificationPreferencesRow[]>(
+        c,
+        `/rest/v1/chapchap_notification_preferences?select=app_preferences&profile_id=eq.${encodeURIComponent(viewer.profile.id)}&limit=1`,
+        {},
+        accessToken,
+      )
+      const merged = mergeAppNotificationPreferences(
+        (existing?.[0]?.app_preferences ??
+          {}) as Partial<app.bsky.notification.defs.Preferences>,
+        update,
+      )
+      await request(
+        c,
+        '/rest/v1/chapchap_notification_preferences?on_conflict=profile_id',
+        {
+          method: 'POST',
+          headers: {Prefer: 'resolution=merge-duplicates'},
+          body: JSON.stringify([
+            {
+              profile_id: viewer.profile.id,
+              app_preferences: merged,
+              updated_at: toDatetimeString(new Date()),
+            },
+          ]),
+        },
+        accessToken,
+      )
+      return {preferences: merged}
+    },
+
+    /** Read this account's chat notification preferences (defaults for guests). */
+    async getChatNotificationPreferences(accessToken: string): Promise<{
+      preferences: chat.bsky.notification.defs.Preferences
+    }> {
+      const viewer = await viewerFor(c, accessToken)
+      if (!viewer.profile) {
+        return {preferences: defaultChatNotificationPreferences()}
+      }
+      const rows = await request<NotificationPreferencesRow[]>(
+        c,
+        `/rest/v1/chapchap_notification_preferences?select=chat_preferences&profile_id=eq.${encodeURIComponent(viewer.profile.id)}&limit=1`,
+        {},
+        accessToken,
+      )
+      return {
+        preferences: mergeChatNotificationPreferences(
+          (rows?.[0]?.chat_preferences ??
+            {}) as Partial<chat.bsky.notification.defs.Preferences>,
+          {},
+        ),
+      }
+    },
+
+    /** Apply a partial update to the chat notification preferences. */
+    async putChatNotificationPreferences(
+      accessToken: string,
+      update: Partial<chat.bsky.notification.defs.Preferences>,
+    ): Promise<{preferences: chat.bsky.notification.defs.Preferences}> {
+      const viewer = await viewerFor(c, accessToken)
+      if (!viewer.profile) {
+        throw new Error(GUEST_READ_ONLY_MESSAGE)
+      }
+      const existing = await request<NotificationPreferencesRow[]>(
+        c,
+        `/rest/v1/chapchap_notification_preferences?select=chat_preferences&profile_id=eq.${encodeURIComponent(viewer.profile.id)}&limit=1`,
+        {},
+        accessToken,
+      )
+      const merged = mergeChatNotificationPreferences(
+        (existing?.[0]?.chat_preferences ??
+          {}) as Partial<chat.bsky.notification.defs.Preferences>,
+        update,
+      )
+      await request(
+        c,
+        '/rest/v1/chapchap_notification_preferences?on_conflict=profile_id',
+        {
+          method: 'POST',
+          headers: {Prefer: 'resolution=merge-duplicates'},
+          body: JSON.stringify([
+            {
+              profile_id: viewer.profile.id,
+              chat_preferences: merged,
+              updated_at: toDatetimeString(new Date()),
+            },
+          ]),
+        },
+        accessToken,
+      )
+      return {preferences: merged}
+    },
+
+    /**
+     * Activity subscriptions ("posts and replies from this account").
+     *
+     * There is no subscription table: the engine has no activity feed to
+     * subscribe to, so an empty list is the truthful answer and the screen
+     * renders its normal empty state.
+     */
+    async listActivitySubscriptions(
+      _params: {limit?: number; cursor?: string},
+      _accessToken: string,
+    ): Promise<{
+      subscriptions: app.bsky.actor.defs.ProfileView[]
+      cursor?: string
+    }> {
+      return {subscriptions: []}
+    },
+
+    /**
+     * Activity subscriptions are not stored, so subscribing is a no-op rather
+     * than an error. The dialog's optimistic update then reconciles to the
+     * empty list, which is the same state a fresh account sees.
+     */
+    async putActivitySubscription(
+      _params: {
+        subject: string
+        activitySubscription: app.bsky.notification.defs.ActivitySubscription
+      },
+      _accessToken: string,
+    ): Promise<{
+      subject: string
+      activitySubscription?: app.bsky.notification.defs.ActivitySubscription
+    }> {
+      return {subject: _params.subject}
     },
 
     /** Hydrate a list of posts by AT-URI. */
