@@ -9,6 +9,7 @@ import {
   type ApplyWrite,
   type ChapchapCollection,
   createChapchapData,
+  ChapchapRequestError,
   isSupportedCollection,
   writeKind,
 } from './data'
@@ -1025,6 +1026,17 @@ export class ChapChapSession {
       if (e instanceof RefreshUnavailableError) {
         return jsonResponse({error: 'UpstreamFailure'}, 503)
       }
+      if (e instanceof ChapchapRequestError) {
+        return jsonResponse(
+          {
+            error: e.code || 'UpstreamFailure',
+            code: e.code,
+            message: e.message,
+            details: e.details,
+          },
+          e.status,
+        )
+      }
       const msg = e instanceof Error ? e.message : String(e)
       const chatError = [
         ['CHAPCHAP_CHAT_NOT_AUTHORIZED', 'AuthenticationRequired'],
@@ -1065,6 +1077,7 @@ export class ChapChapSession {
         msg === 'Invalid banner' ||
         msg === 'Banner upload not found' ||
         msg === 'Invalid blob reference' ||
+        msg.startsWith('Blob exceeds the ') ||
         msg === 'Cannot write to another repository'
       ) {
         return jsonResponse({error: 'InvalidRequest', message: msg}, 400)

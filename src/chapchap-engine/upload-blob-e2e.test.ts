@@ -77,8 +77,7 @@ function makeFetch() {
     if (path === '/rest/v1/chapchap_blobs') {
       if (method === 'POST') {
         for (const row of body as Record<string, any>[]) {
-          const hex = Buffer.from(String(row.bytes), 'base64').toString('hex')
-          blobRows.push({...row, bytes: toByteaHex(Buffer.from(hex, 'hex'))})
+          blobRows.push({...row})
         }
         return ok([], 201)
       }

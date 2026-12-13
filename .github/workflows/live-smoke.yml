@@ -16,7 +16,7 @@ on:
       - main
     paths:
       - '.github/workflows/live-smoke.yml'
-      - 'scripts/live-smoke.mjs'
+      - 'scripts/guest-code-smoke.mjs'
 
 permissions:
   contents: read
@@ -73,7 +73,7 @@ jobs:
           SHOTS: ${{ runner.temp }}/live-shots
         run: |
           mkdir -p "$SHOTS"
-          cp scripts/live-smoke.mjs /tmp/pw/smoke.mjs
+          cp scripts/guest-code-smoke.mjs /tmp/pw/smoke.mjs
           cd /tmp/pw
           set +e
           node smoke.mjs > smoke.log 2>&1

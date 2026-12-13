@@ -13,7 +13,7 @@ const MY_DID = didForUser(ME)
  * twice. Two things could produce that, and both are covered here.
  *
  *   1. A retried createRecord that inserted a second row. The engine sent
- *      `on_conflict=id` without `Prefer: resolution=merge-duplicates`, so
+ *      `on_conflict=id` without `Prefer: resolution=ignore-duplicates`, so
  *      PostgREST emitted a plain INSERT and the retry either raised 23505 or -
  *      if the first request had actually landed - left two rows behind.
  *   2. A read that fans a post out once per membership. `getTimeline` reads a
@@ -106,10 +106,10 @@ function harness(rows: Row[], options: {failFirstPostInsert?: boolean} = {}) {
         postInsertCount++
         const row = JSON.parse(init.body)[0]
         const existing = stored.findIndex(r => r.id === row.id)
-        // `Prefer: resolution=merge-duplicates` makes this an upsert; without it
+        // `Prefer: resolution=ignore-duplicates` makes this an upsert; without it
         // PostgREST raises 23505 on an existing id.
         if (existing >= 0) {
-          if (headers.prefer !== 'resolution=merge-duplicates') {
+          if (headers.prefer !== 'resolution=ignore-duplicates') {
             return ok(
               {
                 code: '23505',
@@ -118,7 +118,7 @@ function harness(rows: Row[], options: {failFirstPostInsert?: boolean} = {}) {
               409,
             )
           }
-          stored[existing] = {...stored[existing], ...row}
+          // DO NOTHING preserves the existing row.
           return ok([], 201)
         }
         // Simulate the first write landing but the response being lost.
@@ -178,7 +178,7 @@ it('posting sends the upsert header PostgREST needs', async () => {
   expect(inserts).toHaveLength(1)
   expect(inserts[0].url).toContain('on_conflict=id')
   // Without this the `on_conflict` is inert and a retry raises 23505.
-  expect(inserts[0].headers.prefer).toBe('resolution=merge-duplicates')
+  expect(inserts[0].headers.prefer).toBe('resolution=ignore-duplicates')
 })
 
 it('a retried create with the same rkey does not create a second post', async () => {

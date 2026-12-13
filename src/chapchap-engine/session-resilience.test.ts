@@ -161,6 +161,9 @@ describe('session resilience', () => {
     expect(session.destroyed).toBe(false)
     const body = await res.json()
     expect(body.error).not.toBe('AuthenticationRequired')
+    expect(res.status).toBe(403)
+    expect(body.code).toBe('42501')
+    expect(body.message).toBe('new row violates row-level security policy')
   })
 
   it('survives a transient refresh failure without destroying the session', async () => {
