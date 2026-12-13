@@ -83,7 +83,18 @@ function harness() {
         status,
         headers: {'Content-Type': 'application/json'},
       })
-    const isUpsert = get('Prefer') === 'resolution=merge-duplicates'
+    /*
+     * Both resolutions turn a conflicting insert into a no-op, and the real
+     * server distinguishes them by privilege, which this fake cannot model:
+     * merge-duplicates emits ON CONFLICT DO UPDATE (needs UPDATE), while
+     * ignore-duplicates emits DO NOTHING (needs only INSERT). What the fake
+     * *can* model is that either one suppresses 23505, and that neither is
+     * optional.
+     */
+    const prefer = get('Prefer')
+    const isResolved =
+      prefer === 'resolution=merge-duplicates' ||
+      prefer === 'resolution=ignore-duplicates'
     const upsert = (
       list: Row[],
       match: (r: Row) => boolean,
@@ -91,8 +102,8 @@ function harness() {
     ): Response => {
       const at = list.findIndex(match)
       if (at >= 0) {
-        // PostgREST raises 23505 unless the merge preference is set.
-        if (!isUpsert) return ok({code: '23505'}, 409)
+        // PostgREST raises 23505 unless a resolution preference is set.
+        if (!isResolved) return ok({code: '23505'}, 409)
         return ok([], 201)
       }
       list.push(row)
@@ -215,6 +226,28 @@ it('follow succeeds and is idempotent when repeated', async () => {
   expect(state.follows).toHaveLength(1)
 })
 
+it('unfollows using the URI returned by createRecord', async () => {
+  const {session, state} = harness()
+  const created = await json(session, 'com.atproto.repo.createRecord', {
+    repo: MY_DID,
+    collection: 'app.bsky.graph.follow',
+    record: followRecord(PEER_DID),
+  })
+  expect(created.status).toBe(200)
+  const {uri} = await created.json()
+  expect(uri).toBe(`at://${MY_DID}/app.bsky.graph.follow/${PEER}`)
+  const [, repo, collection, rkey] = /^at:\/\/([^/]+)\/([^/]+)\/([^/]+)$/.exec(
+    uri,
+  )!
+  const deleted = await json(session, 'com.atproto.repo.deleteRecord', {
+    repo,
+    collection,
+    rkey,
+  })
+  expect(deleted.status).toBe(200)
+  expect(state.follows).toHaveLength(0)
+})
+
 it('unfollow succeeds when the client sends the subject as the repo', async () => {
   const {session, state} = harness()
   await json(session, 'com.atproto.repo.createRecord', {
@@ -300,7 +333,17 @@ it('repost succeeds and is idempotent', async () => {
   expect(state.reposts).toHaveLength(0)
 })
 
-it('every core write sends the upsert preference', async () => {
+/*
+ * The preference has to be `ignore-duplicates`, not `merge-duplicates`.
+ *
+ * `merge-duplicates` becomes `ON CONFLICT DO UPDATE`, which needs UPDATE on the
+ * assigned columns. Migration 001 grants `insert, delete` on follows, likes and
+ * reposts, so on real Postgres every one of these writes was refused 42501 -
+ * the fake PostgREST in this suite has no grants, so it answered 201 and the
+ * bug shipped green. `ignore-duplicates` becomes `DO NOTHING`, which needs only
+ * the INSERT that is actually granted.
+ */
+it('every core write uses ignore-duplicates, which needs no UPDATE grant', async () => {
   const {session, state} = harness()
   await json(session, 'com.atproto.repo.createRecord', {
     repo: MY_DID,
@@ -309,9 +352,13 @@ it('every core write sends the upsert preference', async () => {
   })
   const writes = state.calls.filter(c => c.method === 'POST')
   expect(writes.length).toBeGreaterThan(0)
+  let checked = 0
   for (const write of writes) {
     if (write.url.includes('on_conflict=')) {
-      expect(write.prefer).toBe('resolution=merge-duplicates')
+      expect(write.prefer).toBe('resolution=ignore-duplicates')
+      checked++
     }
   }
+  // Guard against the loop passing vacuously: the follow insert must be here.
+  expect(checked).toBeGreaterThan(0)
 })

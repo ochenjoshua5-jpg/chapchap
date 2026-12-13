@@ -303,6 +303,7 @@ function server() {
           ? headerBag.get('Prefer')
           : headerBag.Prefer
       const merge = prefer === 'resolution=merge-duplicates'
+      const ignore = prefer === 'resolution=ignore-duplicates'
       const conflict = params.get('on_conflict')
       const upsertKey = conflict
         ? conflict.split(',')
@@ -335,6 +336,13 @@ function server() {
          * the second notification collided on a missing `id`.
          */
         if (!record.id) record.id = `${tableName}-${table.rows.length + 1}`
+        if (
+          ignore &&
+          table.rows.some(existing =>
+            upsertKey.every(k => existing[k] === record[k]),
+          )
+        )
+          continue
         table.insert(record, upsertKey, merge)
       }
       // Triggers: counters are derived from rows, never written by the client.

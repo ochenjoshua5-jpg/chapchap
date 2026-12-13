@@ -683,7 +683,9 @@ describe('ChapChap Supabase data layer', () => {
         actor_id: USER_ID,
         post_id: targetId,
         kind: 'like',
-        notification_uri: `at://${aliceDid}/app.bsky.feed.like/${likeRkey}`,
+        // The rkey is the *post id*, not the created record's uuid: an
+        // unlike addresses the row by post_id, so the two must agree.
+        notification_uri: `at://${aliceDid}/app.bsky.feed.like/${targetId}`,
         record: {
           $type: 'app.bsky.feed.like',
           subject: {uri: target.uri, cid: target.cid},
@@ -695,7 +697,7 @@ describe('ChapChap Supabase data layer', () => {
         actor_id: USER_ID,
         post_id: targetId,
         kind: 'repost',
-        notification_uri: `at://${aliceDid}/app.bsky.feed.repost/${repostRkey}`,
+        notification_uri: `at://${aliceDid}/app.bsky.feed.repost/${targetId}`,
         record: {
           $type: 'app.bsky.feed.repost',
           subject: {uri: target.uri, cid: target.cid},
@@ -707,7 +709,8 @@ describe('ChapChap Supabase data layer', () => {
         actor_id: USER_ID,
         post_id: null,
         kind: 'follow',
-        notification_uri: `at://${aliceDid}/app.bsky.graph.follow/${followRkey}`,
+        // Likewise the follow rkey is the followed profile's id.
+        notification_uri: `at://${aliceDid}/app.bsky.graph.follow/${BOB_ID}`,
         record: {
           $type: 'app.bsky.graph.follow',
           subject: bobDid,
@@ -808,7 +811,9 @@ describe('ChapChap Supabase data layer', () => {
   })
 
   it('getProfiles is detailed while search and follower views stay compact', async () => {
-    const m = makeFetch()
+    // Bob has to exist for the search assertions below: the viewer (Alice) is
+    // excluded from her own results.
+    const m = makeFetch({profiles: [ALICE_PROFILE_ROW, BOB_PROFILE_ROW]})
     globalThis.fetch = m.fetch as any
     const data = createChapchapData(URL, ANON)
     const {profiles} = await data.getProfiles(
@@ -821,11 +826,21 @@ describe('ChapChap Supabase data layer', () => {
       profiles[0],
     )
 
-    const search = await data.searchActors({q: 'alice'}, TOKEN)
+    /*
+     * Search as Alice, for Bob. Searching for "alice" would match the viewer
+     * herself, and the viewer is now excluded - the point of the next test.
+     */
+    const search = await data.searchActors({q: 'bob'}, TOKEN)
     expect(search.actors[0]?.$type).toBe('app.bsky.actor.defs#profileView')
     expect(app.bsky.actor.defs.profileView.$validate(search.actors[0])).toBe(
       search.actors[0],
     )
+
+    // The viewer never appears in her own results.
+    const selfSearch = await data.searchActors({q: 'alice'}, TOKEN)
+    expect(
+      selfSearch.actors.filter(a => a.handle === 'alice.naalyass.ug'),
+    ).toHaveLength(0)
 
     const followers = await data.getFollowers(
       {actor: 'alice.naalyass.ug'},
@@ -838,15 +853,22 @@ describe('ChapChap Supabase data layer', () => {
   })
 
   it('searchActorsTypeahead filters by handle', async () => {
-    const m = makeFetch()
+    const m = makeFetch({profiles: [ALICE_PROFILE_ROW, BOB_PROFILE_ROW]})
     globalThis.fetch = m.fetch as any
     const data = createChapchapData(URL, ANON)
-    const res = await data.searchActorsTypeahead(
+    const res = await data.searchActorsTypeahead({term: 'bob', limit: 5}, TOKEN)
+    expect(res.actors.length).toBeGreaterThan(0)
+    expect(res.actors[0].handle).toBe('bob.naalyass.ug')
+
+    // Typeahead is the composer's @-mention and share sheet: mentioning
+    // yourself is not a thing, so the viewer is excluded here too.
+    const self = await data.searchActorsTypeahead(
       {term: 'alice', limit: 5},
       TOKEN,
     )
-    expect(res.actors.length).toBeGreaterThan(0)
-    expect(res.actors[0].handle).toBe('alice.naalyass.ug')
+    expect(
+      self.actors.filter(a => a.handle === 'alice.naalyass.ug'),
+    ).toHaveLength(0)
   })
 
   it('listNotifications and getUnreadCount round-trip', async () => {
@@ -1092,7 +1114,7 @@ describe('ChapChap Supabase data layer', () => {
     expect(m.notifications.every(row => row.read_at)).toBe(true)
   })
 
-  it('uploadBlob stores base64 bytes and returns a blob ref', async () => {
+  it('uploadBlob sends bytea as hex and returns a blob ref', async () => {
     const m = makeFetch()
     globalThis.fetch = m.fetch as any
     const data = createChapchapData(URL, ANON)
@@ -1108,12 +1130,34 @@ describe('ChapChap Supabase data layer', () => {
     const up = m.captured.find(
       c => c.path.includes('chapchap_blobs') && c.method === 'POST',
     )
-    expect(up?.body?.[0]?.bytes).toBe('AQIDBA==')
+    /*
+     * `\x01020304`, not `AQIDBA==`.
+     *
+     * `bytes` is a bytea column. A bare base64 string is accepted by Postgres
+     * as *text* and hex-encoded, so the column held the ASCII of "AQIDBA=="
+     * (8 bytes) next to size=4. Migration 008's `octet_length(bytes) = size`
+     * policy then rejected every upload - posting a photo, an avatar and a
+     * banner all failed. PostgREST's bytea input format is the hex form.
+     */
+    expect(up?.body?.[0]?.bytes).toBe('\\x01020304')
     expect(up?.body?.[0]?.size).toBe(4)
     expect(up?.body?.[0]?.owner_id).toBe(USER_ID)
     expect(up?.body?.[0]?.path).toMatch(
       new RegExp(`^${USER_ID}/[a-f0-9]{64}\\.png$`),
     )
+  })
+
+  it('rejects uploads larger than 5 MiB before making any request', async () => {
+    const m = makeFetch()
+    globalThis.fetch = m.fetch as any
+    const data = createChapchapData(URL, ANON)
+    await expect(
+      data.uploadBlob(TOKEN, {
+        body: new ArrayBuffer(5 * 1024 * 1024 + 1),
+        type: 'image/png',
+      }),
+    ).rejects.toThrow('5 MiB')
+    expect(m.captured).toHaveLength(0)
   })
 
   describe('guest sessions', () => {

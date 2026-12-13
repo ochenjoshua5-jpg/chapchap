@@ -309,6 +309,45 @@ async function supabaseFetch(
   return response
 }
 
+/**
+ * A failed PostgREST request, with the parts that make it diagnosable.
+ *
+ * `code` is Postgres's SQLSTATE as PostgREST returns it: `42501` permission
+ * denied, `23505` unique violation, `23503` foreign key, `PGRST...` for
+ * PostgREST's own errors. Keeping it is the difference between "An issue
+ * occurred" and knowing that a write was refused by a missing grant rather
+ * than by the network.
+ *
+ * `status` is the HTTP status, already mapped: a permission failure is 403,
+ * not 500, because nothing went wrong with the server.
+ */
+export class ChapchapRequestError extends Error {
+  readonly code: string | null
+  readonly status: number
+  readonly details: string | null
+
+  constructor(
+    message: string,
+    {
+      code,
+      status,
+      details,
+    }: {code: string | null; status: number; details: string | null},
+  ) {
+    super(message)
+    this.name = 'ChapchapRequestError'
+    this.code = code
+    this.status = status
+    this.details = details
+  }
+}
+
+/** Postgres SQLSTATEs that mean "this caller may not do that", not "it broke". */
+function statusForCode(code: string | null, fallback: number): number {
+  if (code === '42501') return 403
+  return fallback
+}
+
 async function request<T>(
   c: ReturnType<typeof cfg>,
   path: string,
@@ -318,13 +357,26 @@ async function request<T>(
   const res = await supabaseFetch(c, path, init, accessToken)
   if (!res.ok) {
     let message = `Supabase request failed (${res.status})`
+    let code: string | null = null
+    let details: string | null = null
     try {
       const body = await res.json()
+      // PostgREST puts the SQLSTATE in `code` and the SQL detail in `details`.
+      code = typeof body?.code === 'string' ? body.code : null
+      details = typeof body?.details === 'string' ? body.details : null
       message = body?.msg || body?.error?.message || body?.message || message
+      // `hint` often names the missing grant; keep it with the message.
+      if (typeof body?.hint === 'string' && body.hint) {
+        message = `${message} (${body.hint})`
+      }
     } catch {
       // ignore non-JSON error bodies
     }
-    throw new Error(message)
+    throw new ChapchapRequestError(message, {
+      code,
+      status: statusForCode(code, res.status),
+      details,
+    })
   }
   if (res.status === 204) return undefined as T
   return (await res.json()) as T
@@ -1426,6 +1478,20 @@ function bytesToBase64(bytes: Uint8Array): string {
   for (let i = 0; i < bytes.length; i += BASE64_CHUNK) {
     const chunk = bytes.subarray(i, i + BASE64_CHUNK)
     out += btoa(String.fromCharCode.apply(null, chunk as unknown as number[]))
+  }
+  return out
+}
+
+/**
+ * Encode bytes for a `bytea` column: PostgREST takes the text form `\x616263`.
+ *
+ * The alternative - a bare base64 string - is silently stored as the ASCII of
+ * that string rather than as bytes, which is the bug this replaced.
+ */
+function bytesToByteaHex(bytes: Uint8Array): string {
+  let out = '\\x'
+  for (let i = 0; i < bytes.length; i++) {
+    out += bytes[i].toString(16).padStart(2, '0')
   }
   return out
 }
@@ -3338,9 +3404,13 @@ export function createChapchapData(
     ) {
       const {rows, schools, viewer} = await networkProfiles(c, accessToken)
       const q = term.toLowerCase()
-      const candidates = viewer.profile
-        ? rows.filter(row => row.school_id === viewer.profile!.school_id)
-        : rows
+      // See searchActors: never include the viewer in their own results.
+      const viewerId = viewer.profile?.id
+      const candidates = (
+        viewer.profile
+          ? rows.filter(row => row.school_id === viewer.profile!.school_id)
+          : rows
+      ).filter(row => row.id !== viewerId)
       const matches = candidates
         .filter(
           r =>
@@ -3399,9 +3469,19 @@ export function createChapchapData(
       const {rows, schools, viewer} = await networkProfiles(c, accessToken)
       const query = (q ?? term ?? '').trim().toLowerCase()
       const mySchool = viewer.profile?.school_id
-      const candidates = mySchool
-        ? rows.filter(row => row.school_id === mySchool)
-        : rows
+      /*
+       * Never offer the viewer to themselves.
+       *
+       * The candidate list is "everyone in my school", which includes me. The
+       * result is rendered with a Follow button per row, so the viewer could
+       * follow themselves - and a self-follow row then appears in their own
+       * follower list. Filtering here rather than at the render site covers
+       * every caller.
+       */
+      const viewerId = viewer.profile?.id
+      const candidates = (
+        mySchool ? rows.filter(row => row.school_id === mySchool) : rows
+      ).filter(row => row.id !== viewerId)
       const matched = (
         query
           ? candidates.filter(
@@ -4968,16 +5048,22 @@ export function createChapchapData(
           {
             method: 'POST',
             /*
-             * `on_conflict=id` only names the conflict target. PostgREST decides
-             * what to do with a conflict from `Prefer: resolution=merge-duplicates`
-             * and otherwise emits a plain INSERT that raises 23505. That made a
-             * retried `createRecord` fail instead of upserting - and a client
-             * that retried after a timeout could leave two rows if the first
-             * write had actually landed. The `id` is the client's rkey (or a
-             * uuid generated once per call), so a retry of the *same* record
-             * now rewrites that row rather than inserting a second one.
+             * `ignore-duplicates`, not `merge-duplicates`.
+             *
+             * `on_conflict=id` only names the conflict target; the resolution
+             * header decides what happens on a conflict. merge-duplicates
+             * becomes `ON CONFLICT DO UPDATE`, and 001 grants UPDATE on posts
+             * for a *column subset* only (body, feed_topic, quote_id, record,
+             * reply_to_id, root_id) - `author_id` is not in it, so PostgREST's
+             * generated `author_id = excluded.author_id` was refused 42501 and
+             * every post failed to publish. `DO NOTHING` needs only INSERT.
+             *
+             * The retry case it protects is unchanged: `id` is the client's
+             * rkey (or a uuid generated once per call), so a retried
+             * `createRecord` for the same record leaves the first row alone
+             * instead of raising 23505 or inserting a duplicate.
              */
-            headers: {Prefer: 'resolution=merge-duplicates'},
+            headers: {Prefer: 'resolution=ignore-duplicates'},
             body: JSON.stringify([
               {
                 id,
@@ -5078,9 +5164,14 @@ export function createChapchapData(
           `/rest/v1/chapchap_post_likes?on_conflict=actor_id,post_id`,
           {
             method: 'POST',
-            // Same PostgREST rule as the posts insert: without this the
-            // composite `on_conflict` is inert and a re-like raises 23505.
-            headers: {Prefer: 'resolution=merge-duplicates'},
+            /*
+             * `ignore-duplicates`, not `merge-duplicates`. 001 grants INSERT
+             * and DELETE on likes and no UPDATE, so `ON CONFLICT DO UPDATE`
+             * (which is what merge-duplicates becomes) is refused 42501 and
+             * every like failed. `DO NOTHING` needs only INSERT, and a re-like
+             * is a no-op instead of a 23505.
+             */
+            headers: {Prefer: 'resolution=ignore-duplicates'},
             body: JSON.stringify([
               {
                 actor_id: profile.id,
@@ -5091,7 +5182,17 @@ export function createChapchapData(
           },
           accessToken,
         )
-        const uri = `at://${authorDid}/app.bsky.feed.like/${id}`
+        /*
+         * The rkey must be the *target post id*, not a random uuid.
+         *
+         * `deleteRecord` for a like filters `actor_id = me AND post_id = <rkey>`
+         * - the rkey is the only thing it has to identify the row by. A uuid
+         * matched nothing, so an immediate unlike deleted zero rows and
+         * reported success. Using the post id makes create -> delete symmetric,
+         * which is the atproto contract for a record that is identified by its
+         * subject (and matches how `viewer.like` URIs are already built).
+         */
+        const uri = `at://${authorDid}/app.bsky.feed.like/${postId}`
         await notify(c, accessToken, {
           recipientId: target.author_id,
           actorId: profile.id,
@@ -5131,7 +5232,8 @@ export function createChapchapData(
           `/rest/v1/chapchap_post_reposts?on_conflict=actor_id,post_id`,
           {
             method: 'POST',
-            headers: {Prefer: 'resolution=merge-duplicates'},
+            // See the like above: no UPDATE grant on reposts either.
+            headers: {Prefer: 'resolution=ignore-duplicates'},
             body: JSON.stringify([
               {
                 actor_id: profile.id,
@@ -5142,7 +5244,8 @@ export function createChapchapData(
           },
           accessToken,
         )
-        const uri = `at://${authorDid}/app.bsky.feed.repost/${id}`
+        // See the like above: the rkey is the target post id.
+        const uri = `at://${authorDid}/app.bsky.feed.repost/${postId}`
         await notify(c, accessToken, {
           recipientId: target.author_id,
           actorId: profile.id,
@@ -5176,8 +5279,8 @@ export function createChapchapData(
           `/rest/v1/chapchap_follows?on_conflict=follower_id,followed_id`,
           {
             method: 'POST',
-            // See the posts insert: `on_conflict` alone does not upsert.
-            headers: {Prefer: 'resolution=merge-duplicates'},
+            // See the like above: no UPDATE grant on follows either.
+            headers: {Prefer: 'resolution=ignore-duplicates'},
             body: JSON.stringify([
               {
                 follower_id: profile.id,
@@ -5188,7 +5291,9 @@ export function createChapchapData(
           },
           accessToken,
         )
-        const uri = `at://${authorDid}/app.bsky.graph.follow/${id}`
+        // See the like above: the rkey is the followed profile's id, which is
+        // what `deleteRecord` filters `followed_id` by.
+        const uri = `at://${authorDid}/app.bsky.graph.follow/${target.id}`
         await notify(c, accessToken, {
           recipientId: target.id,
           actorId: profile.id,
@@ -5541,13 +5646,17 @@ export function createChapchapData(
       return {results}
     },
 
-    /** Upload a blob and return a lexicon blob reference. Bytes are stored base64-encoded. */
+    /** Upload a blob and return a lexicon blob reference. */
     async uploadBlob(
       accessToken: string,
       {body, type}: {body: ArrayBuffer; type: string},
     ) {
-      const profile = await profileForUser(c, accessToken)
       const bytes = new Uint8Array(body)
+      const maxBytes = 5 * 1024 * 1024
+      if (bytes.length > maxBytes) {
+        throw new Error('Blob exceeds the 5 MiB upload limit')
+      }
+      const profile = await profileForUser(c, accessToken)
       // multiformats, not crypto.subtle: Hermes has no subtle digest.
       const digest = await sha256Hasher().digest(bytes)
       const hashHex = Array.from(digest.digest)
@@ -5561,19 +5670,35 @@ export function createChapchapData(
        * exceeded" (and plain crashes on Hermes), which surfaced as a failed
        * upload for any photo big enough to matter.
        */
-      const b64 = bytesToBase64(bytes)
+      /*
+       * `bytes` is a `bytea` column, and PostgREST accepts bytea as *hex*
+       * (`\x616263`). Sending base64 text instead does not fail cleanly: Postgres
+       * parses a bare string as text and hex-encodes it, so the column ends up
+       * holding the ASCII of the base64 (8 bytes for a 3-byte image). Migration
+       * 008's `octet_length(bytes) = size` check then rejects every upload, and
+       * because that check lives in a row-level-security policy the client saw
+       * a generic failure rather than a wrong-length one.
+       */
+      const hex = bytesToByteaHex(bytes)
       await request(
         c,
-        '/rest/v1/chapchap_blobs',
+        '/rest/v1/chapchap_blobs?on_conflict=path',
         {
           method: 'POST',
+          /*
+           * `ignore-duplicates`, not `merge-duplicates`: 008 grants INSERT and
+           * SELECT on this table and no UPDATE, so `ON CONFLICT DO UPDATE`
+           * would be refused 42501. `DO NOTHING` needs only INSERT, and the same
+           * photo twice is a no-op instead of a 23505.
+           */
+          headers: {Prefer: 'resolution=ignore-duplicates'},
           body: JSON.stringify([
             {
               owner_id: profile.id,
               content_type: type,
               size: bytes.length,
               path,
-              bytes: b64,
+              bytes: hex,
             },
           ]),
         },
