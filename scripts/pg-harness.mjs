@@ -926,7 +926,57 @@ async function scenarioErrorCode() {
 
 /* --------------------------------------------------------------------- main */
 
+// Verify profile media access and the existing broader same-network blob policy.
+async function scenarioProfileMedia() {
+  const db = await freshDatabase('harness_profile_media')
+  seedUsers(db)
+  const schoolB = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  const seeded = db.sql(
+    `insert into public.chapchap_schools(id,network_id,name,handle_suffix) select '${schoolB}', network_id, 'Harness cross-school', '.harness.test' from public.chapchap_schools where id = (select school_id from public.chapchap_profiles where id='${USER_A}'); update public.chapchap_profiles set school_id='${schoolB}' where id='${USER_B}'; insert into public.chapchap_follows(follower_id, followed_id) values ('${USER_A}', '${USER_B}'); insert into public.chapchap_posts(id,author_id,body) values ('44444444-4444-4444-8444-444444444444','${USER_B}','hello');`,
+  )
+  if (!seeded.ok) throw new Error(seeded.error)
+  const cross = db.sql(
+    asUser(
+      USER_A,
+      `select p.id, (select count(*) from public.chapchap_posts where author_id=p.id), c.followers_count, c.posts_count from public.chapchap_profiles p cross join lateral public.chapchap_profile_counts(array[p.id]) c where p.id='${USER_B}'`,
+    ),
+  )
+  record(
+    'cross-school profile feed and counts visible under RLS',
+    cross.ok && cross.rows[0]?.join(',') === `${USER_B},1,1,1`,
+    cross.ok ? JSON.stringify(cross.rows) : cross.error,
+  )
+  const path = `${USER_A}/${'a'.repeat(64)}.png`
+  const draft = `${USER_A}/${'b'.repeat(64)}.png`
+  const setup = db.sql(
+    `insert into public.chapchap_blobs(owner_id, path, content_type, size, bytes) values ('${USER_A}', '${path}', 'image/png', 1, decode('01','hex')), ('${USER_A}', '${draft}', 'image/png', 1, decode('02','hex')); update public.chapchap_profiles set avatar_path='${path}', banner_path='${path}' where id='${USER_A}';`,
+  )
+  if (!setup.ok) throw new Error(setup.error)
+  const visible = db.sql(
+    asUser(
+      USER_B,
+      `select count(*) from public.chapchap_blobs where path='${path}'`,
+    ),
+  )
+  record(
+    'profile image visible to same-network viewer',
+    visible.ok && Number(visible.rows[0][0]) === 1,
+    visible.ok ? `count=${visible.rows[0][0]}` : visible.error,
+  )
+  const draftRead = db.sql(
+    asUser(
+      USER_B,
+      `select count(*) from public.chapchap_blobs where path='${draft}'`,
+    ),
+  )
+  record(
+    'existing policy permits same-network unpublished blobs (security limitation)',
+    draftRead.ok && Number(draftRead.rows[0][0]) === 1,
+  )
+}
+
 const scenarios = {
+  profile: scenarioProfileMedia,
   blob: scenarioBlob,
   upsert: scenarioUpserts,
   rkey: scenarioRkeys,

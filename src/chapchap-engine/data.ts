@@ -4,7 +4,7 @@ import {CID} from 'multiformats/cid'
 import {create as createMultihashDigest} from 'multiformats/hashes/digest'
 import * as Hasher from 'multiformats/hashes/hasher'
 
-import {app, chat, type com} from '#/lexicons'
+import {app, chat} from '#/lexicons'
 import {
   type AtUriString,
   type DatetimeString,
@@ -18,7 +18,6 @@ import {
   defaultSavedFeeds,
   getFeedGenerators as engineGetFeedGenerators,
   feedUri,
-  NETWORK_DID,
 } from './feeds'
 import {didForUser} from './auth'
 import {GUEST_HANDLE, GUEST_READ_ONLY_MESSAGE} from './guest'
@@ -609,48 +608,6 @@ function profileViewBasic(
   }
 }
 
-/** Human-readable label for a profile role badge. */
-function roleLabel(role: string): string | undefined {
-  switch (role) {
-    case 'teacher':
-      return 'Teacher'
-    case 'prefect':
-      return 'Prefect'
-    case 'admin':
-      return 'S.6'
-    default:
-      return undefined
-  }
-}
-
-/** Labels that render school + role badges on a profile view. */
-function profileLabels(
-  row: ProfileRow,
-  schoolName: string,
-): com.atproto.label.defs.Label[] {
-  const now = toDatetimeString(new Date())
-  const labels: com.atproto.label.defs.Label[] = [
-    {
-      $type: 'com.atproto.label.defs#label' as const,
-      src: NETWORK_DID,
-      uri: `at://${didForUser(row.id)}/app.bsky.actor.profile/${row.handle}`,
-      cts: now,
-      val: schoolName,
-    },
-  ]
-  const role = roleLabel(row.role)
-  if (role) {
-    labels.push({
-      $type: 'com.atproto.label.defs#label' as const,
-      src: NETWORK_DID,
-      uri: `at://${didForUser(row.id)}/app.bsky.actor.profile/${row.handle}`,
-      cts: now,
-      val: role,
-    })
-  }
-  return labels
-}
-
 /** Verification state for official (verified) accounts. */
 function verificationStateFor(
   row: ProfileRow,
@@ -668,7 +625,7 @@ function verificationStateFor(
 function profileViewFor(
   row: ProfileRow,
   did: string,
-  schoolName: string,
+  _schoolName: string,
   viewerDid: string | null,
   following: boolean | null,
   followedBy: boolean | null,
@@ -682,7 +639,6 @@ function profileViewFor(
     displayName: row.display_name || undefined,
     description: row.description?.trim() ? row.description : undefined,
     avatar,
-    labels: profileLabels(row, schoolName),
     verification: verificationStateFor(row),
     associated: declaration
       ? {
@@ -3437,7 +3393,6 @@ export function createChapchapData(
           )
           return {
             ...profile,
-            labels: profileLabels(row, schools[row.school_id] ?? ''),
             verification: verificationStateFor(row),
             viewer: {
               $type: 'app.bsky.actor.defs#viewerState' as const,

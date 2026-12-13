@@ -199,8 +199,13 @@ function server() {
     profile(PEER, 'peer.naalya.ug'),
   )
 
-  const calls: {method: string; url: string; status: number; nsid?: string}[] =
-    []
+  const calls: {
+    method: string
+    url: string
+    status: number
+    nsid?: string
+    authorization?: string | null
+  }[] = []
 
   const handle = (url: string, init: any): Response => {
     const [rawPath, rawQuery = ''] = url.split('?')
@@ -388,6 +393,7 @@ function server() {
       url,
       status: res.status,
       nsid,
+      authorization: new Headers(init.headers).get('authorization'),
     })
     return res
   }
@@ -446,6 +452,171 @@ beforeEach(() => {
 })
 
 describe('the core loop, end to end', () => {
+  it('resolves another handle and gets the current session without an Authorization header', async () => {
+    const {session, calls} = server()
+    const resolved = await session.fetchHandler(
+      '/xrpc/com.atproto.identity.resolveHandle?handle=peer.naalya.ug',
+    )
+    expect(resolved.status).toBe(200)
+    expect((await resolved.json()).did).toBe(PEER_DID)
+    const current = await session.fetchHandler(
+      '/xrpc/com.atproto.server.getSession',
+    )
+    expect(current.status).toBe(200)
+    expect((await current.json()).did).toBe(MY_DID)
+    const profile = await body(
+      session,
+      'app.bsky.actor.getProfile',
+      `?actor=${encodeURIComponent(PEER_DID)}`,
+    )
+    expect(profile.labels ?? []).toEqual([])
+    const explicit = await session.fetchHandler(
+      '/xrpc/com.atproto.identity.resolveHandle?handle=peer.naalya.ug',
+      {headers: {Authorization: 'Bearer explicit-token'}},
+    )
+    expect(explicit.status).toBe(200)
+    expect(
+      calls.some(
+        call =>
+          call.url.includes('handle=eq.peer.naalya.ug') &&
+          call.authorization === 'Bearer explicit-token',
+      ),
+    ).toBe(true)
+    for (const nsid of [
+      'com.atproto.server.refreshSession',
+      'com.atproto.server.deleteSession',
+    ]) {
+      const response = await session.fetchHandler(`/xrpc/${nsid}`, {
+        method: 'POST',
+      })
+      expect(response.status).toBe(401)
+    }
+  })
+
+  it('opens a cross-school peer by handle and DID, with feed and counts', async () => {
+    const {session, db} = server()
+    const otherSchool = '44444444-4444-4444-8444-444444444444'
+    db.chapchap_schools.rows.push({
+      id: otherSchool,
+      name: 'Other school',
+      network_id: 'net-1',
+    })
+    db.chapchap_profiles.rows.find(p => p.id === PEER)!.school_id = otherSchool
+    db.chapchap_follows.rows.push({
+      follower_id: ME,
+      followed_id: PEER,
+      created_at: '2026-12-01T00:00:00Z',
+    })
+    db.chapchap_posts.rows.push({
+      id: PEER_POST_ID,
+      author_id: PEER,
+      body: 'hello',
+      text: 'hello',
+      record: {
+        $type: 'app.bsky.feed.post',
+        text: 'hello',
+        createdAt: '2026-12-01T00:00:00Z',
+      },
+      feed_topic: 'general',
+      root_id: null,
+      reply_to_id: null,
+      quote_id: null,
+      like_count: 0,
+      repost_count: 0,
+      reply_count: 0,
+      created_at: '2026-12-01T00:00:00Z',
+    })
+    const handleRoute = 'peer.naalya.ug'
+    const {did} = await body(
+      session,
+      'com.atproto.identity.resolveHandle',
+      `?handle=${encodeURIComponent(handleRoute)}`,
+    )
+    expect(did).toBe(PEER_DID)
+    for (const actor of [did, PEER_DID]) {
+      const profile = await body(
+        session,
+        'app.bsky.actor.getProfile',
+        `?actor=${encodeURIComponent(actor)}`,
+      )
+      expect(profile.did).toBe(PEER_DID)
+      expect(profile.followersCount).toBe(1)
+      expect(profile.postsCount).toBe(1)
+      const feed = await body(
+        session,
+        'app.bsky.feed.getAuthorFeed',
+        `?actor=${encodeURIComponent(actor)}`,
+      )
+      expect(feed.feed).toHaveLength(1)
+      expect(feed.feed[0].post.uri).toContain(PEER_POST_ID)
+    }
+  })
+
+  it('uploads, applies and replaces avatar and banner profile records', async () => {
+    const {session} = server()
+    const upload = async (bytes: number[]) => {
+      const response = await session.fetchHandler(
+        '/xrpc/com.atproto.repo.uploadBlob',
+        {
+          method: 'POST',
+          headers: {'content-type': 'image/png'},
+          body: new Blob([new Uint8Array(bytes)], {type: 'image/png'}),
+        },
+      )
+      expect(response.status).toBe(200)
+      return (await response.json()).blob
+    }
+    const avatar = await upload([137, 80, 78, 71, 1, 2, 3])
+    const banner = await upload([137, 80, 78, 71, 4, 5, 6])
+    const update = async (newAvatar: unknown) => {
+      const response = await session.fetchHandler(
+        '/xrpc/com.atproto.repo.putRecord',
+        {
+          method: 'POST',
+          headers: {'content-type': 'application/json'},
+          body: JSON.stringify({
+            repo: MY_DID,
+            collection: 'app.bsky.actor.profile',
+            rkey: 'self',
+            record: {
+              $type: 'app.bsky.actor.profile',
+              avatar: newAvatar,
+              banner,
+            },
+          }),
+        },
+      )
+      expect(response.status).toBe(200)
+    }
+    await update(avatar)
+    const original = await body(
+      session,
+      'app.bsky.actor.getProfile',
+      `?actor=${encodeURIComponent(MY_DID)}`,
+    )
+    expect(original.avatar).toBe(
+      'data:image/png;base64,' +
+        Buffer.from([137, 80, 78, 71, 1, 2, 3]).toString('base64'),
+    )
+    expect(original.banner).toBe(
+      'data:image/png;base64,' +
+        Buffer.from([137, 80, 78, 71, 4, 5, 6]).toString('base64'),
+    )
+    const replacement = await upload([137, 80, 78, 71, 7, 8, 9])
+    await update(replacement)
+    const changed = await body(
+      session,
+      'app.bsky.actor.getProfile',
+      `?actor=${encodeURIComponent(MY_DID)}`,
+    )
+    expect(changed.avatar).toBe(
+      'data:image/png;base64,' +
+        Buffer.from([137, 80, 78, 71, 7, 8, 9]).toString('base64'),
+    )
+    expect(changed.avatar).not.toBe(original.avatar)
+    expect(changed.banner).toBe(original.banner)
+  })
+
   it('runs the whole checklist in order', async () => {
     const {session: s, db, calls} = server()
 

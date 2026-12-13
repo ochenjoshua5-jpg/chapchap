@@ -11,3 +11,5 @@ node scripts/live-smoke.mjs
 ```
 
 The script prints a PASS/FAIL line per REST operation with HTTP status and any PostgREST code. It creates three posts, tests follow/unfollow and like/unlike, then deletes the posts and restores the profile. The profile lookups exercise the backing REST queries, not the engine's `resolveHandle` or `getProfile` implementations. No live run is implied by this documentation.
+
+The smoke additionally reads A's avatar and banner paths and bytes as B and checks B's profile counts and author-post query. These are direct REST checks, not a device picker/crop/compression or XRPC profile-navigation test. The smoke has not run unless its PASS/FAIL output is captured from an actual project.

@@ -24,8 +24,6 @@ import {Button} from '#/components/Button'
 import {useDialogControl} from '#/components/Dialog'
 import {ArrowLeft_Stroke2_Corner0_Rounded as ArrowLeftIcon} from '#/components/icons/Arrow'
 import {useLightboxControls} from '#/components/Lightbox/state'
-import {LabelsOnMe} from '#/components/moderation/LabelsOnMe'
-import {ProfileHeaderAlerts} from '#/components/moderation/ProfileHeaderAlerts'
 import {useAnalytics} from '#/analytics'
 import {IS_IOS} from '#/env'
 import {useActorStatus} from '#/features/liveNow'
@@ -36,6 +34,7 @@ import {type app} from '#/lexicons'
 import {GrowableAvatar} from './GrowableAvatar'
 import {GrowableBanner} from './GrowableBanner'
 import {PROFILE_BANNER_HEIGHT} from './layout'
+import {ProfileHeaderModeration} from './ProfileHeaderModeration'
 import {StatusBarShadow} from './StatusBarShadow'
 
 interface Props {
@@ -231,29 +230,18 @@ let ProfileHeaderShell = ({
 
       {children}
 
-      {!isPlaceholderProfile &&
-        (isMe ? (
-          <LabelsOnMe
-            labels={profile.labels}
-            style={[
-              a.px_lg,
-              a.pt_xs,
-              a.pb_sm,
-              IS_IOS ? a.pointer_events_auto : {pointerEvents: 'box-none'},
-            ]}
-          />
-        ) : (
-          <ProfileHeaderAlerts
-            moderation={moderation}
-            profile={profile}
-            style={[
-              a.px_lg,
-              a.pt_xs,
-              a.pb_sm,
-              IS_IOS ? a.pointer_events_auto : {pointerEvents: 'box-none'},
-            ]}
-          />
-        ))}
+      <ProfileHeaderModeration
+        profile={profile}
+        moderation={moderation}
+        isMe={isMe}
+        isPlaceholderProfile={isPlaceholderProfile}
+        style={[
+          a.px_lg,
+          a.pt_xs,
+          a.pb_sm,
+          IS_IOS ? a.pointer_events_auto : {pointerEvents: 'box-none'},
+        ]}
+      />
 
       <GrowableAvatar style={[a.absolute, {top: 104, left: 10}]}>
         <Pressable
