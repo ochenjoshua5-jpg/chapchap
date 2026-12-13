@@ -188,6 +188,16 @@ export class ChapChapSession {
       'com.atproto.identity.resolveHandle',
     ])
     if (AUTH_NSIDS.has(nsid)) {
+      if (
+        nsid === 'com.atproto.identity.resolveHandle' ||
+        nsid === 'com.atproto.server.getSession'
+      ) {
+        const headers = new Headers(init?.headers)
+        if (!headers.has('authorization') && this.#accessToken) {
+          headers.set('authorization', `Bearer ${this.#accessToken}`)
+        }
+        return this.#auth(path, {...init, headers})
+      }
       return this.#auth(path, init)
     }
 

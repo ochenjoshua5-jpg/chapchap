@@ -524,3 +524,11 @@ a classmate-readable image.
 - `src/lib/api/post-support.test.ts` — which composer drafts the engine accepts.
 
 Manual verification of the whole loop: `docs/qa-checklist.md`.
+
+### Video remains disabled (profile/media follow-up)
+
+Video remains hidden through the existing `video` surface gate and `assertPostSupported` still rejects video records. There is no `chapchap-media` private Storage bucket, direct Storage upload, server-enforced size/duration/MIME validation, thumbnail pipeline, signed playback URL, or lexicon-validated video record/view implementation in this build. In particular, a client-only duration check would not enforce a 60-second server limit. No video migration or live video smoke step has been added; enabling the entry points before these pieces and their real-Storage/RLS integration tests exist would half-ship the feature.
+
+### Existing blob visibility correction
+
+Migration 019 adds `read_network_blob`: authenticated members can read all blob rows owned by profiles in their network, including images not yet attached to a profile or post. The earlier owner-only description applies to migration 008 in isolation, not the fully migrated schema. This broader access is an existing privacy limitation. Restricting it requires a separately designed published-attachment access policy that also supports image posts, so it is not changed here. The real-Postgres harness exercises the fully migrated policy.

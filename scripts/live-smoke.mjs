@@ -160,6 +160,91 @@ try {
     `${rest}chapchap_profiles?id=eq.${eq(aid)}`,
     {method: 'PATCH', token, body: {avatar_path: path, banner_path: path}},
   )
+  await call(
+    'open A profile as B (avatar and banner)',
+    `${rest}chapchap_profiles?select=id,avatar_path,banner_path&id=eq.${eq(aid)}`,
+    {
+      token: b.access_token,
+      check: rows =>
+        rows.length === 1 &&
+        rows[0].avatar_path === path &&
+        rows[0].banner_path === path,
+    },
+  )
+  await call(
+    'read A avatar and banner bytes as B',
+    `${rest}chapchap_blobs?select=path,bytes&path=eq.${eq(path)}`,
+    {
+      token: b.access_token,
+      check: rows =>
+        rows.length === 1 && rows[0].bytes === '\\x' + png.toString('hex'),
+    },
+  )
+  const replacement = Buffer.concat([png, Buffer.from(randomUUID())])
+  const replacementPath = `${aid}/${createHash('sha256').update(replacement).digest('hex')}.png`
+  cleanups.push(() =>
+    del(
+      'cleanup replacement avatar (service role)',
+      `chapchap_blobs?path=eq.${eq(replacementPath)}`,
+      env.SUPABASE_SERVICE_ROLE_KEY,
+      env.SUPABASE_SERVICE_ROLE_KEY,
+    ),
+  )
+  await call(
+    'upload replacement avatar',
+    `${rest}chapchap_blobs?on_conflict=path`,
+    {
+      method: 'POST',
+      token,
+      prefer: 'resolution=ignore-duplicates',
+      body: [
+        {
+          owner_id: aid,
+          content_type: 'image/png',
+          size: replacement.length,
+          path: replacementPath,
+          bytes: '\\x' + replacement.toString('hex'),
+        },
+      ],
+    },
+  )
+  await call('replace avatar', `${rest}chapchap_profiles?id=eq.${eq(aid)}`, {
+    method: 'PATCH',
+    token,
+    body: {avatar_path: replacementPath},
+  })
+  await call(
+    'verify replaced avatar and unchanged banner as B',
+    `${rest}chapchap_profiles?select=avatar_path,banner_path&id=eq.${eq(aid)}`,
+    {
+      token: b.access_token,
+      check: rows =>
+        rows.length === 1 &&
+        rows[0].avatar_path === replacementPath &&
+        rows[0].banner_path === path,
+    },
+  )
+  await call(
+    'read replacement avatar bytes as B',
+    `${rest}chapchap_blobs?select=bytes&path=eq.${eq(replacementPath)}`,
+    {
+      token: b.access_token,
+      check: rows =>
+        rows.length === 1 &&
+        rows[0].bytes === '\\x' + replacement.toString('hex'),
+    },
+  )
+  await call('profile counts for B', `${rest}rpc/chapchap_profile_counts`, {
+    method: 'POST',
+    token,
+    body: {p_profile_ids: [bid]},
+    check: rows => rows.length === 1 && rows[0].profile_id === bid,
+  })
+  await call(
+    'open B author feed',
+    `${rest}chapchap_posts?select=id,author_id&author_id=eq.${eq(bid)}&limit=20`,
+    {token, check: Array.isArray},
+  )
   const ids = [randomUUID(), randomUUID(), randomUUID()]
   const createPost = async (label, id, owner, auth, text, embed) => {
     cleanups.push(() =>

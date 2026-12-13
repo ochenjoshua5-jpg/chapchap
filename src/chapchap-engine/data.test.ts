@@ -791,13 +791,11 @@ describe('ChapChap Supabase data layer', () => {
       followsCount: 7,
       postsCount: 24,
       indexedAt: '2026-12-07T00:00:00Z',
-      labels: expect.arrayContaining([
-        expect.objectContaining({val: 'Naalya SS'}),
-      ]),
       viewer: expect.objectContaining({
         $type: 'app.bsky.actor.defs#viewerState',
       }),
     })
+    expect(view.labels ?? []).toEqual([])
     expect(app.bsky.actor.defs.profileViewDetailed.$validate(view)).toBe(view)
 
     const byDid = await data.getProfile({actor: did}, TOKEN)

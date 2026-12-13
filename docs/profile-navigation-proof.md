@@ -1,0 +1,7 @@
+# Profile navigation and image verification
+
+`ProfileScreen` in `src/view/screens/Profile.tsx` reads `route.params.name`. Its `useResolveDidQuery` (`src/state/queries/resolve-uri.ts`) passes DID values through and calls `com.atproto.identity.resolveHandle` for handles. The resolved DID feeds `useProfileQuery` and the profile feed section; the session dispatches `app.bsky.actor.getProfile` and `app.bsky.feed.getAuthorFeed` to the engine. Links from posts, account cards and follower lists converge on this profile route. This is a source trace, not an automated device tap of each entry point.
+
+The stateful session test exercises the corresponding XRPC requests without an authorization header for both handle and DID routes, including a peer in a different school and profile counts. The real-Postgres harness independently verifies same-network cross-school visibility and counts under authenticated RLS. The fake session test cannot validate actual database grants.
+
+The Edit Profile dialog calls the avatar/banner selector components, which invoke crop and `compressIfNeeded`/`compressImage`; the profile update mutation uploads blobs and writes the profile record. A session-level test covers blob upload, avatar/banner record updates, reads, and an avatar replacement. It uses fixture bytes and a fake REST service: native picker, cropper, compressor, rendering on a device and the other user's full end-to-end flow are not yet proven. The live smoke checks direct REST profile and image visibility, but has not itself been run here.
