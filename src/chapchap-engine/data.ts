@@ -5,6 +5,7 @@ import {create as createMultihashDigest} from 'multiformats/hashes/digest'
 import * as Hasher from 'multiformats/hashes/hasher'
 
 import {app, chat} from '#/lexicons'
+import {logger} from '#/logger'
 import {
   type AtUriString,
   type DatetimeString,
@@ -581,6 +582,28 @@ async function notify(
     },
     accessToken,
   )
+}
+
+/** Notification delivery is a separate request after the primary write commits. */
+async function notifyBestEffort(
+  c: ReturnType<typeof cfg>,
+  accessToken: string,
+  payload: Parameters<typeof notify>[2],
+): Promise<void> {
+  try {
+    await notify(c, accessToken, payload)
+  } catch (error) {
+    // Do not log the record, message body, or the server's potentially sensitive
+    // error text. A stable outcome and structured code make failures countable.
+    logger.warn('ChapChap notification delivery skipped', {
+      outcome: 'skipped',
+      kind: payload.kind,
+      actorId: payload.actorId,
+      recipientId: payload.recipientId,
+      code: error instanceof ChapchapRequestError ? error.code : null,
+      status: error instanceof ChapchapRequestError ? error.status : null,
+    })
+  }
 }
 
 function profileViewBasic(
@@ -5043,7 +5066,7 @@ export function createChapchapData(
         const uri = `at://${authorDid}/app.bsky.feed.post/${id}`
         const alreadyNotified = new Set<string>()
         if (parentId && parentAuthorId) {
-          await notify(c, accessToken, {
+          await notifyBestEffort(c, accessToken, {
             recipientId: parentAuthorId,
             actorId: profile.id,
             postId: id,
@@ -5055,7 +5078,7 @@ export function createChapchapData(
           alreadyNotified.add(parentAuthorId)
         }
         if (quoteId && quoteAuthorId && !alreadyNotified.has(quoteAuthorId)) {
-          await notify(c, accessToken, {
+          await notifyBestEffort(c, accessToken, {
             recipientId: quoteAuthorId,
             actorId: profile.id,
             postId: id,
@@ -5068,14 +5091,29 @@ export function createChapchapData(
         }
         const mentioned = mentionDids(fullRecord)
         if (mentioned.length) {
-          const {rows: networkRows} = await networkProfiles(c, accessToken)
+          let networkRows: ProfileRow[] = []
+          try {
+            const result = await networkProfiles(c, accessToken)
+            networkRows = result.rows
+          } catch (error) {
+            // Recipient resolution also happens after the post commits.
+            logger.warn('ChapChap notification recipient lookup skipped', {
+              outcome: 'skipped',
+              kind: 'mention',
+              actorId: profile.id,
+              recipientId: null,
+              code: error instanceof ChapchapRequestError ? error.code : null,
+              status:
+                error instanceof ChapchapRequestError ? error.status : null,
+            })
+          }
           const byDid = new Map<string, ProfileRow>(
             networkRows.map(row => [didForUser(row.id), row]),
           )
           for (const mentionedDid of mentioned) {
             const recipient = byDid.get(mentionedDid)
             if (!recipient || alreadyNotified.has(recipient.id)) continue
-            await notify(c, accessToken, {
+            await notifyBestEffort(c, accessToken, {
               recipientId: recipient.id,
               actorId: profile.id,
               postId: id,
@@ -5148,7 +5186,7 @@ export function createChapchapData(
          * subject (and matches how `viewer.like` URIs are already built).
          */
         const uri = `at://${authorDid}/app.bsky.feed.like/${postId}`
-        await notify(c, accessToken, {
+        await notifyBestEffort(c, accessToken, {
           recipientId: target.author_id,
           actorId: profile.id,
           postId,
@@ -5201,7 +5239,7 @@ export function createChapchapData(
         )
         // See the like above: the rkey is the target post id.
         const uri = `at://${authorDid}/app.bsky.feed.repost/${postId}`
-        await notify(c, accessToken, {
+        await notifyBestEffort(c, accessToken, {
           recipientId: target.author_id,
           actorId: profile.id,
           postId,
@@ -5249,7 +5287,7 @@ export function createChapchapData(
         // See the like above: the rkey is the followed profile's id, which is
         // what `deleteRecord` filters `followed_id` by.
         const uri = `at://${authorDid}/app.bsky.graph.follow/${target.id}`
-        await notify(c, accessToken, {
+        await notifyBestEffort(c, accessToken, {
           recipientId: target.id,
           actorId: profile.id,
           postId: null,
