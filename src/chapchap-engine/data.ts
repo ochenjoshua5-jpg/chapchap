@@ -2269,6 +2269,25 @@ async function buildChatMessageForId(
   return result.views.get(row.id)!
 }
 
+/** A committed send can be acknowledged even if optional view enrichment fails. */
+function committedChatMessageView(
+  messageId: string,
+  rev: string | number,
+  sentAt: string,
+  senderId: string,
+  message: chat.bsky.convo.defs.MessageInput,
+): chat.bsky.convo.defs.MessageView {
+  return {
+    $type: 'chat.bsky.convo.defs#messageView',
+    id: messageId,
+    rev: formatChatRev(rev),
+    text: message.text,
+    facets: message.facets,
+    sender: {did: didForUser(senderId)},
+    sentAt: sentAt as DatetimeString,
+  }
+}
+
 async function chatLogsFor(
   c: ReturnType<typeof cfg>,
   accessToken: string,
@@ -2806,16 +2825,28 @@ export function createChapchapData(
       )
       const result = sent?.[0]
       if (!result?.message_id) throw new Error('CHAPCHAP_CHAT_INVALID_CONVO')
-      const view = await buildChatMessageForId(
-        c,
-        accessToken,
-        viewer.id,
-        result.message_id,
-      )
-      if (view.$type === 'chat.bsky.convo.defs#deletedMessageView') {
-        throw new Error('CHAPCHAP_CHAT_INVALID_CONVO')
+      try {
+        const view = await buildChatMessageForId(
+          c,
+          accessToken,
+          viewer.id,
+          result.message_id,
+        )
+        if (view?.$type === 'chat.bsky.convo.defs#messageView') return view
+      } catch (error) {
+        logger.warn('ChapChap committed message view enrichment failed', {
+          messageId: result.message_id,
+          code: error instanceof ChapchapRequestError ? error.code : null,
+          status: error instanceof ChapchapRequestError ? error.status : null,
+        })
       }
-      return view
+      return committedChatMessageView(
+        result.message_id,
+        result.rev,
+        result.sent_at,
+        viewer.id,
+        validMessage,
+      )
     },
 
     async sendMessageBatch(
@@ -2852,24 +2883,36 @@ export function createChapchapData(
       )
       if (!sent?.length) return {items: []}
       const ids = sent.map(item => item.messageId)
-      const rows = await request<ChatMessageRow[]>(
-        c,
-        `/rest/v1/chapchap_chat_messages?select=*&id=in.(${ids.map(encodeURIComponent).join(',')})`,
-        {},
-        accessToken,
-      )
-      const views = await chatMessageViewsFor(
-        c,
-        accessToken,
-        viewer.id,
-        rows || [],
-      )
+      let views = new Map<string, ChatMessageView>()
+      try {
+        const rows = await request<ChatMessageRow[]>(
+          c,
+          `/rest/v1/chapchap_chat_messages?select=*&id=in.(${ids.map(encodeURIComponent).join(',')})`,
+          {},
+          accessToken,
+        )
+        views = (
+          await chatMessageViewsFor(c, accessToken, viewer.id, rows || [])
+        ).views
+      } catch (error) {
+        logger.warn('ChapChap committed batch view enrichment failed', {
+          count: sent.length,
+          code: error instanceof ChapchapRequestError ? error.code : null,
+          status: error instanceof ChapchapRequestError ? error.status : null,
+        })
+      }
       return {
-        items: sent.flatMap(item => {
-          const view = views.views.get(item.messageId)
+        items: sent.map((item, index) => {
+          const view = views.get(item.messageId)
           return view?.$type === 'chat.bsky.convo.defs#messageView'
-            ? [view]
-            : []
+            ? view
+            : committedChatMessageView(
+                item.messageId,
+                item.rev,
+                item.sentAt,
+                viewer.id,
+                validItems[index].message,
+              )
         }),
       }
     },

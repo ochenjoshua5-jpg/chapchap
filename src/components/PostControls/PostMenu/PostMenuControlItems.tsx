@@ -20,6 +20,7 @@ import {CloseQuote_Stroke2_Corner1_Rounded as QuoteIcon} from '#/components/icon
 import {Repost_Stroke2_Corner2_Rounded as RepostIcon} from '#/components/icons/Repost'
 import * as Menu from '#/components/Menu'
 import * as Toast from '#/components/Toast'
+import {toastError} from '#/components/Toast/toastError'
 import {useAnalytics} from '#/analytics'
 import {IS_WEB} from '#/env'
 import {useFeedItemFeedback} from '#/features/feedFeedback'
@@ -98,9 +99,7 @@ export function PostMenuControlItems({
       }
     } catch (err) {
       const e = err as Error
-      if (e?.name !== 'AbortError') {
-        throw e
-      }
+      if (e?.name !== 'AbortError') toastError(e)
     }
   }
 

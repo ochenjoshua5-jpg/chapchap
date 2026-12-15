@@ -23,6 +23,7 @@ import {Reply_Stroke2_Corner0_Rounded as Bubble} from '#/components/icons/Reply'
 import {useFormatPostStatCount} from '#/components/PostControls/util'
 import * as Skele from '#/components/Skeleton'
 import * as Toast from '#/components/Toast'
+import {toastError} from '#/components/Toast/toastError'
 import {useAnalytics} from '#/analytics'
 import {useFeedItemFeedback} from '#/features/feedFeedback'
 import {type app} from '#/lexicons'
@@ -118,9 +119,9 @@ let PostControls = ({
       }
     } catch (err) {
       const e = err as Error
-      if (e?.name !== 'AbortError') {
-        throw e
-      }
+      if (e?.name !== 'AbortError') toastError(e)
+    } finally {
+      setHasLikeIconBeenToggled(false)
     }
   }
 
@@ -142,9 +143,7 @@ let PostControls = ({
       }
     } catch (err) {
       const e = err as Error
-      if (e?.name !== 'AbortError') {
-        throw e
-      }
+      if (e?.name !== 'AbortError') toastError(e)
     }
   }
 

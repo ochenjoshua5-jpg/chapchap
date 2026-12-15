@@ -2,7 +2,6 @@ import {memo} from 'react'
 import {type Insets} from 'react-native'
 import {Trans, useLingui} from '@lingui/react/macro'
 
-import {useCleanError} from '#/lib/hooks/useCleanError'
 import {type Shadow} from '#/state/cache/post-shadow'
 import {useBookmarkMutation} from '#/state/queries/bookmarks/useBookmarkMutation'
 import {useRequireAuth} from '#/state/session'
@@ -13,6 +12,7 @@ import {
 } from '#/components/icons/Bookmark'
 import {Trash_Stroke2_Corner0_Rounded as TrashIcon} from '#/components/icons/Trash'
 import * as toast from '#/components/Toast'
+import {toastError} from '#/components/Toast/toastError'
 import {useAnalytics} from '#/analytics'
 import {type BookmarkEntryPoint} from '#/analytics/metrics/types'
 import {useFeedItemFeedback} from '#/features/feedFeedback'
@@ -71,7 +71,6 @@ export function usePostBookmark({
   const ax = useAnalytics()
   const {t: l} = useLingui()
   const {mutateAsync: bookmark} = useBookmarkMutation()
-  const cleanError = useCleanError()
   const {feedDescriptor, sendUnspecced} = useFeedItemFeedback()
 
   const isBookmarked = !!post.viewer?.bookmarked
@@ -98,10 +97,7 @@ export function usePostBookmark({
       sendUnspecced({type: 'save'})
       return true
     } catch (e: any) {
-      const {raw, clean} = cleanError(e)
-      toast.show(clean || raw || e, {
-        type: 'error',
-      })
+      toastError(e)
       return false
     }
   }
@@ -134,10 +130,7 @@ export function usePostBookmark({
         </toast.Outer>,
       )
     } catch (e: any) {
-      const {raw, clean} = cleanError(e)
-      toast.show(clean || raw || e, {
-        type: 'error',
-      })
+      toastError(e)
     }
   }
 

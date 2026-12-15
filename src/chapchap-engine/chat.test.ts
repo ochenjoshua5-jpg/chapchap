@@ -331,6 +331,88 @@ describe('ChapChap direct-chat XRPC', () => {
     })
   })
 
+  it('returns the committed message if the post-commit read-back fails', async () => {
+    const backend = makeBackend()
+    let committed = false
+    const fetch: typeof globalThis.fetch = async (input, init) => {
+      const path = new URL(String(input)).pathname
+      if (path === '/rest/v1/chapchap_chat_messages' && committed) {
+        return new Response(
+          JSON.stringify({code: '42501', message: 'read denied'}),
+          {status: 403},
+        )
+      }
+      const response = await backend.fetch(input, init)
+      if (path === '/rest/v1/rpc/chapchap_chat_send_message' && response.ok)
+        committed = true
+      return response
+    }
+    const session = makeSession(fetch)
+    const response = await session.fetchHandler(
+      '/xrpc/chat.bsky.convo.sendMessage',
+      {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({convoId: CONVO_ID, message: {text: 'Hello'}}),
+      },
+    )
+    expect(committed).toBe(true)
+    expect(response.status).toBe(200)
+    const result = await response.json()
+    expect(chat.bsky.convo.defs.messageView.$validate(result)).toMatchObject({
+      id: MESSAGE_ID,
+      text: 'Hello',
+      sender: {did: didForUser(USER_ID)},
+    })
+  })
+
+  it('returns every committed batch item when post-commit shaping fails', async () => {
+    const backend = makeBackend()
+    const second = '99999999-9999-4999-8999-999999999999'
+    const fetch: typeof globalThis.fetch = async (input, init) => {
+      const path = new URL(String(input)).pathname
+      if (path === '/rest/v1/rpc/chapchap_chat_send_message_batch')
+        return new Response(
+          JSON.stringify([
+            {
+              convoId: CONVO_ID,
+              messageId: MESSAGE_ID,
+              rev: 2,
+              sentAt: CREATED_AT,
+            },
+            {convoId: CONVO_ID, messageId: second, rev: 3, sentAt: CREATED_AT},
+          ]),
+          {status: 200},
+        )
+      if (path === '/rest/v1/chapchap_chat_messages')
+        return new Response(
+          JSON.stringify({code: '42501', message: 'read denied'}),
+          {status: 403},
+        )
+      return backend.fetch(input, init)
+    }
+    const session = makeSession(fetch)
+    const response = await session.fetchHandler(
+      '/xrpc/chat.bsky.convo.sendMessageBatch',
+      {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          items: [
+            {convoId: CONVO_ID, message: {text: 'one'}},
+            {convoId: CONVO_ID, message: {text: 'two'}},
+          ],
+        }),
+      },
+    )
+    expect(response.status).toBe(200)
+    const {items} = await response.json()
+    expect(items.map((v: any) => v.id)).toEqual([MESSAGE_ID, second])
+    expect(items.map((v: any) => v.text)).toEqual(['one', 'two'])
+    for (const item of items)
+      expect(chat.bsky.convo.defs.messageView.$validate(item)).toBeTruthy()
+  })
+
   it('stores chat declarations and surfaces them on profile and record reads', async () => {
     const backend = makeBackend()
     const session = makeSession(backend.fetch)
