@@ -187,7 +187,12 @@ export function shouldRetryError(e: unknown) {
 
 /** Safe copy for generic toast surfaces that must not display server details. */
 export function safeErrorMessage(error: unknown): string {
-  const cleaned = cleanError(error)
+  let cleaned: string
+  try {
+    cleaned = cleanError(error)
+  } catch {
+    return t`Something went wrong. Please try again.`
+  }
   const safeMessages = [
     t`Unable to connect. Please check your internet connection and try again.`,
     t`The server appears to be experiencing issues. Please try again in a few moments.`,

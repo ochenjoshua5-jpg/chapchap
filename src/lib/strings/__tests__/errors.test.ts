@@ -46,6 +46,12 @@ function xrpcStatusError(status: number) {
 }
 
 describe('cleanError', () => {
+  it('safely handles unreadable error objects', () => {
+    expect(safeErrorMessage(Object.create(null))).toBe(
+      'Something went wrong. Please try again.',
+    )
+  })
+
   it('never surfaces raw unknown error details in a safe error message', () => {
     expect(safeErrorMessage(new Error('secret server detail'))).toBe(
       'Something went wrong. Please try again.',

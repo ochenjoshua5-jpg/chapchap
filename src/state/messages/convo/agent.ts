@@ -605,9 +605,8 @@ export class Convo {
       this.firehoseError.retry()
       this.firehoseError = undefined
       this.commit()
-    } else {
-      void this.batchRetryPendingMessages()
     }
+    void this.batchRetryPendingMessages()
 
     if (this.fetchMessageHistoryError) {
       this.fetchMessageHistoryError.retry()
@@ -1187,7 +1186,6 @@ export class Convo {
 
     const tempId = nanoid()
 
-    this.pendingMessageFailure = null
     this.pendingMessages.set(tempId, {
       id: tempId,
       message,
@@ -1380,7 +1378,9 @@ export class Convo {
         }
       }
     } else {
-      this.pendingMessageFailure = 'unrecoverable'
+      this.pendingMessageFailure = isNetworkError(e)
+        ? 'recoverable'
+        : 'unrecoverable'
 
       if (!isNetworkError(e) && !isErrorMaybeAppPasswordPermissions(e)) {
         logger.error(`handleSendMessageFailure received unknown error`, {
@@ -1393,11 +1393,16 @@ export class Convo {
   }
 
   async batchRetryPendingMessages() {
-    if (this.pendingMessageFailure === null) return
+    if (
+      this.pendingMessageFailure !== 'recoverable' ||
+      this.isProcessingPendingMessages
+    )
+      return
 
     const messageArray = Array.from(this.pendingMessages.values())
     if (messageArray.length === 0) return
 
+    this.isProcessingPendingMessages = true
     this.pendingMessageFailure = null
     this.commit()
 
@@ -1438,6 +1443,14 @@ export class Convo {
     } catch (err) {
       const e = err as Error
       this.handleSendMessageFailure(e)
+    } finally {
+      this.isProcessingPendingMessages = false
+      if (
+        this.pendingMessageFailure === null &&
+        this.pendingMessages.size > 0
+      ) {
+        void this.processPendingMessages()
+      }
     }
   }
 
