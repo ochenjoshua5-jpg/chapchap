@@ -2,6 +2,7 @@ jest.unmock('multiformats/cid')
 jest.unmock('multiformats/hashes/hasher')
 
 import {app} from '#/lexicons'
+import {logger} from '#/logger'
 
 import {createChapchapData} from './data'
 import {didForUser} from './auth'
@@ -603,6 +604,251 @@ describe('ChapChap Supabase data layer', () => {
       c => c.path.includes('chapchap_posts') && c.method === 'DELETE',
     )
     expect(postDel).toBeTruthy()
+  })
+
+  it.each(['like', 'repost', 'follow', 'reply', 'quote', 'mention'] as const)(
+    'keeps the committed %s write successful when notification insertion fails',
+    async kind => {
+      const m = makeFetch({profiles: [ALICE_PROFILE_ROW, BOB_PROFILE_ROW]})
+      const warn = jest.spyOn(logger, 'warn').mockImplementation(() => {})
+      const targetId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+      const targetUri = `at://${didForUser(BOB_ID)}/app.bsky.feed.post/${targetId}`
+      const subject = {
+        uri: targetUri,
+        cid: 'bafkreibm6jg3ux5qumhcn2b3flc3tyu6dmlb4xa7u5bf44yegnrjhc4yeq',
+      }
+      m.posts[targetId] = {
+        id: targetId,
+        author_id: BOB_ID,
+        body: 'original',
+        created_at: '2026-12-07T00:00:00Z',
+      }
+      let notificationAttempts = 0
+      globalThis.fetch = (async (input, init) => {
+        if (
+          pathOf(input) === '/rest/v1/chapchap_notifications' &&
+          init?.method === 'POST'
+        ) {
+          notificationAttempts++
+          return new Response(
+            JSON.stringify({code: '42501', message: 'permission denied'}),
+            {status: 403, headers: {'Content-Type': 'application/json'}},
+          )
+        }
+        return m.fetch(input, init)
+      }) as typeof globalThis.fetch
+      const data = createChapchapData(URL, ANON)
+      const createdAt = '2026-12-07T10:01:00Z'
+      const postId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+      let collection:
+        | 'app.bsky.feed.post'
+        | 'app.bsky.feed.like'
+        | 'app.bsky.feed.repost'
+        | 'app.bsky.graph.follow'
+      let record: unknown
+      if (kind === 'like' || kind === 'repost') {
+        collection =
+          kind === 'like' ? 'app.bsky.feed.like' : 'app.bsky.feed.repost'
+        record = {$type: collection, subject, createdAt}
+      } else if (kind === 'follow') {
+        collection = 'app.bsky.graph.follow'
+        record = {$type: collection, subject: didForUser(BOB_ID), createdAt}
+      } else {
+        collection = 'app.bsky.feed.post'
+        record = {
+          $type: collection,
+          text: 'PRIVATE BODY',
+          createdAt,
+          ...(kind === 'reply'
+            ? {reply: {root: subject, parent: subject}}
+            : {}),
+          ...(kind === 'quote'
+            ? {embed: {$type: 'app.bsky.embed.record', record: subject}}
+            : {}),
+          ...(kind === 'mention'
+            ? {
+                facets: [
+                  {
+                    index: {byteStart: 0, byteEnd: 3},
+                    features: [
+                      {
+                        $type: 'app.bsky.richtext.facet#mention',
+                        did: didForUser(BOB_ID),
+                      },
+                    ],
+                  },
+                ],
+              }
+            : {}),
+        }
+      }
+      try {
+        const result = await data.createRecord(
+          {collection, record, rkey: postId},
+          TOKEN,
+        )
+        expect(result.uri).toContain(collection)
+        expect(result.cid).toBeTruthy()
+        expect(notificationAttempts).toBe(1)
+        if (kind === 'like') expect(m.likes[targetId]).toBe(true)
+        else if (kind === 'repost') expect(m.reposts[targetId]).toBe(true)
+        else if (kind === 'follow') expect(m.follows[BOB_ID]).toBe(true)
+        else expect(m.posts[postId]).toBeDefined()
+        expect(warn).toHaveBeenCalledWith(
+          expect.any(String),
+          expect.objectContaining({
+            kind,
+            actorId: USER_ID,
+            recipientId: BOB_ID,
+            outcome: 'skipped',
+            code: '42501',
+            status: 403,
+          }),
+        )
+        expect(JSON.stringify(warn.mock.calls)).not.toContain('PRIVATE BODY')
+      } finally {
+        warn.mockRestore()
+      }
+    },
+  )
+
+  it('still rejects a failed primary follow write without attempting a notification', async () => {
+    const m = makeFetch({profiles: [ALICE_PROFILE_ROW, BOB_PROFILE_ROW]})
+    let notificationAttempts = 0
+    globalThis.fetch = (async (input, init) => {
+      if (
+        pathOf(input) === '/rest/v1/chapchap_follows' &&
+        init?.method === 'POST'
+      ) {
+        return new Response(
+          JSON.stringify({code: '42501', message: 'primary denied'}),
+          {status: 403, headers: {'Content-Type': 'application/json'}},
+        )
+      }
+      if (
+        pathOf(input) === '/rest/v1/chapchap_notifications' &&
+        init?.method === 'POST'
+      )
+        notificationAttempts++
+      return m.fetch(input, init)
+    }) as typeof globalThis.fetch
+    const data = createChapchapData(URL, ANON)
+    await expect(
+      data.createRecord(
+        {
+          collection: 'app.bsky.graph.follow',
+          record: {
+            $type: 'app.bsky.graph.follow',
+            subject: didForUser(BOB_ID),
+            createdAt: '2026-12-07T10:01:00Z',
+          },
+        },
+        TOKEN,
+      ),
+    ).rejects.toThrow('primary denied')
+    expect(m.follows[BOB_ID]).toBeUndefined()
+    expect(notificationAttempts).toBe(0)
+  })
+
+  it('tolerates a transport error in the notification request without leaking its text', async () => {
+    const m = makeFetch({profiles: [ALICE_PROFILE_ROW, BOB_PROFILE_ROW]})
+    const warn = jest.spyOn(logger, 'warn').mockImplementation(() => {})
+    globalThis.fetch = (async (input, init) => {
+      if (
+        pathOf(input) === '/rest/v1/chapchap_notifications' &&
+        init?.method === 'POST'
+      )
+        throw new Error('PRIVATE BODY')
+      return m.fetch(input, init)
+    }) as typeof globalThis.fetch
+    try {
+      const data = createChapchapData(URL, ANON)
+      const result = await data.createRecord(
+        {
+          collection: 'app.bsky.graph.follow',
+          record: {
+            $type: 'app.bsky.graph.follow',
+            subject: didForUser(BOB_ID),
+            createdAt: '2026-12-07T10:01:00Z',
+          },
+        },
+        TOKEN,
+      )
+      expect(result.uri).toContain(BOB_ID)
+      expect(m.follows[BOB_ID]).toBe(true)
+      expect(warn).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({
+          kind: 'follow',
+          outcome: 'skipped',
+          code: null,
+          status: null,
+        }),
+      )
+      expect(JSON.stringify(warn.mock.calls)).not.toContain('PRIVATE BODY')
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it('keeps a committed mention post when recipient lookup fails', async () => {
+    const m = makeFetch({profiles: [ALICE_PROFILE_ROW, BOB_PROFILE_ROW]})
+    const warn = jest.spyOn(logger, 'warn').mockImplementation(() => {})
+    const postId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+    globalThis.fetch = (async (input, init) => {
+      if (
+        m.posts[postId] &&
+        pathOf(input) === '/rest/v1/chapchap_profiles' &&
+        (init?.method ?? 'GET') === 'GET'
+      ) {
+        return new Response(
+          JSON.stringify({code: '42501', message: 'private details'}),
+          {status: 403, headers: {'Content-Type': 'application/json'}},
+        )
+      }
+      return m.fetch(input, init)
+    }) as typeof globalThis.fetch
+    try {
+      const data = createChapchapData(URL, ANON)
+      const result = await data.createRecord(
+        {
+          collection: 'app.bsky.feed.post',
+          rkey: postId,
+          record: {
+            $type: 'app.bsky.feed.post',
+            text: 'PRIVATE BODY',
+            createdAt: '2026-12-07T10:01:00Z',
+            facets: [
+              {
+                index: {byteStart: 0, byteEnd: 3},
+                features: [
+                  {
+                    $type: 'app.bsky.richtext.facet#mention',
+                    did: didForUser(BOB_ID),
+                  },
+                ],
+              },
+            ],
+          },
+        },
+        TOKEN,
+      )
+      expect(result.uri).toContain(postId)
+      expect(m.posts[postId]).toBeDefined()
+      expect(warn).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({
+          kind: 'mention',
+          outcome: 'skipped',
+          actorId: USER_ID,
+          code: '42501',
+          status: 403,
+        }),
+      )
+      expect(JSON.stringify(warn.mock.calls)).not.toContain('PRIVATE BODY')
+    } finally {
+      warn.mockRestore()
+    }
   })
 
   it('writes lexicon-valid like, repost, and follow notifications', async () => {

@@ -5,6 +5,7 @@ import {create as createMultihashDigest} from 'multiformats/hashes/digest'
 import * as Hasher from 'multiformats/hashes/hasher'
 
 import {app, chat} from '#/lexicons'
+import {logger} from '#/logger'
 import {
   type AtUriString,
   type DatetimeString,
@@ -581,6 +582,28 @@ async function notify(
     },
     accessToken,
   )
+}
+
+/** Notification delivery is a separate request after the primary write commits. */
+async function notifyBestEffort(
+  c: ReturnType<typeof cfg>,
+  accessToken: string,
+  payload: Parameters<typeof notify>[2],
+): Promise<void> {
+  try {
+    await notify(c, accessToken, payload)
+  } catch (error) {
+    // Do not log the record, message body, or the server's potentially sensitive
+    // error text. A stable outcome and structured code make failures countable.
+    logger.warn('ChapChap notification delivery skipped', {
+      outcome: 'skipped',
+      kind: payload.kind,
+      actorId: payload.actorId,
+      recipientId: payload.recipientId,
+      code: error instanceof ChapchapRequestError ? error.code : null,
+      status: error instanceof ChapchapRequestError ? error.status : null,
+    })
+  }
 }
 
 function profileViewBasic(
@@ -2246,6 +2269,25 @@ async function buildChatMessageForId(
   return result.views.get(row.id)!
 }
 
+/** A committed send can be acknowledged even if optional view enrichment fails. */
+function committedChatMessageView(
+  messageId: string,
+  rev: string | number,
+  sentAt: string,
+  senderId: string,
+  message: chat.bsky.convo.defs.MessageInput,
+): chat.bsky.convo.defs.MessageView {
+  return {
+    $type: 'chat.bsky.convo.defs#messageView',
+    id: messageId,
+    rev: formatChatRev(rev),
+    text: message.text,
+    facets: message.facets,
+    sender: {did: didForUser(senderId)},
+    sentAt: sentAt as DatetimeString,
+  }
+}
+
 async function chatLogsFor(
   c: ReturnType<typeof cfg>,
   accessToken: string,
@@ -2783,16 +2825,28 @@ export function createChapchapData(
       )
       const result = sent?.[0]
       if (!result?.message_id) throw new Error('CHAPCHAP_CHAT_INVALID_CONVO')
-      const view = await buildChatMessageForId(
-        c,
-        accessToken,
-        viewer.id,
-        result.message_id,
-      )
-      if (view.$type === 'chat.bsky.convo.defs#deletedMessageView') {
-        throw new Error('CHAPCHAP_CHAT_INVALID_CONVO')
+      try {
+        const view = await buildChatMessageForId(
+          c,
+          accessToken,
+          viewer.id,
+          result.message_id,
+        )
+        if (view?.$type === 'chat.bsky.convo.defs#messageView') return view
+      } catch (error) {
+        logger.warn('ChapChap committed message view enrichment failed', {
+          messageId: result.message_id,
+          code: error instanceof ChapchapRequestError ? error.code : null,
+          status: error instanceof ChapchapRequestError ? error.status : null,
+        })
       }
-      return view
+      return committedChatMessageView(
+        result.message_id,
+        result.rev,
+        result.sent_at,
+        viewer.id,
+        validMessage,
+      )
     },
 
     async sendMessageBatch(
@@ -2829,24 +2883,36 @@ export function createChapchapData(
       )
       if (!sent?.length) return {items: []}
       const ids = sent.map(item => item.messageId)
-      const rows = await request<ChatMessageRow[]>(
-        c,
-        `/rest/v1/chapchap_chat_messages?select=*&id=in.(${ids.map(encodeURIComponent).join(',')})`,
-        {},
-        accessToken,
-      )
-      const views = await chatMessageViewsFor(
-        c,
-        accessToken,
-        viewer.id,
-        rows || [],
-      )
+      let views = new Map<string, ChatMessageView>()
+      try {
+        const rows = await request<ChatMessageRow[]>(
+          c,
+          `/rest/v1/chapchap_chat_messages?select=*&id=in.(${ids.map(encodeURIComponent).join(',')})`,
+          {},
+          accessToken,
+        )
+        views = (
+          await chatMessageViewsFor(c, accessToken, viewer.id, rows || [])
+        ).views
+      } catch (error) {
+        logger.warn('ChapChap committed batch view enrichment failed', {
+          count: sent.length,
+          code: error instanceof ChapchapRequestError ? error.code : null,
+          status: error instanceof ChapchapRequestError ? error.status : null,
+        })
+      }
       return {
-        items: sent.flatMap(item => {
-          const view = views.views.get(item.messageId)
+        items: sent.map((item, index) => {
+          const view = views.get(item.messageId)
           return view?.$type === 'chat.bsky.convo.defs#messageView'
-            ? [view]
-            : []
+            ? view
+            : committedChatMessageView(
+                item.messageId,
+                item.rev,
+                item.sentAt,
+                viewer.id,
+                validItems[index].message,
+              )
         }),
       }
     },
@@ -5043,7 +5109,7 @@ export function createChapchapData(
         const uri = `at://${authorDid}/app.bsky.feed.post/${id}`
         const alreadyNotified = new Set<string>()
         if (parentId && parentAuthorId) {
-          await notify(c, accessToken, {
+          await notifyBestEffort(c, accessToken, {
             recipientId: parentAuthorId,
             actorId: profile.id,
             postId: id,
@@ -5055,7 +5121,7 @@ export function createChapchapData(
           alreadyNotified.add(parentAuthorId)
         }
         if (quoteId && quoteAuthorId && !alreadyNotified.has(quoteAuthorId)) {
-          await notify(c, accessToken, {
+          await notifyBestEffort(c, accessToken, {
             recipientId: quoteAuthorId,
             actorId: profile.id,
             postId: id,
@@ -5068,14 +5134,29 @@ export function createChapchapData(
         }
         const mentioned = mentionDids(fullRecord)
         if (mentioned.length) {
-          const {rows: networkRows} = await networkProfiles(c, accessToken)
+          let networkRows: ProfileRow[] = []
+          try {
+            const result = await networkProfiles(c, accessToken)
+            networkRows = result.rows
+          } catch (error) {
+            // Recipient resolution also happens after the post commits.
+            logger.warn('ChapChap notification recipient lookup skipped', {
+              outcome: 'skipped',
+              kind: 'mention',
+              actorId: profile.id,
+              recipientId: null,
+              code: error instanceof ChapchapRequestError ? error.code : null,
+              status:
+                error instanceof ChapchapRequestError ? error.status : null,
+            })
+          }
           const byDid = new Map<string, ProfileRow>(
             networkRows.map(row => [didForUser(row.id), row]),
           )
           for (const mentionedDid of mentioned) {
             const recipient = byDid.get(mentionedDid)
             if (!recipient || alreadyNotified.has(recipient.id)) continue
-            await notify(c, accessToken, {
+            await notifyBestEffort(c, accessToken, {
               recipientId: recipient.id,
               actorId: profile.id,
               postId: id,
@@ -5148,7 +5229,7 @@ export function createChapchapData(
          * subject (and matches how `viewer.like` URIs are already built).
          */
         const uri = `at://${authorDid}/app.bsky.feed.like/${postId}`
-        await notify(c, accessToken, {
+        await notifyBestEffort(c, accessToken, {
           recipientId: target.author_id,
           actorId: profile.id,
           postId,
@@ -5201,7 +5282,7 @@ export function createChapchapData(
         )
         // See the like above: the rkey is the target post id.
         const uri = `at://${authorDid}/app.bsky.feed.repost/${postId}`
-        await notify(c, accessToken, {
+        await notifyBestEffort(c, accessToken, {
           recipientId: target.author_id,
           actorId: profile.id,
           postId,
@@ -5249,7 +5330,7 @@ export function createChapchapData(
         // See the like above: the rkey is the followed profile's id, which is
         // what `deleteRecord` filters `followed_id` by.
         const uri = `at://${authorDid}/app.bsky.graph.follow/${target.id}`
-        await notify(c, accessToken, {
+        await notifyBestEffort(c, accessToken, {
           recipientId: target.id,
           actorId: profile.id,
           postId: null,

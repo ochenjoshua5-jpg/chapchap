@@ -2,7 +2,7 @@ import {LexError, XrpcResponseError} from '@atproto/lex'
 import {beforeAll, describe, expect, it} from '@jest/globals'
 import {i18n} from '@lingui/core'
 
-import {cleanError} from '../errors'
+import {cleanError, safeErrorMessage} from '../errors'
 
 /*
  * `cleanError` returns translated copy, so a locale has to be active. With no
@@ -46,6 +46,53 @@ function xrpcStatusError(status: number) {
 }
 
 describe('cleanError', () => {
+  it('safely handles unreadable error objects', () => {
+    expect(safeErrorMessage(Object.create(null))).toBe(
+      'Something went wrong. Please try again.',
+    )
+  })
+
+  it('never surfaces raw unknown error details in a safe error message', () => {
+    expect(safeErrorMessage(new Error('secret server detail'))).toBe(
+      'Something went wrong. Please try again.',
+    )
+    expect(
+      safeErrorMessage(xrpcResponseError('PGRST123', 'database internals')),
+    ).toBe('Something went wrong. Please try again.')
+    expect(
+      safeErrorMessage(Object.assign(new Error('denied'), {code: '42501'})),
+    ).toBe("You don't have permission to do that.")
+  })
+
+  it.each([
+    [
+      Object.assign(new Error('internal'), {code: '42501'}),
+      "You don't have permission to do that.",
+    ],
+    [
+      Object.assign(new Error('internal'), {code: '23505'}),
+      'That action was already completed.',
+    ],
+    [
+      Object.assign(new Error('internal'), {code: '23503'}),
+      'That item is no longer available.',
+    ],
+    [
+      xrpcResponseError('PGRST123', 'secret server details'),
+      'Something went wrong. Please try again.',
+    ],
+    [
+      new TypeError('Invalid uploadBlob input: undefined'),
+      'Something went wrong. Please try again.',
+    ],
+    [
+      new RangeError('internal details'),
+      'Something went wrong. Please try again.',
+    ],
+  ])('returns safe copy for internal errors', (error, expected) => {
+    expect(cleanError(error)).toBe(expected)
+  })
+
   it('surfaces the clean message of a lex error', () => {
     const e = xrpcResponseError('HandleNotAvailable', 'Handle already taken')
     // The raw stringification is class- and code-prefixed, so it must not leak.

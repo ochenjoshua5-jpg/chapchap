@@ -101,6 +101,22 @@ export function cleanError(e: unknown): string {
   ) {
     return t`This feature is not available yet`
   }
+  // Database and PostgREST codes are diagnostic, not user-facing copy.
+  const code =
+    typeof e === 'object' && e !== null
+      ? ((e as {code?: unknown; error?: unknown}).code ??
+        (e as {error?: unknown}).error)
+      : undefined
+  if (code === '42501') return t`You don't have permission to do that.`
+  if (code === '23505') return t`That action was already completed.`
+  if (code === '23503') return t`That item is no longer available.`
+  if (
+    (typeof code === 'string' && /^PGRST/.test(code)) ||
+    e instanceof TypeError ||
+    e instanceof RangeError
+  ) {
+    return t`Something went wrong. Please try again.`
+  }
   if (str.includes('Profile not found')) {
     return t`Profile not found`
   }
@@ -167,4 +183,28 @@ export function isSignedOutError(e: unknown): boolean {
 
 export function shouldRetryError(e: unknown) {
   return isXrpcError(e) && e.shouldRetry()
+}
+
+/** Safe copy for generic toast surfaces that must not display server details. */
+export function safeErrorMessage(error: unknown): string {
+  let cleaned: string
+  try {
+    cleaned = cleanError(error)
+  } catch {
+    return t`Something went wrong. Please try again.`
+  }
+  const safeMessages = [
+    t`Unable to connect. Please check your internet connection and try again.`,
+    t`The server appears to be experiencing issues. Please try again in a few moments.`,
+    t`Sorry! Your session expired. Please sign in again.`,
+    t`Sign in to continue`,
+    t`This feature is not available yet`,
+    t`You don't have permission to do that.`,
+    t`That action was already completed.`,
+    t`That item is no longer available.`,
+    t`Something went wrong. Please try again.`,
+  ]
+  return safeMessages.includes(cleaned)
+    ? cleaned
+    : t`Something went wrong. Please try again.`
 }

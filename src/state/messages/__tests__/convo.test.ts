@@ -1,4 +1,4 @@
-import {type Client} from '@atproto/lex'
+import {type Client, XrpcResponseError} from '@atproto/lex'
 import {afterEach, describe, expect, it, jest} from '@jest/globals'
 
 import {Convo} from '#/state/messages/convo/agent'
@@ -217,6 +217,89 @@ describe(`#/state/messages/convo`, () => {
   })
 
   describe(`sending messages`, () => {
+    it('keeps a network failure pending when another message is queued', async () => {
+      const {convo, service} = await createConvo()
+      const call = jest.spyOn(service.client, 'call')
+      call.mockClear()
+      call.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      convo.sendMessage({text: 'first'})
+      await flush()
+      convo.sendMessage({text: 'second'})
+      await flush()
+      expect(call).toHaveBeenCalledTimes(1)
+      const pending = convo
+        .getItems()
+        .filter(item => item.type === 'pending-message')
+      expect(pending).toHaveLength(2)
+      expect(pending.every(item => item.failed && item.retry)).toBe(true)
+    })
+
+    it('does not retry a permanent rejection on reconnect', async () => {
+      const {convo, service} = await createConvo()
+      const call = jest.spyOn(service.client, 'call')
+      call.mockClear()
+      jest
+        .spyOn(convo as unknown as {resync: () => Promise<void>}, 'resync')
+        .mockResolvedValue(undefined)
+      call.mockRejectedValueOnce(
+        new XrpcResponseError(
+          chat.bsky.convo.sendMessage as unknown as ConstructorParameters<
+            typeof XrpcResponseError
+          >[0],
+          new Response(null, {status: 403}),
+          {
+            encoding: 'application/json',
+            body: {error: 'Forbidden', message: 'denied'},
+          },
+        ),
+      )
+      convo.sendMessage({text: 'first'})
+      await flush()
+      convo.onFirehoseConnect()
+      await flush()
+      expect(call).toHaveBeenCalledTimes(1)
+      const pending = convo
+        .getItems()
+        .find(item => item.type === 'pending-message')
+      expect(pending?.type === 'pending-message' && pending.failed).toBe(true)
+    })
+
+    it('serializes a retry with newly queued messages', async () => {
+      const {convo, service} = await createConvo()
+      const call = jest.spyOn(service.client, 'call')
+      call.mockClear()
+      jest
+        .spyOn(convo as unknown as {resync: () => Promise<void>}, 'resync')
+        .mockResolvedValue(undefined)
+      let release!: (value: any) => void
+      call.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      call.mockImplementationOnce(
+        () =>
+          new Promise(resolve => {
+            release = resolve
+          }),
+      )
+      call.mockResolvedValueOnce(message(12) as any)
+      convo.sendMessage({text: 'first'})
+      await flush()
+      const pending = convo
+        .getItems()
+        .find(item => item.type === 'pending-message')
+      if (pending?.type !== 'pending-message' || !pending.retry)
+        throw new Error('missing retry')
+      pending.retry()
+      await flush()
+      convo.sendMessage({text: 'second'})
+      await flush()
+      expect(call).toHaveBeenCalledTimes(2)
+      release({items: [message(11)]})
+      await flush()
+      expect(call).toHaveBeenCalledTimes(3)
+      expect(
+        convo.getItems().filter(item => item.type === 'pending-message'),
+      ).toHaveLength(0)
+    })
+
     it.todo(`optimistically adds sending messages`)
     it.todo(`sends messages in order`)
     it.todo(`failed message send fails all sending messages`)

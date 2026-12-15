@@ -88,6 +88,7 @@ import {
 } from '#/components/moderation/ReportDialog'
 import * as Prompt from '#/components/Prompt'
 import * as Toast from '#/components/Toast'
+import {toastError} from '#/components/Toast/toastError'
 import {useAnalytics} from '#/analytics'
 import {IS_INTERNAL} from '#/env'
 import {
@@ -423,9 +424,7 @@ let PostMenuItems = ({
       const e = err as Error
       if (e?.name !== 'AbortError') {
         logger.error('Failed to block account', {message: e})
-        Toast.show(l`There was an issue! ${e.toString()}`, {
-          type: 'error',
-        })
+        toastError(e)
       }
     }
     ax.metric('postMenu:blockAccount', {
@@ -446,9 +445,7 @@ let PostMenuItems = ({
         const e = err as Error
         if (e?.name !== 'AbortError') {
           logger.error('Failed to unmute account', {message: e})
-          Toast.show(l`There was an issue! ${e.toString()}`, {
-            type: 'error',
-          })
+          toastError(e)
         }
       }
       ax.metric('postMenu:unmuteAccount', {
@@ -466,9 +463,7 @@ let PostMenuItems = ({
         const e = err as Error
         if (e?.name !== 'AbortError') {
           logger.error('Failed to mute account', {message: e})
-          Toast.show(l`There was an issue! ${e.toString()}`, {
-            type: 'error',
-          })
+          toastError(e)
         }
       }
       ax.metric('postMenu:muteAccount', {
