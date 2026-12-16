@@ -2471,6 +2471,15 @@ async function chatConvoViewForUser(
   return views[0]
 }
 
+function isChatClientMessageId(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+      value,
+    )
+  )
+}
+
 function validateChatMessage(
   message: unknown,
 ): chat.bsky.convo.defs.MessageInput {
@@ -2804,22 +2813,36 @@ export function createChapchapData(
       {
         convoId,
         message,
+        clientMessageId,
       }: {
         convoId: string
         message: chat.bsky.convo.defs.MessageInput
+        clientMessageId?: string
       },
       accessToken: string,
     ) {
       const viewer = await profileForUser(c, accessToken)
       const validMessage = validateChatMessage(message)
+      if (
+        clientMessageId !== undefined &&
+        !isChatClientMessageId(clientMessageId)
+      ) {
+        throw new Error('CHAPCHAP_CHAT_INVALID_REQUEST')
+      }
       const sent = await request<
         {message_id: string; rev: string | number; sent_at: string}[]
       >(
         c,
-        '/rest/v1/rpc/chapchap_chat_send_message',
+        clientMessageId
+          ? '/rest/v1/rpc/chapchap_chat_send_message_idempotent'
+          : '/rest/v1/rpc/chapchap_chat_send_message',
         {
           method: 'POST',
-          body: JSON.stringify({p_convo_id: convoId, p_message: validMessage}),
+          body: JSON.stringify({
+            p_convo_id: convoId,
+            p_message: validMessage,
+            ...(clientMessageId ? {p_client_id: clientMessageId} : {}),
+          }),
         },
         accessToken,
       )
@@ -2856,6 +2879,7 @@ export function createChapchapData(
         items: {
           convoId: string
           message: chat.bsky.convo.defs.MessageInput
+          clientMessageId?: string
         }[]
       },
       accessToken: string,
@@ -2864,9 +2888,17 @@ export function createChapchapData(
       if (!Array.isArray(items) || items.length > 100) {
         throw new Error('CHAPCHAP_CHAT_INVALID_REQUEST')
       }
+      const withIds = items.some(item => item.clientMessageId !== undefined)
+      if (
+        withIds &&
+        items.some(item => !isChatClientMessageId(item.clientMessageId))
+      ) {
+        throw new Error('CHAPCHAP_CHAT_INVALID_REQUEST')
+      }
       const validItems = items.map(item => ({
         convoId: item.convoId,
         message: validateChatMessage(item.message),
+        ...(withIds ? {clientMessageId: item.clientMessageId} : {}),
       }))
       const sent = await request<
         {
@@ -2877,7 +2909,9 @@ export function createChapchapData(
         }[]
       >(
         c,
-        '/rest/v1/rpc/chapchap_chat_send_message_batch',
+        withIds
+          ? '/rest/v1/rpc/chapchap_chat_send_message_batch_idempotent'
+          : '/rest/v1/rpc/chapchap_chat_send_message_batch',
         {method: 'POST', body: JSON.stringify({p_items: validItems})},
         accessToken,
       )

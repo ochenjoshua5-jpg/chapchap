@@ -234,6 +234,77 @@ describe(`#/state/messages/convo`, () => {
       expect(pending.every(item => item.failed && item.retry)).toBe(true)
     })
 
+    it('keeps a single message queued when its acknowledgement has no id', async () => {
+      const {convo, service} = await createConvo()
+      jest.spyOn(service.client, 'call').mockResolvedValueOnce({} as any)
+      convo.sendMessage({text: 'uncertain'})
+      await flush()
+      const pending = convo
+        .getItems()
+        .filter(item => item.type === 'pending-message')
+      expect(pending).toHaveLength(1)
+      expect(pending[0].failed && !pending[0].retry).toBe(true)
+    })
+
+    it('uses the same client id for the original send and its batch retry', async () => {
+      const {convo, service} = await createConvo()
+      const call = jest.spyOn(service.client, 'call')
+      call.mockClear()
+      call.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      convo.sendMessage({text: 'first'})
+      await flush()
+      call.mockResolvedValueOnce({items: [message(11)]} as any)
+      await convo.batchRetryPendingMessages()
+      const first = call.mock.calls[0][1] as unknown as {
+        clientMessageId?: string
+      }
+      const retry = call.mock.calls[1][1] as unknown as {
+        items: {clientMessageId?: string}[]
+      }
+      expect(first.clientMessageId).toMatch(/^[0-9a-f-]{36}$/)
+      expect(retry.items[0].clientMessageId).toBe(first.clientMessageId)
+    })
+
+    it('retries at most 100 queued messages before continuing the queue', async () => {
+      const {convo, service} = await createConvo()
+      const call = jest.spyOn(service.client, 'call')
+      call.mockClear()
+      call.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      convo.sendMessage({text: 'first'})
+      await flush()
+      for (let i = 1; i < 101; i++) convo.sendMessage({text: `message ${i}`})
+      call.mockResolvedValueOnce({
+        items: Array.from({length: 100}, (_, i) => message(1000 + i)),
+      } as any)
+      call.mockResolvedValueOnce(message(1100) as any)
+      await convo.batchRetryPendingMessages()
+      await flush()
+      const batch = call.mock.calls.find(
+        ([method]) => method === chat.bsky.convo.sendMessageBatch,
+      )
+      expect((batch?.[1] as {items: unknown[]}).items).toHaveLength(100)
+      expect(
+        convo.getItems().filter(item => item.type === 'pending-message'),
+      ).toHaveLength(0)
+    })
+
+    it('does not discard queued messages after an incomplete batch response', async () => {
+      const {convo, service} = await createConvo()
+      const call = jest.spyOn(service.client, 'call')
+      call.mockClear()
+      call.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      convo.sendMessage({text: 'first'})
+      await flush()
+      convo.sendMessage({text: 'second'})
+      call.mockResolvedValueOnce({items: [message(11)]} as any)
+      await convo.batchRetryPendingMessages()
+      const pending = convo
+        .getItems()
+        .filter(item => item.type === 'pending-message')
+      expect(pending).toHaveLength(2)
+      expect(pending.every(item => item.failed && !item.retry)).toBe(true)
+    })
+
     it('does not retry a permanent rejection on reconnect', async () => {
       const {convo, service} = await createConvo()
       const call = jest.spyOn(service.client, 'call')

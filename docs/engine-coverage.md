@@ -534,3 +534,9 @@ Video remains hidden through the existing `video` surface gate and `assertPostSu
 ### Existing blob visibility correction
 
 Migration 020 adds a restrictive SELECT policy on top of 019: owners can read their own uploads; other authenticated users can read a blob only through an RLS-visible owner profile avatar/banner or an RLS-visible post by that owner referencing its digest. This survives reapplication of 019. The image path supports the engine-generated CIDv1 raw SHA-256 and legacy SHA-256 URN forms; other CID encodings require a compatibility review. PGlite and real PostgreSQL tests exercise these rules. Real PostgREST, production migration state, legacy-data compatibility, performance at scale and native image rendering remain unverified. Apply all migrations in order, including 020; deploying source alone does not protect an existing database.
+
+### Direct-message retry rollout
+
+Apply the full migration chain through `021_chat_send_idempotency.sql` **before** shipping this client. The updated client requires the new RPCs and will not send against an older database; it deliberately does not fall back to non-idempotent writes. New clients reuse a random per-message key for the original send and batch retries, and the database records the committed result atomically. Legacy clients keep using the old RPCs and do not gain duplicate protection. Receipts persist with the conversation and user; operational retention and database growth need monitoring.
+
+Pending sends remain in memory and can be lost on app restart. Malformed acknowledgements stop the queue with an unrecoverable failure rather than silently discarding messages. PostgreSQL and PGlite contract checks are not live PostgREST, mobile-device, offline-persistence, or concurrent-request testing. Deploying code alone does not apply the migration; live deployment and verification are still required.

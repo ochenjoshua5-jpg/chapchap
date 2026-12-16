@@ -19,7 +19,7 @@ note it with the result, so a failure can be tied to a commit.
 
 ## 0. Preconditions
 
-- [ ] Apply the complete migration chain through `020_published_blob_visibility.sql`
+- [ ] Apply the complete migration chain through `021_chat_send_idempotency.sql` before deploying the matching client
       in order and confirm the restrictive `read_published_blob` policy exists.
       `supabase/apply-all-core-loop.sql` only repairs/verifies 019; it does not
       install or verify 020. Follow `docs/engine-coverage.md` §4 and run the
