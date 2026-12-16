@@ -375,6 +375,104 @@ try {
     beforeBatch + 2,
   )
 
+  // A lost HTTP acknowledgement followed by the same client key is one send.
+  const retryKey = '8be32538-ec1f-4e5f-a624-feb2680f3a2b'
+  const payload = JSON.stringify({text: 'exactly once'})
+  const sendOnce = () =>
+    asUser(
+      alice,
+      'select * from public.chapchap_chat_send_message_idempotent($1,$2::jsonb,$3::uuid)',
+      [convoId, payload, retryKey],
+    )
+  const beforeRetry = (
+    await db.query(
+      'select count(*)::int as n from public.chapchap_chat_messages where convo_id=$1',
+      [convoId],
+    )
+  ).rows[0].n
+  const firstSend = (await sendOnce()).rows[0]
+  const retrySend = (await sendOnce()).rows[0]
+  assert.equal(retrySend.message_id, firstSend.message_id)
+  assert.equal(
+    (
+      await db.query(
+        'select count(*)::int as n from public.chapchap_chat_messages where convo_id=$1',
+        [convoId],
+      )
+    ).rows[0].n,
+    beforeRetry + 1,
+  )
+  await assert.rejects(
+    asUser(
+      alice,
+      'select * from public.chapchap_chat_send_message_idempotent($1,$2::jsonb,$3::uuid)',
+      [convoId, JSON.stringify({text: 'different'}), retryKey],
+    ),
+    /CHAPCHAP_CHAT_IDEMPOTENCY_CONFLICT/,
+  )
+  await assert.rejects(
+    asUser(
+      charlie,
+      'select * from public.chapchap_chat_send_message_idempotent($1,$2::jsonb,$3::uuid)',
+      [convoId, payload, retryKey],
+    ),
+    /CHAPCHAP_CHAT_INVALID_CONVO/,
+  )
+
+  const secondKey = '6d079fe9-530b-4f58-83dd-8b75199b3ad2'
+  const retryItems = [
+    {convoId, message: {text: 'exactly once'}, clientMessageId: retryKey},
+    {convoId, message: {text: 'second'}, clientMessageId: secondKey},
+  ]
+  const retryBatch = () =>
+    asUser(
+      alice,
+      'select public.chapchap_chat_send_message_batch_idempotent($1::jsonb) as sent',
+      [JSON.stringify(retryItems)],
+    )
+  const firstBatch = (await retryBatch()).rows[0].sent
+  const secondBatch = (await retryBatch()).rows[0].sent
+  assert.equal(firstBatch[0].messageId, firstSend.message_id)
+  assert.deepEqual(secondBatch, firstBatch)
+  assert.equal(
+    (
+      await db.query(
+        'select count(*)::int as n from public.chapchap_chat_messages where convo_id=$1',
+        [convoId],
+      )
+    ).rows[0].n,
+    beforeRetry + 2,
+  )
+  const badBatch = [
+    {
+      convoId,
+      message: {text: 'must roll back'},
+      clientMessageId: '00968c77-127d-42fc-b034-131d43518435',
+    },
+    {convoId, message: {text: 'changed'}, clientMessageId: retryKey},
+  ]
+  await assert.rejects(
+    asUser(
+      alice,
+      'select public.chapchap_chat_send_message_batch_idempotent($1::jsonb)',
+      [JSON.stringify(badBatch)],
+    ),
+    /CHAPCHAP_CHAT_IDEMPOTENCY_CONFLICT/,
+  )
+  assert.equal(
+    (
+      await db.query(
+        'select count(*)::int as n from public.chapchap_chat_messages where convo_id=$1',
+        [convoId],
+      )
+    ).rows[0].n,
+    beforeRetry + 2,
+  )
+  await assert.rejects(
+    asUser(alice, 'select * from public.chapchap_chat_send_receipts'),
+    /permission denied/,
+  )
+
   console.log(
     'PASS  direct chat RPCs: same-school request, block restore, atomic batch',
   )

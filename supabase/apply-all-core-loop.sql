@@ -2,6 +2,10 @@
 -- ChapChap: apply the core-loop migration, then verify it (one paste).
 -- ===========================================================================
 --
+-- SECURITY: this legacy repair file does NOT install or verify migration 020.
+-- Apply the complete ordered migration chain including 020 separately.
+-- A PASS below alone does not establish unpublished-media privacy.
+--
 -- Paste this whole file into the Supabase SQL editor and run it once. It is
 -- idempotent: running it again, or on a project where 013 applied fully,
 -- partially, or not at all, converges to the same state and changes nothing.
@@ -12,7 +16,7 @@
 --     supabase db push
 --
 -- ...which applies every migration in supabase/migrations in order, ending with
--- 019_chapchap_core_loop_idempotent.sql - the same SQL this file runs first.
+-- 020_published_blob_visibility.sql. This file only contains 019.
 --
 -- The verification block at the end is read-only. It returns one row per check
 -- with `status` = 'PASS' or 'FAIL' so a failed check is named rather than

@@ -19,11 +19,11 @@ note it with the result, so a failure can be tied to a commit.
 
 ## 0. Preconditions
 
-- [ ] Migration `019_chapchap_core_loop_idempotent.sql` is applied — it replaces
-      `013` and is safe to re-run. Paste `supabase/apply-all-core-loop.sql` into
-      the Supabase SQL editor and confirm **every** verification row says `PASS`
-      (see `docs/engine-coverage.md` §4). Locally, `pnpm supabase:verify` must
-      pass 83/83.
+- [ ] Apply the complete migration chain through `021_chat_send_idempotency.sql` before deploying the matching client
+      in order and confirm the restrictive `read_published_blob` policy exists.
+      `supabase/apply-all-core-loop.sql` only repairs/verifies 019; it does not
+      install or verify 020. Follow `docs/engine-coverage.md` §4 and run the
+      database verification suite against the exact revision being released.
 - [ ] The build stamp in Settings → About matches the commit you meant to test.
 - [ ] Two accounts exist in the same school: **A** (you) and **B** (a peer).
 

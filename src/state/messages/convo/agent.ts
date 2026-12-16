@@ -1184,7 +1184,7 @@ export class Convo {
 
     logger.debug('send message', {})
 
-    const tempId = nanoid()
+    const tempId = crypto.randomUUID()
 
     this.pendingMessages.set(tempId, {
       id: tempId,
@@ -1306,10 +1306,15 @@ export class Convo {
 
       const {id, message} = pendingMessage
 
-      const res = await this.chatClient.call(chat.bsky.convo.sendMessage, {
-        convoId: this.convoId,
-        message,
-      })
+      const sendInput = {convoId: this.convoId, message, clientMessageId: id}
+      const res = await this.chatClient.call(
+        chat.bsky.convo.sendMessage,
+        sendInput,
+      )
+
+      if (!res || typeof res.id !== 'string' || !res.id) {
+        throw new Error('Incomplete message acknowledgement')
+      }
 
       // remove from queue
       this.pendingMessages.delete(id)
@@ -1399,7 +1404,9 @@ export class Convo {
     )
       return
 
-    const messageArray = Array.from(this.pendingMessages.values())
+    // The chat API accepts at most 100 items. Keep the remainder queued and
+    // let the normal processor send it after this batch completes.
+    const messageArray = Array.from(this.pendingMessages.values()).slice(0, 100)
     if (messageArray.length === 0) return
 
     this.isProcessingPendingMessages = true
@@ -1415,12 +1422,25 @@ export class Convo {
       const {items} = await this.chatClient.call(
         chat.bsky.convo.sendMessageBatch,
         {
-          items: messageArray.map(({message}) => ({
+          items: messageArray.map(({id, message}) => ({
             convoId: this.convoId,
             message,
+            clientMessageId: id,
           })),
         },
       )
+
+      // An incomplete or malformed acknowledgement cannot safely identify
+      // which messages committed. Retain the queue and stop automatic retry;
+      // otherwise we could silently lose pending messages or create duplicates.
+      if (
+        !Array.isArray(items) ||
+        items.length !== messageArray.length ||
+        items.some(item => !item || typeof item.id !== 'string' || !item.id) ||
+        new Set(items.map(item => item.id)).size !== items.length
+      ) {
+        throw new Error('Incomplete message batch acknowledgement')
+      }
 
       /*
        * Insert into `newMessages` as soon as we have a real ID. That way, when

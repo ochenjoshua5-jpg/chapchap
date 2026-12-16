@@ -926,7 +926,7 @@ async function scenarioErrorCode() {
 
 /* --------------------------------------------------------------------- main */
 
-// Verify profile media access and the existing broader same-network blob policy.
+// Verify published profile media access and private draft isolation under RLS.
 async function scenarioProfileMedia() {
   const db = await freshDatabase('harness_profile_media')
   seedUsers(db)
@@ -970,8 +970,63 @@ async function scenarioProfileMedia() {
     ),
   )
   record(
-    'existing policy permits same-network unpublished blobs (security limitation)',
-    draftRead.ok && Number(draftRead.rows[0][0]) === 1,
+    'same-network viewer cannot read an unpublished blob',
+    draftRead.ok && Number(draftRead.rows[0][0]) === 0,
+  )
+  const ownerRead = db.sql(
+    asUser(
+      USER_A,
+      `select count(*) from public.chapchap_blobs where path='${draft}'`,
+    ),
+  )
+  record(
+    'owner can still read own unpublished blob',
+    ownerRead.ok && Number(ownerRead.rows[0][0]) === 1,
+  )
+  const imagePath = `${USER_A}/${'c'.repeat(64)}.png`
+  const post = '55555555-5555-4555-8555-555555555555'
+  const imageRecord = JSON.stringify({
+    embed: {
+      $type: 'app.bsky.embed.images',
+      images: [
+        {
+          image: {
+            ref: {
+              $link:
+                'bafkreigmztgmztgmztgmztgmztgmztgmztgmztgmztgmztgmztgmztgmzq',
+            },
+          },
+        },
+      ],
+    },
+  })
+  const imageSetup = db.sql(
+    `insert into public.chapchap_blobs(owner_id,path,content_type,size,bytes) values ('${USER_A}','${imagePath}','image/png',1,decode('01','hex')); insert into public.chapchap_posts(id,author_id,body,record) values ('${post}','${USER_A}','photo','${imageRecord}'::jsonb);`,
+  )
+  if (!imageSetup.ok) throw new Error(imageSetup.error)
+  const postRead = db.sql(
+    asUser(
+      USER_B,
+      `select count(*) from public.chapchap_blobs where path='${imagePath}'`,
+    ),
+  )
+  record(
+    'same-network viewer can read published post image',
+    postRead.ok && Number(postRead.rows[0][0]) === 1,
+    postRead.ok ? '' : postRead.error,
+  )
+  const removed = db.sql(`delete from public.chapchap_posts where id='${post}'`)
+  if (!removed.ok) throw new Error(removed.error)
+  const afterDelete = db.sql(
+    asUser(
+      USER_B,
+      `select count(*) from public.chapchap_blobs where path='${imagePath}'`,
+    ),
+  )
+  record(
+    'deleted post no longer publishes blob',
+    afterDelete.ok && Number(afterDelete.rows[0][0]) === 0,
+    afterDelete.ok ? '' : afterDelete.error,
   )
 }
 

@@ -331,6 +331,41 @@ describe('ChapChap direct-chat XRPC', () => {
     })
   })
 
+  it('passes a stable idempotency key to the send RPC', async () => {
+    const backend = makeBackend()
+    const key = '8be32538-ec1f-4e5f-a624-feb2680f3a2b'
+    const writes: any[] = []
+    const fetch: typeof globalThis.fetch = async (input, init) => {
+      if (
+        new URL(String(input)).pathname ===
+        '/rest/v1/rpc/chapchap_chat_send_message_idempotent'
+      ) {
+        writes.push(JSON.parse(String(init?.body)))
+        return json([{message_id: MESSAGE_ID, rev: 2, sent_at: CREATED_AT}])
+      }
+      return backend.fetch(input, init)
+    }
+    const response = await makeSession(fetch).fetchHandler(
+      '/xrpc/chat.bsky.convo.sendMessage',
+      {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          convoId: CONVO_ID,
+          message: {text: 'Hello'},
+          clientMessageId: key,
+        }),
+      },
+    )
+    expect(response.status).toBe(200)
+    expect(writes).toHaveLength(1)
+    expect(writes[0]).toMatchObject({
+      p_convo_id: CONVO_ID,
+      p_client_id: key,
+      p_message: {text: 'Hello'},
+    })
+  })
+
   it('returns the committed message if the post-commit read-back fails', async () => {
     const backend = makeBackend()
     let committed = false

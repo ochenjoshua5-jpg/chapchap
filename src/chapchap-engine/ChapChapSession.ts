@@ -311,6 +311,7 @@ export class ChapChapSession {
               {
                 convoId: params.convoId as string,
                 message: params.message as any,
+                clientMessageId: params.clientMessageId as string | undefined,
               },
               accessToken,
             ),

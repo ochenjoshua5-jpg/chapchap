@@ -107,7 +107,10 @@ const imageRecord = JSON.stringify({
       {
         image: {
           $type: 'blob',
-          ref: {$link: 'bafkreiabc'},
+          ref: {
+            $link:
+              'bafkreifkvkvkvkvkvkvkvkvkvkvkvkvkvkvkvkvkvkvkvkvkvkvkvkvkvi',
+          },
           mimeType: 'image/png',
           size: 8,
         },
@@ -291,8 +294,7 @@ const actAs = async id => {
 
   // An image post's blob is readable by another student in the same network.
   // The uploader writes it (`own_blobs` checks `owner_id = auth.uid()`), then a
-  // classmate reads it through the `read_network_blob` policy this migration
-  // installs.
+  // classmate reads it through the published-reference policy in 020.
   const digest = 'a'.repeat(64)
   await actAs(alice)
   await db.query(
