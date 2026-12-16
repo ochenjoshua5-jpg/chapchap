@@ -148,6 +148,16 @@ try {
       },
     ],
   })
+  await call(
+    'owner can read unpublished image',
+    `${rest}chapchap_blobs?select=path&path=eq.${eq(path)}`,
+    {token, check: rows => rows.length === 1},
+  )
+  await call(
+    'other account cannot read unpublished image',
+    `${rest}chapchap_blobs?select=path&path=eq.${eq(path)}`,
+    {token: b.access_token, check: rows => rows.length === 0},
+  )
   cleanups.push(() =>
     call('restore profile', `${rest}chapchap_profiles?id=eq.${eq(aid)}`, {
       method: 'PATCH',

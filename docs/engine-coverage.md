@@ -413,7 +413,7 @@ supabase db push
 
 `db push` applies every file in `supabase/migrations` in order, so a project at
 `012` runs `013` too. That is fine: `013` succeeds when it has never run, and
-`019` then converges on top of it.
+`019` then converges on top of it. Continue through `020`; 019 alone does not protect unpublished blobs.
 
 **Route 2 — SQL editor (single paste, what to use on an existing project):**
 
@@ -423,8 +423,10 @@ Open the SQL editor, paste the whole of
 supabase/apply-all-core-loop.sql
 ```
 
-and run it. That file is the `019` migration followed by a read-only
-verification block. The verification returns **one row per check** with
+and run it. That file is only the `019` repair migration followed by a read-only
+verification block; it does **not** install or verify migration 020. Apply the
+full migration chain including `020_published_blob_visibility.sql` separately
+before relying on media privacy. A PASS here alone is not a privacy check. The verification returns **one row per check** with
 `status` = `PASS` or `FAIL`:
 
 | check | passes when |
@@ -531,4 +533,4 @@ Video remains hidden through the existing `video` surface gate and `assertPostSu
 
 ### Existing blob visibility correction
 
-Migration 019 adds `read_network_blob`: authenticated members can read all blob rows owned by profiles in their network, including images not yet attached to a profile or post. The earlier owner-only description applies to migration 008 in isolation, not the fully migrated schema. This broader access is an existing privacy limitation. Restricting it requires a separately designed published-attachment access policy that also supports image posts, so it is not changed here. The real-Postgres harness exercises the fully migrated policy.
+Migration 020 adds a restrictive SELECT policy on top of 019: owners can read their own uploads; other authenticated users can read a blob only through an RLS-visible owner profile avatar/banner or an RLS-visible post by that owner referencing its digest. This survives reapplication of 019. The image path supports the engine-generated CIDv1 raw SHA-256 and legacy SHA-256 URN forms; other CID encodings require a compatibility review. PGlite and real PostgreSQL tests exercise these rules. Real PostgREST, production migration state, legacy-data compatibility, performance at scale and native image rendering remain unverified. Apply all migrations in order, including 020; deploying source alone does not protect an existing database.
