@@ -131,10 +131,13 @@ export async function post(queryClient: QueryClient, opts: PostOpts) {
     const rt = await rtPromise
     const embed = await embedPromise
     const reply = await replyPromise
-    const record: app.bsky.feed.post.Main = {
+    const record = {
       // IMPORTANT: $type has to exist, CID is calculated with the `$type` field
       // present and will produce the wrong CID if you omit it.
-      $type: 'app.bsky.feed.post',
+      $type: 'app.bsky.feed.post' as const,
+      // ChapChap consumes this extension inside its own authenticated write
+      // engine and persists it in the relational feed_topic column.
+      feed_topic: thread.feedTopic,
       createdAt: toDatetimeString(now),
       text: rt.text,
       facets: rt.facets,
@@ -180,9 +183,17 @@ export async function post(queryClient: QueryClient, opts: PostOpts) {
       })
     }
 
+    // The engine consumes feed_topic into its relational column and strips the
+    // transport-only field before persisting the AT Protocol record. Thread
+    // refs must therefore hash the lexicon-valid record without that extension.
+    const recordForCid = {...record} as app.bsky.feed.post.Main & {
+      feed_topic?: string
+    }
+    delete recordForCid.feed_topic
+
     // Prepare a ref to the current post for the next post in the thread.
     const ref = {
-      cid: await computeCid(record),
+      cid: await computeCid(recordForCid),
       uri,
     }
     replyPromise = {

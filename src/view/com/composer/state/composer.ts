@@ -103,10 +103,13 @@ export type PostAction =
   | {type: 'embed_update_gif'; alt: string}
   | {type: 'embed_remove_gif'}
 
+export type FeedTopic = 'general' | 'announcements' | 'studytips'
+
 export type ThreadDraft = {
   posts: PostDraft[]
   postgate: app.bsky.feed.postgate.Main
   threadgate: ThreadgateAllowUISetting[]
+  feedTopic: FeedTopic
 }
 
 export type ComposerState = {
@@ -124,6 +127,7 @@ export type ComposerState = {
 }
 
 export type ComposerAction =
+  | {type: 'update_feed_topic'; feedTopic: FeedTopic}
   | {type: 'update_postgate'; postgate: app.bsky.feed.postgate.Main}
   | {type: 'update_threadgate'; threadgate: ThreadgateAllowUISetting[]}
   | {
@@ -195,6 +199,13 @@ export function composerReducer(
   action: ComposerAction,
 ): ComposerState {
   switch (action.type) {
+    case 'update_feed_topic': {
+      return {
+        ...state,
+        isDirty: true,
+        thread: {...state.thread, feedTopic: action.feedTopic},
+      }
+    }
     case 'update_postgate': {
       return {
         ...state,
@@ -320,6 +331,7 @@ export function composerReducer(
         originalLocalRefs,
         thread: {
           posts,
+          feedTopic: 'general',
           postgate: createPostgateRecord({
             post: '',
             embeddingRules: postgateEmbeddingRules,
@@ -731,6 +743,7 @@ export function createComposerState({
     mutableNeedsFocusActive: false,
     isDirty: false,
     thread: {
+      feedTopic: 'general',
       posts: [
         {
           id: nanoid(),

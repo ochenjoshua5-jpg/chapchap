@@ -209,6 +209,19 @@ export class ChapChapSession {
 
     try {
       switch (nsid) {
+        case 'app.bsky.labeler.getServices': {
+          return jsonResponse({views: []})
+        }
+        case 'com.atproto.moderation.createReport': {
+          const {params} = parseXrpcParams(path, init)
+          const reasonType = String(params.reasonType ?? '')
+          const reason = String(params.reason ?? '').trim()
+          await this.#engine.createReport(
+            {reason, reasonType, subject: params.subject},
+            accessToken,
+          )
+          return jsonResponse({})
+        }
         case 'chat.bsky.actor.getStatus': {
           return jsonResponse(await this.#engine.getChatStatus(accessToken))
         }
@@ -1037,6 +1050,12 @@ export class ChapChapSession {
       if (e instanceof RefreshUnavailableError) {
         return jsonResponse({error: 'UpstreamFailure'}, 503)
       }
+      if (
+        e instanceof ChapchapRequestError &&
+        e.message === 'Please remove offensive language'
+      ) {
+        return jsonResponse({error: 'InvalidRequest', message: e.message}, 400)
+      }
       if (e instanceof ChapchapRequestError) {
         return jsonResponse(
           {
@@ -1073,6 +1092,17 @@ export class ChapChapSession {
       }
       if (msg === 'NotFound') {
         return jsonResponse({error: 'NotFound', message: msg}, 404)
+      }
+      if (msg === 'Please remove offensive language') {
+        return jsonResponse({error: 'InvalidRequest', message: msg}, 400)
+      }
+      if (
+        msg === 'A report reason is required' ||
+        msg === 'Invalid report subject' ||
+        msg === 'Invalid report post reference' ||
+        msg === 'Unsupported report subject'
+      ) {
+        return jsonResponse({error: 'InvalidRequest', message: msg}, 400)
       }
       // The engine validates reply parents before inserting; report that as a
       // client error rather than an internal one.

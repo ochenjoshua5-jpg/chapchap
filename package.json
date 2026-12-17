@@ -263,6 +263,7 @@
     "multiformats": "^13.4.2",
     "nanoid": "^5.0.5",
     "normalize-url": "^8.0.0",
+    "obscenity": "^0.4.6",
     "psl": "1.9.0",
     "radix-ui": "^1.4.3",
     "react": "19.3.0",

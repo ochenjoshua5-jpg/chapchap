@@ -100,6 +100,9 @@ function harness(rows: Row[], options: {failFirstPostInsert?: boolean} = {}) {
         {id: SCHOOL_B, name: 'B', network_id: 'net-1'},
       ])
 
+    if (path === '/rest/v1/rpc/chapchap_following_posts') {
+      return ok(stored.filter(row => row.author_id === ME))
+    }
     if (path === '/rest/v1/chapchap_posts') {
       if (method === 'POST') {
         inserts.push({url, headers, body: JSON.parse(init.body)})

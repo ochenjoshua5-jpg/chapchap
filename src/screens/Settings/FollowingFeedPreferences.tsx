@@ -11,6 +11,7 @@ import {
   useSetFeedViewPreferencesMutation,
 } from '#/state/queries/preferences'
 import {atoms as a} from '#/alf'
+import {isChapchapSurfaceEnabled} from '#/lib/chapchap-surfaces'
 import {Admonition} from '#/components/Admonition'
 import * as Toggle from '#/components/forms/Toggle'
 import {Beaker_Stroke2_Corner2_Rounded as BeakerIcon} from '#/components/icons/Beaker'
@@ -66,42 +67,46 @@ export function FollowingFeedPreferencesScreen({}: Props) {
               <Trans>These settings only apply to the Following feed.</Trans>
             </Admonition>
           </SettingsList.Item>
-          <Toggle.Item
-            type="checkbox"
-            name="show-replies"
-            label={_(msg`Show replies`)}
-            value={showReplies}
-            onChange={value =>
-              setFeedViewPref({
-                hideReplies: !value,
-              })
-            }>
-            <SettingsList.Item>
-              <SettingsList.ItemIcon icon={BubblesIcon} />
-              <SettingsList.ItemText>
-                <Trans>Show replies</Trans>
-              </SettingsList.ItemText>
-              <Toggle.Platform />
-            </SettingsList.Item>
-          </Toggle.Item>
-          <Toggle.Item
-            type="checkbox"
-            name="show-reposts"
-            label={_(msg`Show reposts`)}
-            value={showReposts}
-            onChange={value =>
-              setFeedViewPref({
-                hideReposts: !value,
-              })
-            }>
-            <SettingsList.Item>
-              <SettingsList.ItemIcon icon={RepostIcon} />
-              <SettingsList.ItemText>
-                <Trans>Show reposts</Trans>
-              </SettingsList.ItemText>
-              <Toggle.Platform />
-            </SettingsList.Item>
-          </Toggle.Item>
+          {isChapchapSurfaceEnabled('followingFeedPreferences') && (
+            <>
+              <Toggle.Item
+                type="checkbox"
+                name="show-replies"
+                label={_(msg`Show replies`)}
+                value={showReplies}
+                onChange={value =>
+                  setFeedViewPref({
+                    hideReplies: !value,
+                  })
+                }>
+                <SettingsList.Item>
+                  <SettingsList.ItemIcon icon={BubblesIcon} />
+                  <SettingsList.ItemText>
+                    <Trans>Show replies</Trans>
+                  </SettingsList.ItemText>
+                  <Toggle.Platform />
+                </SettingsList.Item>
+              </Toggle.Item>
+              <Toggle.Item
+                type="checkbox"
+                name="show-reposts"
+                label={_(msg`Show reposts`)}
+                value={showReposts}
+                onChange={value =>
+                  setFeedViewPref({
+                    hideReposts: !value,
+                  })
+                }>
+                <SettingsList.Item>
+                  <SettingsList.ItemIcon icon={RepostIcon} />
+                  <SettingsList.ItemText>
+                    <Trans>Show reposts</Trans>
+                  </SettingsList.ItemText>
+                  <Toggle.Platform />
+                </SettingsList.Item>
+              </Toggle.Item>
+            </>
+          )}
           <Toggle.Item
             type="checkbox"
             name="show-quotes"

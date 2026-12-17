@@ -46,6 +46,16 @@ describe('ChapChapSession stub XRPC handling', () => {
     warn.mockRestore()
   })
 
+  it('returns an empty labeler service list without network routing', async () => {
+    const session = createSession()
+    const response = await callXrpc(
+      session,
+      'app.bsky.labeler.getServices?dids=did%3Aplc%3Aaaaaaaaaaaaaaaaaaaaaaaaa',
+    )
+    expect(response.status).toBe(200)
+    await expect(response.json()).resolves.toEqual({views: []})
+  })
+
   it('answers unimplemented methods with 501 MethodNotImplemented', async () => {
     const session = createSession()
 
@@ -158,6 +168,12 @@ describe('ChapChapSession stub XRPC handling', () => {
           }),
           {status: 200, headers: {'Content-Type': 'application/json'}},
         )
+      }
+      if (url.includes('/rest/v1/rpc/chapchap_following_posts')) {
+        return new Response('[]', {
+          status: 200,
+          headers: {'Content-Type': 'application/json'},
+        })
       }
       if (
         url.includes('/rest/v1/rpc/chapchap_guest_school') ||

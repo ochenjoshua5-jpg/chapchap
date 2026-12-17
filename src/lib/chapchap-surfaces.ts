@@ -32,6 +32,8 @@ export type ChapchapSurface =
   | 'atmosphere'
   /** Per-post reply settings: the engine only stores "everybody". */
   | 'replySettings'
+  /** Following-feed visibility controls this build does not honor. */
+  | 'followingFeedPreferences'
 
 /** True while the app is limited to the core loop (the default). */
 export const CHAPCHAP_CORE_ONLY = CHAPCHAP_DEFERRED_FEATURES_OFF
@@ -51,6 +53,7 @@ const NOT_READY: ReadonlySet<ChapchapSurface> = new Set<ChapchapSurface>([
   'drafts',
   'atmosphere',
   'replySettings',
+  'followingFeedPreferences',
 ])
 
 /**

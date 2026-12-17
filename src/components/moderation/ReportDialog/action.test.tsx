@@ -17,19 +17,13 @@ jest.mock('#/state/session', () => ({
   useAppviewClient: () => ({call: mockCall}),
 }))
 
-const labelerDid = 'did:plc:labeler'
 const state = {
   ...initialState,
   selectedOption: {
     title: 'Spam',
     reason: tools.ozone.report.defs.reasonMisleadingSpam.value,
   },
-  selectedLabeler: {
-    creator: {did: labelerDid, handle: 'labeler.test'},
-    reasonTypes: [],
-  },
   details: 'some details',
-  includeVideoTimestamp: true,
 } as unknown as ReportState
 
 const ref = {
@@ -61,7 +55,7 @@ describe('useSubmitReportMutation', () => {
   })
 
   it.each(subjects)(
-    'submits %s as a strongRef to the labeler',
+    'submits %s as an in-app strongRef report',
     async (_n, subject) => {
       const queryClient = new QueryClient()
       const {result} = renderHook(() => useSubmitReportMutation(), {
@@ -76,7 +70,6 @@ describe('useSubmitReportMutation', () => {
         await result.current.mutateAsync({
           subject,
           state,
-          videoTimestampSeconds: 12,
         })
       })
 
@@ -93,7 +86,7 @@ describe('useSubmitReportMutation', () => {
             cid: ref.cid,
           },
         },
-        expect.objectContaining({service: `${labelerDid}#atproto_labeler`}),
+        {validateResponse: false, strictResponseProcessing: false},
       )
     },
   )

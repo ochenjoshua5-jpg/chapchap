@@ -96,6 +96,20 @@ const RULES = [
     note: 'offers a save the engine cannot honour',
   },
   {
+    id: 'following-show-replies',
+    marker: /name="show-replies"/,
+    onlyIn: ['src/screens/Settings/FollowingFeedPreferences.tsx'],
+    surface: 'followingFeedPreferences',
+    note: 'changes a preference the school timeline does not apply',
+  },
+  {
+    id: 'following-show-reposts',
+    marker: /name="show-reposts"/,
+    onlyIn: ['src/screens/Settings/FollowingFeedPreferences.tsx'],
+    surface: 'followingFeedPreferences',
+    note: 'changes a preference the school timeline does not apply',
+  },
+  {
     id: 'profile-videos-tab',
     marker: /showVideosTab\s*=/,
     onlyIn: ['src/view/screens/Profile.tsx'],

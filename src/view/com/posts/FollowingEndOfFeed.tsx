@@ -42,8 +42,8 @@ export function FollowingEndOfFeed() {
       <View style={styles.inner}>
         <Text type="xl-medium" style={[s.textCenter, pal.text]}>
           <Trans>
-            You've reached the end of your feed! Find some more accounts to
-            follow.
+            You are all caught up with classmates you follow. Find more students
+            and teachers from your school to keep up with campus life.
           </Trans>
         </Text>
         <View style={[a.mt_xl, a.align_center]}>

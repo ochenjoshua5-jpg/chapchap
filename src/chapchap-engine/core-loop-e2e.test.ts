@@ -24,6 +24,7 @@ jest.unmock('multiformats/hashes/hasher')
 
 import {didForUser} from './auth'
 import {ChapChapSession} from './ChapChapSession'
+import {feedUri} from './feeds'
 
 const ME = '11111111-1111-4111-8111-111111111111'
 const PEER = '22222222-2222-4222-8222-222222222222'
@@ -237,6 +238,37 @@ function server() {
      * computes followers/follows/posts for a set of profiles in SQL. The fake
      * computes the same three numbers from its own tables.
      */
+    if (path === '/rest/v1/rpc/chapchap_following_posts') {
+      const {
+        p_limit = 50,
+        p_cursor_created_at: cursorCreatedAt,
+        p_cursor_id: cursorId,
+        p_since_created_at: since,
+      } = JSON.parse(init.body ?? '{}')
+      const authorIds = new Set([
+        ME,
+        ...db.chapchap_follows.rows
+          .filter(follow => follow.follower_id === ME)
+          .map(follow => follow.followed_id),
+      ])
+      const rows = db.chapchap_posts.rows
+        .filter(post => authorIds.has(post.author_id))
+        .filter(post => !since || post.created_at > since)
+        .filter(post => {
+          if (!cursorCreatedAt) return true
+          return cursorId
+            ? [post.created_at, post.id].join('|') <
+                [cursorCreatedAt, cursorId].join('|')
+            : post.created_at < cursorCreatedAt
+        })
+        .sort(
+          (a, b) =>
+            String(b.created_at).localeCompare(String(a.created_at)) ||
+            String(b.id).localeCompare(String(a.id)),
+        )
+      return ok(rows.slice(0, p_limit))
+    }
+
     if (path === '/rest/v1/rpc/chapchap_profile_counts') {
       const {p_profile_ids: ids} = JSON.parse(init.body ?? '{}')
       return ok(
@@ -291,6 +323,18 @@ function server() {
     }
 
     if (method === 'GET' || method === 'HEAD') {
+      const authorSchoolFilter = filters['chapchap_profiles.school_id']
+      if (
+        tableName === 'chapchap_posts' &&
+        authorSchoolFilter?.startsWith('eq.')
+      ) {
+        const schoolId = decodeURIComponent(authorSchoolFilter.slice(3))
+        delete filters['chapchap_profiles.school_id']
+        filters.author_id = `in.(${db.chapchap_profiles.rows
+          .filter(profile => profile.school_id === schoolId)
+          .map(profile => profile.id)
+          .join(',')})`
+      }
       let rows = table.select(filters)
       const order = params.get('order')
       if (order) {
@@ -651,10 +695,19 @@ describe('the core loop, end to end', () => {
       created_at: '2026-12-11T00:00:00Z',
     })
 
-    const feed1 = await body(s, 'app.bsky.feed.getTimeline', '?limit=30')
-    expect(feed1.feed.length).toBeGreaterThan(0)
+    const followingBeforeFollow = await body(
+      s,
+      'app.bsky.feed.getTimeline',
+      '?limit=30',
+    )
+    expect(followingBeforeFollow.feed).toHaveLength(0)
+    const schoolFeed = await body(
+      s,
+      'app.bsky.feed.getFeed',
+      `?feed=${encodeURIComponent(feedUri('all-naalya'))}&limit=30`,
+    )
     expect(
-      feed1.feed.some((item: any) => item.post.uri.includes(PEER_POST_ID)),
+      schoolFeed.feed.some((item: any) => item.post.uri.includes(PEER_POST_ID)),
     ).toBe(true)
 
     // ---- 2. a text post appears in the feed and in my profile -----------
@@ -798,6 +851,16 @@ describe('the core loop, end to end', () => {
       `?actor=${encodeURIComponent(MY_DID)}`,
     )
     expect(follows.follows.map((f: any) => f.did)).toContain(PEER_DID)
+    const followingAfterFollow = await body(
+      s,
+      'app.bsky.feed.getTimeline',
+      '?limit=30',
+    )
+    expect(
+      followingAfterFollow.feed.some((item: any) =>
+        item.post.uri.includes(PEER_POST_ID),
+      ),
+    ).toBe(true)
 
     // Unfollow sends the *peer's* did as repo, which is what @bsky/sdk does.
     const unfollow = await s.fetchHandler(

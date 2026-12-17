@@ -26,6 +26,16 @@ function createState() {
 }
 
 describe('composerReducer', () => {
+  it('updates the selected feed topic and marks the composer dirty', () => {
+    const nextState = composerReducer(createState(), {
+      type: 'update_feed_topic',
+      feedTopic: 'studytips',
+    })
+
+    expect(nextState.thread.feedTopic).toBe('studytips')
+    expect(nextState.isDirty).toBe(true)
+  })
+
   describe('add_post', () => {
     it('selects the appended post and requests focus', () => {
       const state = createState()
