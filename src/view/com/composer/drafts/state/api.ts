@@ -499,8 +499,10 @@ function parseGifFromUrl(
 export async function draftToComposerPosts(
   draft: app.bsky.draft.defs.Draft,
   loadedMedia: Map<string, string>,
+  draftId?: string,
 ): Promise<{posts: PostDraft[]; restoredVideos: Map<number, RestoredVideo>}> {
   const restoredVideos = new Map<number, RestoredVideo>()
+  const postIdSeed = draftId ?? nanoid()
 
   const posts = await Promise.all(
     draft.posts.map(async (post, index) => {
@@ -631,7 +633,7 @@ export async function draftToComposerPosts(
       }
 
       return {
-        id: `draft-post-${index}`,
+        id: `${postIdSeed}-${index}`,
         richtext,
         shortenedGraphemeLength: shortenLinks(richtext).graphemeLength,
         labels,

@@ -736,6 +736,7 @@ export const ComposePost = ({
       const {posts, restoredVideos} = await draftToComposerPosts(
         draftSummary.draft,
         loadedMedia,
+        draftSummary.id,
       )
 
       // Dispatch restore action (this also sets draftId in state)

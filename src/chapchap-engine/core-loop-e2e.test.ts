@@ -133,6 +133,12 @@ function matchOne(value: unknown, expr: string): boolean {
     if (expr.startsWith('neq.')) {
       return String(value) !== decodeURIComponent(expr.slice(4))
     }
+    if (expr.startsWith('ilike.')) {
+      const needle = decodeURIComponent(expr.slice(6))
+        .replace(/^\*|\*$/g, '')
+        .toLowerCase()
+      return String(value).toLowerCase().includes(needle)
+    }
     // `like.*digest*` is how the engine finds a blob by its content hash.
     if (expr.startsWith('like.')) {
       const pattern = decodeURIComponent(expr.slice(5))

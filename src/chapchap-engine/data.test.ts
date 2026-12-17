@@ -4,8 +4,9 @@ jest.unmock('multiformats/hashes/hasher')
 import {app} from '#/lexicons'
 import {logger} from '#/logger'
 
-import {createChapchapData} from './data'
+import {blobRefDigest, createChapchapData} from './data'
 import {didForUser} from './auth'
+import {isUserFacingError} from './http'
 
 const URL = 'https://proj.supabase.co'
 const ANON = 'anon'
@@ -70,20 +71,28 @@ function makeFetch({
   blobRows = [],
   postRows = [],
   notificationRows = [],
+  likePostIds = [],
+  repostPostIds = [],
 }: {
   profiles?: unknown[]
   profileCounts?: unknown[]
   blobRows?: unknown[]
   postRows?: unknown[]
   notificationRows?: unknown[]
+  likePostIds?: string[]
+  repostPostIds?: string[]
 } = {}) {
   const captured: Captured[] = []
   const posts: Record<string, any> = Object.fromEntries(
     (postRows as any[]).map(row => [row.id, row]),
   )
   const notifications: Record<string, any>[] = [...(notificationRows as any[])]
-  const likes: Record<string, boolean> = {}
-  const reposts: Record<string, boolean> = {}
+  const likes: Record<string, boolean> = Object.fromEntries(
+    likePostIds.map(id => [id, true]),
+  )
+  const reposts: Record<string, boolean> = Object.fromEntries(
+    repostPostIds.map(id => [id, true]),
+  )
   const follows: Record<string, boolean> = {}
   const blobs: Record<string, any> = {}
   let preferences: Record<string, any> = {}
@@ -139,6 +148,12 @@ function makeFetch({
           ? (profiles as any[]).filter(row => row.id === id.slice(3))
           : profiles,
       )
+    }
+    if (path.startsWith('/rest/v1/chapchap_profiles') && method === 'PATCH') {
+      const id = queryParam(input, 'id')?.replace('eq.', '')
+      const row = (profiles as any[]).find(profile => profile.id === id)
+      if (row) Object.assign(row, body)
+      return ok([])
     }
     if (path === '/rest/v1/rpc/chapchap_profile_counts' && method === 'POST') {
       return ok(profileCounts)
@@ -215,10 +230,10 @@ function makeFetch({
       return ok([{id}])
     }
     if (path.startsWith('/rest/v1/chapchap_post_likes') && method === 'GET') {
-      const rows = Object.entries(likes).map(([k, v]) => ({
-        post_id: k,
-        created_at: '2026-12-07T00:00:00Z',
-      }))
+      const postIdsFilter = queryParam(input, 'post_id')
+      const rows = Object.entries(likes)
+        .filter(([id]) => !postIdsFilter || postIdsFilter.includes(id))
+        .map(([k]) => ({post_id: k, created_at: '2026-12-07T00:00:00Z'}))
       return ok(rows)
     }
     if (path.startsWith('/rest/v1/chapchap_post_likes') && method === 'POST') {
@@ -234,11 +249,11 @@ function makeFetch({
       return ok([])
     }
     if (path.startsWith('/rest/v1/chapchap_post_reposts') && method === 'GET') {
+      const postIdsFilter = queryParam(input, 'post_id')
       return ok(
-        Object.entries(reposts).map(([k, v]) => ({
-          post_id: k,
-          created_at: '2026-12-07T00:00:00Z',
-        })),
+        Object.entries(reposts)
+          .filter(([id]) => !postIdsFilter || postIdsFilter.includes(id))
+          .map(([k]) => ({post_id: k, created_at: '2026-12-07T00:00:00Z'})),
       )
     }
     if (
@@ -493,6 +508,77 @@ describe('ChapChap Supabase data layer', () => {
     const got = await data.getPreferences(TOKEN)
     expect(got.preferences).toHaveLength(1)
     expect(got.preferences[0]).toMatchObject({isBetaUser: true})
+  })
+
+  it('accepts empty 201 responses for post, reactions, follows, and preferences', async () => {
+    const m = makeFetch({profiles: [ALICE_PROFILE_ROW, BOB_PROFILE_ROW]})
+    globalThis.fetch = (async (input, init) => {
+      const response = await m.fetch(input, init)
+      if (response.status === 201) return new Response(null, {status: 201})
+      return response
+    }) as typeof globalThis.fetch
+    const data = createChapchapData(URL, ANON)
+
+    const created = await data.createRecord(
+      {collection: 'app.bsky.feed.post', record: POST_RECORD},
+      TOKEN,
+    )
+    expect(created.uri).toContain('app.bsky.feed.post')
+    const postId = created.uri.split('/').pop()!
+    const likeRecord: app.bsky.feed.like.Main = {
+      $type: 'app.bsky.feed.like',
+      subject: {
+        uri: created.uri as app.bsky.feed.like.Main['subject']['uri'],
+        cid: created.cid,
+      },
+      createdAt: '2026-12-07T10:01:00Z',
+    }
+    const repostRecord: app.bsky.feed.repost.Main = {
+      $type: 'app.bsky.feed.repost',
+      subject: {
+        uri: created.uri as app.bsky.feed.repost.Main['subject']['uri'],
+        cid: created.cid,
+      },
+      createdAt: '2026-12-07T10:02:00Z',
+    }
+    const followRecord: app.bsky.graph.follow.Main = {
+      $type: 'app.bsky.graph.follow',
+      subject: didForUser(BOB_ID),
+      createdAt: '2026-12-07T10:03:00Z',
+    }
+
+    await expect(
+      data.createRecord(
+        {collection: 'app.bsky.feed.like', record: likeRecord},
+        TOKEN,
+      ),
+    ).resolves.toMatchObject({
+      uri: expect.stringContaining('app.bsky.feed.like'),
+    })
+    await expect(
+      data.createRecord(
+        {collection: 'app.bsky.feed.repost', record: repostRecord},
+        TOKEN,
+      ),
+    ).resolves.toMatchObject({
+      uri: expect.stringContaining('app.bsky.feed.repost'),
+    })
+    await expect(
+      data.createRecord(
+        {collection: 'app.bsky.graph.follow', record: followRecord},
+        TOKEN,
+      ),
+    ).resolves.toMatchObject({
+      uri: expect.stringContaining('app.bsky.graph.follow'),
+    })
+    await expect(
+      data.putPreferences(TOKEN, {
+        preferences: [
+          {$type: 'app.bsky.actor.defs#bskyAppStatePref', isBetaUser: true},
+        ],
+      }),
+    ).resolves.toBeDefined()
+    expect(postId).toBeTruthy()
   })
 
   it('creates, reads, likes, reposts, follows, and deletes records', async () => {
@@ -985,6 +1071,78 @@ describe('ChapChap Supabase data layer', () => {
     expect(schoolCall).toBeTruthy()
   })
 
+  it('profile replacement clears omitted editable values without touching account fields', async () => {
+    const m = makeFetch({
+      profiles: [
+        {
+          ...ALICE_PROFILE_ROW,
+          display_name: 'Existing name',
+          description: 'Existing bio',
+          avatar_path: `${USER_ID}/old-avatar.png`,
+          banner_path: `${USER_ID}/old-banner.png`,
+        },
+      ],
+    })
+    globalThis.fetch = m.fetch as any
+    const data = createChapchapData(URL, ANON)
+
+    await data.putRecord(
+      {
+        repo: didForUser(USER_ID),
+        collection: 'app.bsky.actor.profile',
+        rkey: 'self',
+        record: {$type: 'app.bsky.actor.profile'},
+      },
+      TOKEN,
+    )
+
+    const save = m.captured.find(
+      call =>
+        call.path.includes('chapchap_profiles') && call.method === 'PATCH',
+    )
+    expect(save?.body).toEqual({
+      display_name: '',
+      description: '',
+      avatar_path: null,
+      banner_path: null,
+    })
+    expect(save?.body).not.toHaveProperty('school_id')
+    expect(save?.body).not.toHaveProperty('role')
+    expect(save?.body).not.toHaveProperty('verified')
+  })
+
+  it('saves a photo reference without blob type or size metadata', async () => {
+    const blobRows: {path: string}[] = []
+    const m = makeFetch({blobRows})
+    globalThis.fetch = m.fetch as any
+    const data = createChapchapData(URL, ANON)
+    const uploaded = await data.uploadBlob(TOKEN, {
+      body: new Uint8Array([7, 8, 9]).buffer,
+      type: 'image/png',
+    })
+    const photo = {ref: uploaded.data.blob.ref}
+    const digest = blobRefDigest(photo)
+    expect(digest).toBeTruthy()
+    const path = `${USER_ID}/${digest}.png`
+    blobRows.push({path})
+
+    await data.putRecord(
+      {
+        repo: didForUser(USER_ID),
+        collection: 'app.bsky.actor.profile',
+        rkey: 'self',
+        record: {$type: 'app.bsky.actor.profile', avatar: photo},
+      },
+      TOKEN,
+    )
+
+    const save = m.captured.find(
+      call =>
+        call.path.includes('chapchap_profiles') && call.method === 'PATCH',
+    )
+    expect(save?.body).toMatchObject({avatar_path: path, banner_path: null})
+  })
+
   it('getProfile resolves the requested handle and DID to a lexicon-valid detailed view', async () => {
     const avatarPath = `${USER_ID}/avatar.png`
     const bannerPath = `${USER_ID}/banner.png`
@@ -1074,7 +1232,18 @@ describe('ChapChap Supabase data layer', () => {
      * Search as Alice, for Bob. Searching for "alice" would match the viewer
      * herself, and the viewer is now excluded - the point of the next test.
      */
-    const search = await data.searchActors({q: 'bob'}, TOKEN)
+    const search = await data.searchActors({q: 'bob,()*%\\', limit: 100}, TOKEN)
+    const searchRequest = m.captured.find(
+      call =>
+        call.path.includes('chapchap_profiles') &&
+        call.method === 'GET' &&
+        call.url.includes('school_id=eq.'),
+    )
+    expect(searchRequest?.url).toContain('school_id=eq.school-1')
+    expect(searchRequest?.url).toContain('limit=25')
+    expect(decodeURIComponent(searchRequest?.url ?? '')).toContain(
+      '(handle.ilike.*bob*,display_name.ilike.*bob*)',
+    )
     expect(search.actors[0]?.$type).toBe('app.bsky.actor.defs#profileView')
     expect(app.bsky.actor.defs.profileView.$validate(search.actors[0])).toBe(
       search.actors[0],
@@ -1094,6 +1263,90 @@ describe('ChapChap Supabase data layer', () => {
     expect(app.bsky.actor.defs.profileView.$validate(followers.subject)).toBe(
       followers.subject,
     )
+  })
+
+  it('times out a stalled Supabase fetch with a user-facing message', async () => {
+    const m = makeFetch()
+    jest.useFakeTimers()
+    globalThis.fetch = (async (input, init) => {
+      if (pathOf(input).startsWith('/rest/v1/chapchap_posts')) {
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () =>
+            reject(new Error('aborted')),
+          )
+        })
+      }
+      return m.fetch(input, init)
+    }) as typeof globalThis.fetch
+    const data = createChapchapData(URL, ANON)
+
+    try {
+      const request = data.getTimeline({}, TOKEN).then(
+        () => ({error: null}),
+        error => ({error}),
+      )
+      await jest.advanceTimersByTimeAsync(15_000)
+      const result = await request
+      expect(result.error).toMatchObject({
+        message: 'This is taking too long. Try again.',
+      })
+      expect(isUserFacingError(result.error)).toBe(true)
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
+  it('requests viewer reactions only for displayed posts, in chunks of at most 100', async () => {
+    const postRows = Array.from({length: 205}, (_, index) => {
+      const id = `${String(index + 1).padStart(8, '0')}-1111-4111-8111-111111111111`
+      return {
+        id,
+        author_id: USER_ID,
+        body: `Post ${index}`,
+        text: `Post ${index}`,
+        record: {...POST_RECORD, text: `Post ${index}`},
+        feed_topic: 'general',
+        root_id: null,
+        reply_to_id: null,
+        quote_id: null,
+        like_count: 0,
+        repost_count: 0,
+        reply_count: 0,
+        created_at: '2026-12-07T10:00:00Z',
+      }
+    })
+    const oldReactionPostId = postRows[204]?.id
+    const m = makeFetch({
+      postRows,
+      likePostIds: oldReactionPostId ? [oldReactionPostId] : [],
+      repostPostIds: oldReactionPostId ? [oldReactionPostId] : [],
+    })
+    globalThis.fetch = m.fetch as any
+    const data = createChapchapData(URL, ANON)
+
+    const hydrated = await data.getPosts(
+      {
+        uris: postRows.map(
+          row => `at://${didForUser(USER_ID)}/app.bsky.feed.post/${row.id}`,
+        ),
+      },
+      TOKEN,
+    )
+    expect(hydrated.posts[204]?.viewer?.like).toBeTruthy()
+    expect(hydrated.posts[204]?.viewer?.repost).toBeTruthy()
+
+    for (const table of ['chapchap_post_likes', 'chapchap_post_reposts']) {
+      const calls = m.captured.filter(
+        call => call.path.includes(table) && call.method === 'GET',
+      )
+      expect(calls).toHaveLength(3)
+      const counts = calls.map(call => {
+        const match = call.url.match(/post_id=in\.\(([^)]*)\)/)
+        expect(match).toBeTruthy()
+        return match?.[1].split(',').length ?? 0
+      })
+      expect(counts).toEqual([100, 100, 5])
+    }
   })
 
   it('searchActorsTypeahead filters by handle', async () => {

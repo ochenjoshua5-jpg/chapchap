@@ -33,6 +33,7 @@ import * as bsky from '#/types/bsky'
 import {createGIFDescription} from '../gif-alt-text'
 import {computeCid} from './computeCid'
 import {assertPostSupported} from './post-support'
+import {postRkeyForDraft} from './post-rkey'
 import {uploadBlob} from './upload-blob'
 
 export {uploadBlob}
@@ -121,9 +122,9 @@ export async function post(queryClient: QueryClient, opts: PostOpts) {
     // The sorting behavior for multiple posts sharing the same createdAt time is
     // undefined, so what we'll do here is increment the time by 1 for every post
     now.setMilliseconds(now.getMilliseconds() + 1)
-    // Post ids are uuids (`chapchap_posts.id` is a uuid primary key), so the
-    // rkey has to be one for the URIs we hand out to match the engine's.
-    const rkey = crypto.randomUUID()
+    // Derive the UUID from the persistent composer post ID so a retry of this
+    // same draft uses the identical key, including after the draft is restored.
+    const rkey = postRkeyForDraft(draft.id)
     const uri = `at://${did}/app.bsky.feed.post/${rkey}` as AtUriString
     uris.push(uri)
 

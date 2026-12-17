@@ -15,7 +15,7 @@ import {
 } from './data'
 import {createAuthRouter} from './auth'
 import {signInAsGuest} from './auth-client'
-import {jsonResponse, SessionTokenError} from './http'
+import {jsonResponse, SessionTokenError, userFacingError} from './http'
 import {recordXrpcCall} from './request-log'
 import {GUEST_READ_ONLY_MESSAGE} from './guest'
 import {NO_RESTRICTIONS_AGE_ASSURANCE_CONFIG} from '#/ageAssurance/const'
@@ -1222,7 +1222,7 @@ export class ChapChapSession {
       const err = (await res.json().catch(() => ({}))) as {
         message?: string
       }
-      throw new Error(err?.message || 'Login failed')
+      throw userFacingError(err?.message || 'Login failed')
     }
     const data = (await res.clone().json()) as SessionData
     return new ChapChapSession(
