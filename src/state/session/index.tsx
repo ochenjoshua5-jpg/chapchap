@@ -56,8 +56,8 @@ import {
   sessionDataToSessionAccount,
 } from './session-core'
 
-export type {SessionAccount} from '#/state/session/types'
 export {isSignupQueued} from './session-data'
+export type {SessionAccount} from '#/state/session/types'
 
 const StateContext = createContext<SessionStateContext>({
   accounts: [],
