@@ -1,6 +1,7 @@
 import {useLingui} from '@lingui/react/macro'
 
-import {BSKY_APP_HOST, toShortUrl} from '#/lib/strings/url-helpers'
+import {getAppUrl} from '#/env/common'
+import {toShortUrl} from '#/lib/strings/url-helpers'
 import {app, chat} from '#/lexicons'
 import * as bsky from '#/types/bsky'
 
@@ -54,7 +55,7 @@ export function useReplyPreviewText(): (
         bsky.isType(chat.bsky.group.defs.joinLinkPreviewView, joinLinkPreview)
       ) {
         return {
-          text: `${BSKY_APP_HOST}/chat/${joinLinkPreview.code}`,
+          text: getAppUrl(`/chat/${joinLinkPreview.code}`),
           subtle: true,
         }
       }

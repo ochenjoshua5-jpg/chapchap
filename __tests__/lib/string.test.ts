@@ -1,6 +1,7 @@
 import {RichText} from '@bsky/sdk/richtext'
 import {i18n} from '@lingui/core'
 
+import {APP_BASE_URL} from '#/env/common'
 import {parseEmbedPlayerFromUrl} from '#/lib/strings/embed-player'
 import {
   createStarterPackGooglePlayUri,
@@ -274,8 +275,8 @@ describe('toShareUrl', () => {
   const inputs = ['https://bsky.app', '/3jk7x4irgv52r', 'item/test/123']
   const outputs = [
     'https://bsky.app',
-    'https://chapchap.app/3jk7x4irgv52r',
-    'https://chapchap.app/item/test/123',
+    `${APP_BASE_URL}/3jk7x4irgv52r`,
+    `${APP_BASE_URL}/item/test/123`,
   ]
 
   it('appends https, when not present', () => {
@@ -464,81 +465,68 @@ describe('parseEmbedPlayerFromUrl', () => {
     {
       type: 'youtube_video',
       source: 'youtube',
-      playerUri:
-        'https://chapchap.app/iframe/youtube.html?videoId=videoId&start=0',
+      playerUri: 'https://www.youtube-nocookie.com/embed/videoId?start=0',
     },
     {
       type: 'youtube_video',
       source: 'youtube',
-      playerUri:
-        'https://chapchap.app/iframe/youtube.html?videoId=videoId&start=1',
+      playerUri: 'https://www.youtube-nocookie.com/embed/videoId?start=1',
     },
     {
       type: 'youtube_video',
       source: 'youtube',
-      playerUri:
-        'https://chapchap.app/iframe/youtube.html?videoId=videoId&start=3723',
+      playerUri: 'https://www.youtube-nocookie.com/embed/videoId?start=3723',
     },
     {
       type: 'youtube_video',
       source: 'youtube',
-      playerUri:
-        'https://chapchap.app/iframe/youtube.html?videoId=videoId&start=0',
+      playerUri: 'https://www.youtube-nocookie.com/embed/videoId?start=0',
     },
     {
       type: 'youtube_video',
       source: 'youtube',
-      playerUri:
-        'https://chapchap.app/iframe/youtube.html?videoId=videoId&start=0',
+      playerUri: 'https://www.youtube-nocookie.com/embed/videoId?start=0',
     },
     {
       type: 'youtube_video',
       source: 'youtube',
-      playerUri:
-        'https://chapchap.app/iframe/youtube.html?videoId=videoId&start=1',
+      playerUri: 'https://www.youtube-nocookie.com/embed/videoId?start=1',
     },
     {
       type: 'youtube_video',
       source: 'youtube',
-      playerUri:
-        'https://chapchap.app/iframe/youtube.html?videoId=videoId&start=90',
+      playerUri: 'https://www.youtube-nocookie.com/embed/videoId?start=90',
     },
     {
       type: 'youtube_video',
       source: 'youtube',
-      playerUri:
-        'https://chapchap.app/iframe/youtube.html?videoId=videoId&start=0',
+      playerUri: 'https://www.youtube-nocookie.com/embed/videoId?start=0',
     },
     {
       type: 'youtube_video',
       source: 'youtube',
-      playerUri:
-        'https://chapchap.app/iframe/youtube.html?videoId=videoId&start=0',
+      playerUri: 'https://www.youtube-nocookie.com/embed/videoId?start=0',
     },
     {
       type: 'youtube_short',
       source: 'youtubeShorts',
       hideDetails: true,
-      playerUri:
-        'https://chapchap.app/iframe/youtube.html?videoId=videoId&start=0',
+      playerUri: 'https://www.youtube-nocookie.com/embed/videoId?start=0',
     },
     {
       type: 'youtube_video',
       source: 'youtube',
-      playerUri:
-        'https://chapchap.app/iframe/youtube.html?videoId=videoId&start=0',
+      playerUri: 'https://www.youtube-nocookie.com/embed/videoId?start=0',
     },
     {
       type: 'youtube_video',
       source: 'youtube',
-      playerUri:
-        'https://chapchap.app/iframe/youtube.html?videoId=videoId&start=0',
+      playerUri: 'https://www.youtube-nocookie.com/embed/videoId?start=0',
     },
     {
       type: 'youtube_video',
       source: 'youtube',
-      playerUri:
-        'https://chapchap.app/iframe/youtube.html?videoId=videoId&start=0',
+      playerUri: 'https://www.youtube-nocookie.com/embed/videoId?start=0',
     },
 
     undefined,
@@ -789,7 +777,7 @@ describe('parseEmbedPlayerFromUrl', () => {
       source: 'tenor',
       isGif: true,
       hideDetails: true,
-      playerUri: 'https://chapchap.app/someID_AAAAM/someName.gif',
+      playerUri: 'https://media.tenor.com/someID_AAAAM/someName.gif',
       playerSources: undefined,
       dimensions: {
         width: 100,
@@ -928,21 +916,29 @@ describe('createStarterPackLinkFromAndroidReferrer', () => {
   it('returns a link when input contains utm_source and utm_content', () => {
     expect(
       createStarterPackLinkFromAndroidReferrer(
-        'utm_source=bluesky&utm_content=starterpack_haileyok.com_rkey',
+        'utm_source=chapchap&utm_content=starterpack_haileyok.com_rkey',
       ),
     ).toEqual(validOutput)
 
     expect(
       createStarterPackLinkFromAndroidReferrer(
-        'utm_source=bluesky&utm_content=starterpack_test-lover-9000.com_rkey',
+        'utm_source=chapchap&utm_content=starterpack_test-lover-9000.com_rkey',
       ),
     ).toEqual('at://test-lover-9000.com/app.bsky.graph.starterpack/rkey')
+  })
+
+  it('keeps supporting previously issued starter pack referrals', () => {
+    expect(
+      createStarterPackLinkFromAndroidReferrer(
+        'utm_source=bluesky&utm_content=starterpack_haileyok.com_rkey',
+      ),
+    ).toEqual(validOutput)
   })
 
   it('returns a link when input contains utm_source and utm_content in different order', () => {
     expect(
       createStarterPackLinkFromAndroidReferrer(
-        'utm_content=starterpack_haileyok.com_rkey&utm_source=bluesky',
+        'utm_content=starterpack_haileyok.com_rkey&utm_source=chapchap',
       ),
     ).toEqual(validOutput)
   })
@@ -950,7 +946,7 @@ describe('createStarterPackLinkFromAndroidReferrer', () => {
   it('returns a link when input contains other parameters as well', () => {
     expect(
       createStarterPackLinkFromAndroidReferrer(
-        'utm_source=bluesky&utm_medium=starterpack&utm_content=starterpack_haileyok.com_rkey',
+        'utm_source=chapchap&utm_medium=starterpack&utm_content=starterpack_haileyok.com_rkey',
       ),
     ).toEqual(validOutput)
   })
@@ -965,7 +961,7 @@ describe('createStarterPackLinkFromAndroidReferrer', () => {
 
   it('returns null when utm_content is not present', () => {
     expect(
-      createStarterPackLinkFromAndroidReferrer('utm_source=bluesky'),
+      createStarterPackLinkFromAndroidReferrer('utm_source=chapchap'),
     ).toEqual(null)
   })
 
@@ -1074,7 +1070,7 @@ describe('parseStarterPackHttpUri', () => {
 
 describe('createStarterPackGooglePlayUri', () => {
   const base =
-    'https://play.google.com/store/apps/details?id=ochenjoshua.company.chapchap&referrer=utm_source%3Dbluesky%26utm_medium%3Dstarterpack%26utm_content%3Dstarterpack_'
+    'https://play.google.com/store/apps/details?id=ochenjoshua.company.chapchap&referrer=utm_source%3Dchapchap%26utm_medium%3Dstarterpack%26utm_content%3Dstarterpack_'
 
   it('returns valid google play uri when input is valid', () => {
     expect(createStarterPackGooglePlayUri('name', 'rkey')).toEqual(

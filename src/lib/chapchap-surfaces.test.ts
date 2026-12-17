@@ -86,6 +86,12 @@ describe('deferred surfaces', () => {
       'drafts',
       'atmosphere',
       'replySettings',
+      'followingFeedPreferences',
+      'followingFeedQuotePosts',
+      'followingFeedMerge',
+      'postSearch',
+      'muteActions',
+      'profileExtras',
     ]
     for (const surface of deferred) {
       expect(isChapchapSurfaceEnabled(surface)).toBe(false)

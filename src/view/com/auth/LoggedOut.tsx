@@ -74,7 +74,7 @@ export function LoggedOut({onDismiss}: {onDismiss?: () => void}) {
   const t = useTheme()
   const insets = useSafeAreaInsets()
   useEnableMinimalShellMode()
-  const {requestedAccountSwitchTo} = useLoggedOutView()
+  const {requestedAccountSwitchTo, passwordRecovery} = useLoggedOutView()
   const initialScreenState = getInitialScreenState(requestedAccountSwitchTo)
   const [screenState, setScreenState] =
     useState<ScreenState>(initialScreenState)
@@ -83,7 +83,8 @@ export function LoggedOut({onDismiss}: {onDismiss?: () => void}) {
   >('signin')
   const authSheetControl = useDialogControl()
   const {height: windowHeight} = useWindowDimensions()
-  const {clearRequestedAccount} = useLoggedOutViewControls()
+  const {clearPasswordRecovery, clearRequestedAccount} =
+    useLoggedOutViewControls()
   const setActiveLanding = useSetActiveLanding()
 
   const queryClient = useQueryClient()
@@ -242,6 +243,8 @@ export function LoggedOut({onDismiss}: {onDismiss?: () => void}) {
             onPressCreateAccount={() => {
               setScreenState(ScreenState.S_CreateAccount)
             }}
+            initialRecovery={passwordRecovery}
+            onRecoveryHandled={clearPasswordRecovery}
           />
         ) : undefined}
         {screenState === ScreenState.S_Guest ? (
@@ -253,6 +256,8 @@ export function LoggedOut({onDismiss}: {onDismiss?: () => void}) {
               setScreenState(ScreenState.S_CreateAccount)
             }
             initialMode="guest"
+            initialRecovery={passwordRecovery}
+            onRecoveryHandled={clearPasswordRecovery}
           />
         ) : undefined}
         {screenState === ScreenState.S_CreateAccount && !isWelcomeEntry ? (
@@ -262,6 +267,8 @@ export function LoggedOut({onDismiss}: {onDismiss?: () => void}) {
               setScreenState(ScreenState.S_CreateAccount)
             }
             initialMode="signup"
+            initialRecovery={passwordRecovery}
+            onRecoveryHandled={clearPasswordRecovery}
           />
         ) : undefined}
 
@@ -307,6 +314,8 @@ export function LoggedOut({onDismiss}: {onDismiss?: () => void}) {
                           setAuthSheetMode('signup')
                         }}
                         initialMode={authSheetMode}
+                        initialRecovery={passwordRecovery}
+                        onRecoveryHandled={clearPasswordRecovery}
                       />
                     </View>
                   </AlfThemeProvider>

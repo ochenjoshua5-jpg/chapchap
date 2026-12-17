@@ -28,8 +28,13 @@ and verify the migrations, and how to prove the whole chain.
 | `009_chapchap_guest_access.sql` | guest sessions, `chapchap_guest_redeem` |
 | `010_chapchap_code_attempts.sql` | per-account attempt lockout |
 | `011_chapchap_code_attempts_answer.sql` | lockout answer path |
-| `012_chapchap_universal_access_code.sql` | `chapchap_access_config`, `chapchap_code_accepted`, universal code accepted at every school |
+| `012_chapchap_universal_access_code.sql` | historical shared-code support; disabled by migration 022 |
 | `016_chapchap_signup_feedback.sql` | explicit code expiry/status outcomes and stable signup error codes for duplicate usernames |
+| `017_chapchap_direct_chat.sql`–`021_chat_send_idempotency.sql` | school-scoped direct chat, notification preferences, idempotent feed writes, published-blob visibility, and chat send idempotency |
+| `022_disable_universal_access.sql` | disables the historical shared code, clears its hash, and revokes existing guest grants |
+| `023_official_notice_authorization.sql` | limits announcement inserts and updates to teacher/admin authors |
+| `024_guest_school_scope.sql` | enforces school-level guest grants, preserving network-only grants |
+| `025_owner_blob_cleanup.sql` | owner-only blob deletion and a reference-aware cleanup RPC |
 
 Apply a new file with the Supabase CLI:
 
@@ -51,8 +56,7 @@ the two Supabase pieces the migrations assume (`auth.users`, `auth.uid()`, the
 runs the SQL suite:
 
 ```bash
-pnpm add -D @electric-sql/pglite   # once, or point PGLITE_MODULE at an install
-node scripts/supabase-verify.mjs
+pnpm supabase:verify
 
 # in a sandbox where PGlite lives outside the repo
 PGLITE_MODULE=/path/to/@electric-sql/pglite/dist/index.js node scripts/supabase-verify.mjs
@@ -60,7 +64,7 @@ PGLITE_MODULE=/path/to/@electric-sql/pglite/dist/index.js node scripts/supabase-
 
 It checks, in this order:
 
-1. 001→012 apply cleanly, in order, on an empty database (a failure reports the
+1. 001→025 apply cleanly, in order, on an empty database (a failure reports the
    file's position in the order and the Postgres error).
 2. A user inserted with `chapchap_signup: 'v1'` metadata gets a
    `chapchap_profiles` row, with `handle = username + school suffix`, role
@@ -81,7 +85,7 @@ It checks, in this order:
 | **Allow anonymous sign-ins** | **on** | "Continue as guest" creates an anonymous Supabase session (`009_chapchap_guest_access.sql`). With it off, guests get `Anonymous sign-ins are disabled` |
 | **Allow new users to sign up** | on | required for both of the above |
 | **Site URL** | `https://chapchapapp.vercel.app` | only used for redirects, which the native app does not use |
-| **Redirect URLs** | `https://chapchapapp.vercel.app/**`, `chapchap://**`, `http://localhost:8081/**` | password-reset links open the app; without a match the link 404s |
+| **Redirect URLs** | `https://chapchapapp.vercel.app/**`, `https://chapchap-web.vercel.app/**`, `chapchap:///intent/password-recovery`, `http://localhost:8081/**` | web reset returns to the app origin that requested it; native reset uses the explicit ChapChap intent callback |
 | **JWT expiry** | 3600 s (default) | the client refreshes on launch and on 401 |
 | **Refresh token rotation** | on | every refresh issues a new refresh token; the smoke test asserts the access token changes |
 
@@ -89,8 +93,7 @@ Rate limits matter and are easy to trip:
 
 - Anonymous sign-ins are limited **per IP** (30/hour by default). A whole school
   behind one NAT shares that IP, so an assembly hall full of "continue as guest"
-  taps can exhaust it. Raise it deliberately, or keep guests on the universal
-  code path, which does not create an anonymous user.
+  taps can exhaust it. Raise it deliberately only after considering the shared-IP exposure; guest access always uses an anonymous session.
 - Email sign-ups are limited per hour as well; the smoke test creates one
   throwaway account per run, which is well inside the default.
 - Access-code guessing is locked out in the database itself
@@ -117,7 +120,7 @@ npx supabase auth settings --project-ref ttvlxrordwzsfuekxtpm   # if the CLI ver
     "chapchap_signup": "v1",
     "chapchap_school_id": "<uuid of the school>",
     "chapchap_username": "student",
-    "chapchap_invite_code": "123abc"
+    "chapchap_invite_code": "<SCHOOL_CODE>"
   }
 }
 ```
@@ -162,7 +165,7 @@ The stages, in order, and what each one proves:
 | `settings` | `GET /auth/v1/settings` | project reachable; prints the providers that are actually on. Fails when the email provider is off, anonymous sign-ins are off (guests cannot sign in), or email confirmation is on (signup returns no session) |
 | `catalog` | `GET /rest/v1/chapchap_schools` | the `school_catalog` RLS policy lets anon read schools; the seed data exists |
 | `signin` + `RLS: read own profile` + `refresh` + `signout` | password grant, `GET /rest/v1/chapchap_profiles?id=eq.<uid>`, refresh grant, `POST /auth/v1/logout` | the whole chain works for the configured account *(skipped unless `CHAPCHAP_SMOKE_EMAIL`/`PASSWORD` are set)*. The profile read must return exactly one row — that row is what the app needs to leave the "not enrolled" screen |
-| `signup (universal access code)` | `POST /auth/v1/signup` | the trigger creates the profile for a fresh throwaway account (it reads its own profile), and that account can then sign in, read its profile, refresh and sign out — so the chain above is proven even with no test account configured. Uses `123abc` (universal, needs migration 012) unless `CHAPCHAP_SMOKE_SCHOOL_CODE` is set |
+| `signup (school access code)` | `POST /auth/v1/signup` | requires `CHAPCHAP_SMOKE_SCHOOL_CODE` and proves the trigger, profile read, sign-in, refresh and sign-out using that school’s code |
 
 Two things the stage names mean precisely:
 
@@ -220,18 +223,19 @@ ChapChap project either.
 
 Consequences, stated plainly:
 
-- **Every migration and every SQL test ran** against a real Postgres in WASM
-  (`scripts/supabase-verify.mjs`, 36 checks) — the schema is proven, the live
-  project is not.
-- **Migration 012 *is* applied to `ttvlxrordwzsfuekxtpm`, and the auth chain
-  works live.** The `Auth smoke test` workflow (run
+- The current migration and SQL suite has been verified locally with PGlite
+  (`pnpm supabase:verify`, 93/93 checks); that proves the disposable schema, not
+  the live project's migration state.
+- **Historical only:** the following earlier auth smoke report predates
+  migration 022. It proves the then-current auth chain, not current shared-code
+  behavior or the deployment state of migrations 022–025. The `Auth smoke test` workflow (run
   [48597760152](https://github.com/ochenjoshua5-jpg/chapchap/actions/runs/48597760152))
   passed 8/8 stages from a runner:
 
   ```
   PASS  settings — providers on: anonymous_users, email; email on, anonymous on, autoconfirm on
   PASS  catalog — 5 school(s), e.g. Naalya SS Namugongo
-  PASS  signup (universal access code) — user created on Naalya SS Namugongo
+  PASS  signup (shared access code; before migration 022) — user created
   PASS  RLS: read own profile (new account) — handle smokemxhsmso7i73u.naalyass.ug
   PASS  signin (new account) — password grant returned a session
   PASS  refresh — rotated access token
@@ -239,9 +243,9 @@ Consequences, stated plainly:
   8/8 stages passed
   ```
 
-  That is the whole chain a student walks, on the real project: the signup
-  trigger creates the profile under the universal code and RLS lets the new
-  account read it.
+  That historical run proved the pre-022 signup trigger and RLS path. It is not
+  evidence for current access-code behavior or whether migrations 022–025 have
+  been deployed.
 - **Whether `ochenjosh@gmail.com` has a profile is unverified.** Run section 4 of
   `supabase/checks/profile-audit.sql`; if it has no profile row, run
   `repair-profile.sql`. `docs/release.md` covers getting the fixed build onto a

@@ -10,7 +10,7 @@ import {
 
 import {createAuthRouter} from './auth'
 import {ChapChapSession} from './ChapChapSession'
-import {jsonResponse} from './http'
+import {isUserFacingError, jsonResponse} from './http'
 
 /*
  * React Native ships a fetch polyfill that implements the Response *instance*
@@ -198,7 +198,7 @@ describe('with Response.json missing (React Native)', () => {
         email: USER.email,
         password: USER.password,
         handle: 'student.naalyass.ug',
-        inviteCode: '123abc',
+        inviteCode: 'fixture-school-code',
       }),
     })
 
@@ -238,6 +238,10 @@ describe('with Response.json missing (React Native)', () => {
 
     await expect(attempt).rejects.toThrow('Wrong email or password.')
     await expect(attempt).rejects.not.toThrow('undefined is not a function')
+    await expect(attempt).rejects.toMatchObject({
+      message: 'Wrong email or password.',
+    })
+    await expect(attempt.catch(isUserFacingError)).resolves.toBe(true)
   })
 
   it('ChapChapSession.createAccount on an existing email is a sentence', async () => {
@@ -257,7 +261,7 @@ describe('with Response.json missing (React Native)', () => {
         email: USER.email,
         password: USER.password,
         handle: 'student.naalyass.ug',
-        inviteCode: '123abc',
+        inviteCode: 'fixture-school-code',
       },
       {
         service: 'https://project.supabase.co',
@@ -276,7 +280,7 @@ describe('with Response.json missing (React Native)', () => {
         email: USER.email,
         password: USER.password,
         handle: 'student.naalyass.ug',
-        inviteCode: '123abc',
+        inviteCode: 'fixture-school-code',
       },
       {
         service: 'https://project.supabase.co',

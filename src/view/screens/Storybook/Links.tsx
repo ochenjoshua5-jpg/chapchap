@@ -1,5 +1,6 @@
 import {View} from 'react-native'
 
+import {getAppUrl} from '#/env/common'
 import {useOpenLink} from '#/lib/hooks/useOpenLink'
 import {atoms as a, useTheme} from '#/alf'
 import {Button, ButtonText} from '#/components/Button'
@@ -23,29 +24,29 @@ export function Links() {
         </InlineLinkText>
         <InlineLinkText
           label="foo"
-          to="https://chapchap.app"
+          to={getAppUrl('/')}
           style={[a.text_md, t.atoms.text_contrast_low]}>
-          Internal (bsky.social)
+          Internal (ChapChap)
         </InlineLinkText>
         <InlineLinkText
           label="foo"
-          to="https://chapchap.app/profile/bsky.app"
+          to={getAppUrl('/profile/example.school.ug')}
           style={[a.text_md]}>
-          Internal (bsky.app)
+          Internal (example pupil)
         </InlineLinkText>
 
         <Link
           variant="solid"
           color="primary"
           size="large"
-          label="View @bsky.app's profile"
-          to="https://chapchap.app/profile/bsky.app">
+          label="View the example pupil's profile"
+          to={getAppUrl('/profile/example.school.ug')}>
           <ButtonText>Link as a button</ButtonText>
         </Link>
 
         <Link
-          label="View @bsky.app's profile"
-          to="https://chapchap.app/profile/bsky.app">
+          label="View the example pupil's profile"
+          to={getAppUrl('/profile/example.school.ug')}>
           <View
             style={[
               a.flex_row,
@@ -62,7 +63,7 @@ export function Links() {
                 t.atoms.bg_contrast_200,
               ]}
             />
-            <Text>View @bsky.app's profile</Text>
+            <Text>View the example pupil's profile</Text>
           </View>
         </Link>
       </View>

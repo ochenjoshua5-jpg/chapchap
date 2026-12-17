@@ -1,5 +1,4 @@
 import {type AtUriString, type DidString} from '@atproto/syntax'
-import {api} from '@bsky/sdk'
 import {msg} from '@lingui/core/macro'
 import {useLingui} from '@lingui/react'
 import {useMutation} from '@tanstack/react-query'
@@ -7,7 +6,6 @@ import {useMutation} from '@tanstack/react-query'
 import {logger} from '#/logger'
 import {useAppviewClient} from '#/state/session'
 import {com} from '#/lexicons'
-import {NEW_TO_OLD_REASONS_MAP, REPORT_MOD_TOOL_NAME} from './const'
 import {type ReportState} from './state'
 import {type ParsedReportSubject} from './types'
 
@@ -21,42 +19,15 @@ export function useSubmitReportMutation() {
     async mutationFn({
       subject,
       state,
-      videoTimestampSeconds,
     }: {
       subject: ParsedReportSubject
       state: ReportState
-      /**
-       * How far the viewer watched when the dialog opened, if the subject is a
-       * post with a video.
-       */
-      videoTimestampSeconds?: number
     }) {
       if (!state.selectedOption) {
         throw new Error(_(msg`Please select a reason for this report`))
       }
-      if (!state.selectedLabeler) {
-        throw new Error(_(msg`Please select a moderation service`))
-      }
-
-      const labeler = state.selectedLabeler
-      const labelerSupportedReasonTypes = labeler.reasonTypes || []
-
-      let reasonType = state.selectedOption.reason
-      const backwardsCompatibleReasonType = NEW_TO_OLD_REASONS_MAP[reasonType]
-      const supportsNewReasonType =
-        labelerSupportedReasonTypes.includes(reasonType)
-      const supportsOldReasonType = labelerSupportedReasonTypes.includes(
-        backwardsCompatibleReasonType,
-      )
-
-      /*
-       * Only fall back for backwards compatibility if the labeler
-       * does not support the new reason type. If the labeler does not declare
-       * supported reason types, send the new version.
-       */
-      if (supportsOldReasonType && !supportsNewReasonType) {
-        reasonType = backwardsCompatibleReasonType
-      }
+      const reasonType = state.selectedOption.reason
+      const reason = state.details
 
       let report: ReportInput
 
@@ -64,7 +35,7 @@ export function useSubmitReportMutation() {
         case 'account': {
           report = {
             reasonType,
-            reason: state.details,
+            reason,
             subject: {
               $type: 'com.atproto.admin.defs#repoRef',
               // the parsed subject holds the did as a plain string
@@ -87,7 +58,7 @@ export function useSubmitReportMutation() {
         case 'record': {
           report = {
             reasonType,
-            reason: state.details,
+            reason,
             subject: {
               $type: 'com.atproto.repo.strongRef',
               // the parsed subject carries an at-uri read off a view
@@ -100,7 +71,7 @@ export function useSubmitReportMutation() {
         case 'convoMessage': {
           report = {
             reasonType,
-            reason: state.details,
+            reason,
             subject: toOpenSubject({
               $type: 'chat.bsky.convo.defs#messageRef',
               messageId: subject.message.id,
@@ -113,7 +84,7 @@ export function useSubmitReportMutation() {
         case 'convo': {
           report = {
             reasonType,
-            reason: state.details,
+            reason,
             subject: toOpenSubject({
               $type: 'chat.bsky.convo.defs#convoRef',
               convoId: subject.convoId,
@@ -124,41 +95,13 @@ export function useSubmitReportMutation() {
         }
       }
 
-      const modToolMeta =
-        state.includeVideoTimestamp &&
-        videoTimestampSeconds != null &&
-        subject.type === 'post' &&
-        labeler.creator.did === api.moderation.did
-          ? {videoTimestampSeconds}
-          : undefined
-
-      if (modToolMeta) {
-        report.modTool = {
-          name: REPORT_MOD_TOOL_NAME,
-          meta: modToolMeta,
-        }
-      }
-
       if (__DEV__) {
-        logger.info('Submitting report (dry run)', {
-          labeler: {
-            handle: labeler.creator.handle,
-          },
-          report,
-        })
+        logger.info('Submitting report (dry run)', {report})
       } else {
-        /*
-         * Reports go to the labeler the user selected rather than Bluesky's, so
-         * the proxy target is built per call from that labeler's creator did.
-         *
-         * We never read the response, so skip parsing and validating it. Some
-         * third-party labelers return report ids outside JS's safe integer
-         * range, which the lex client rejects even though the report was
-         * accepted. Both options are needed: strict parsing and schema
-         * validation each reject the id on their own.
-         */
+        // The ChapChap session handles this XRPC locally and stores the report
+        // in Supabase. Skip strict response processing because the local engine
+        // intentionally returns only the fields needed by this client.
         await client.call(com.atproto.moderation.createReport, report, {
-          service: `${labeler.creator.did}#atproto_labeler`,
           validateResponse: false,
           strictResponseProcessing: false,
         })

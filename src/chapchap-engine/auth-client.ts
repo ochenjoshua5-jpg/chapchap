@@ -2,9 +2,7 @@ import {
   ACCESS_CODE_EXPIRED_MESSAGE,
   ACCESS_CODE_LOCKED_MESSAGE,
   ACCESS_CODE_REJECTED_MESSAGE,
-  ACCESS_CODE_TRIAL_ONLY_MESSAGE,
   ACCESS_CODE_WRONG_SCHOOL_MESSAGE,
-  isUniversalAccessCode,
   normalizeAccessCode,
 } from '#/lib/accessCode'
 import {assertSupabaseConfig} from '#/lib/supabaseConfig'
@@ -45,14 +43,6 @@ class AuthClientFailure extends Error {
     this.name = 'AuthClientFailure'
     markUserFacing(this)
   }
-}
-
-function errorCodeOf(error: unknown): string | undefined {
-  return error instanceof Error &&
-    'code' in error &&
-    typeof error.code === 'string'
-    ? error.code
-    : undefined
 }
 
 function config() {
@@ -280,12 +270,10 @@ async function redeemGuestGrant(
       throw userFacingError(ACCESS_CODE_EXPIRED_MESSAGE)
     }
     if (answer.failure_code) {
-      // Migration 016 supplied a specific result; do not treat a disabled or
-      // revoked universal code as the pre-migration trial fallback.
+      // Migration 016 supplies a specific result; preserve it for the caller.
       throw userFacingError(ACCESS_CODE_REJECTED_MESSAGE)
     }
-    // Older RPCs returned a generic false row with no failure_code. Preserve
-    // the trial fallback only for that legacy response.
+    // Older RPCs returned a generic false row with no failure_code.
     throw new AuthClientFailure(
       'InvalidAccessCode',
       ACCESS_CODE_REJECTED_MESSAGE,
@@ -335,21 +323,6 @@ export async function signInAsGuest(params: {
       logRejectedAccessCode(params, 'expired_guest_token', error)
       throw error
     }
-    /*
-     * The universal trial code (`src/lib/accessCode.ts`) is accepted for every
-     * school by migration 012. On an older schema the rejection is generic, so
-     * a visitor could otherwise be locked out of the published read-only trial.
-     * Migration 016 supplies explicit outcomes; those never enter this fallback,
-     * so an expired or revoked code is not silently treated as a trial.
-     */
-    if (
-      isUniversalAccessCode(params.code) &&
-      errorCodeOf(error) === 'InvalidAccessCode'
-    ) {
-      logRejectedAccessCode(params, 'universal_code_trial_fallback', error)
-      forgetPendingGuest()
-      return sessionFromTokens(accessToken, refreshToken)
-    }
     logRejectedAccessCode(params, describeCodeRejection(error), error)
     throw error
   }
@@ -383,7 +356,6 @@ function logRejectedAccessCode(
     reason,
     schoolId: params.schoolId,
     codeLength: normalised.length,
-    universal: isUniversalAccessCode(params.code),
     detail: error instanceof Error ? error.message : String(error),
   })
 }
@@ -428,24 +400,6 @@ export async function signUp(params: {
       }),
     })
   } catch (error) {
-    /*
-     * The universal code enrolls at every school once migration 012 is applied
-     * (the signup trigger uses the same `chapchap_code_accepted` as the guest
-     * path). Older deployments answer a rejected universal code generically,
-     * so that legacy InvalidAccessCode result keeps the read-only trial copy.
-     * Migration 016's explicit wrong/expired/wrong-school outcomes bypass it.
-     */
-    if (
-      isUniversalAccessCode(params.inviteCode) &&
-      errorCodeOf(error) === 'InvalidAccessCode'
-    ) {
-      logRejectedAccessCode(
-        {schoolId: params.schoolId, code: params.inviteCode},
-        'universal_code_trial_only',
-        error,
-      )
-      throw userFacingError(ACCESS_CODE_TRIAL_ONLY_MESSAGE)
-    }
     throw error
   }
   if (!result.access_token || !result.refresh_token || !result.user?.id) {
@@ -486,12 +440,155 @@ export async function getSession(
  * the account exists, and neither should this screen — that would turn the form
  * into an account oracle.
  */
-export async function requestPasswordReset(email: string): Promise<void> {
-  await request('/auth/v1/recover', {
+export async function requestPasswordReset(
+  email: string,
+  redirectTo?: string,
+): Promise<void> {
+  const query = redirectTo
+    ? `?${new URLSearchParams({redirect_to: redirectTo})}`
+    : ''
+  await request(`/auth/v1/recover${query}`, {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({email}),
   })
+}
+
+export type ChapChapPushTokenParams = {
+  token: string
+  platform: string
+  appId: string
+  serviceDid: string
+  ageRestricted?: boolean
+}
+
+/** Register a device token in the authenticated user's private Supabase row. */
+export async function registerChapChapPushToken(
+  accessToken: string,
+  params: ChapChapPushTokenParams,
+): Promise<void> {
+  await request(
+    '/rest/v1/rpc/chapchap_register_push_token',
+    {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        p_token: params.token,
+        p_platform: params.platform,
+        p_app_id: params.appId,
+        p_service_did: params.serviceDid,
+        p_age_restricted: params.ageRestricted ?? false,
+      }),
+    },
+    accessToken,
+  )
+}
+
+/** Revoke a device token before logging out or removing its account. */
+export async function unregisterChapChapPushToken(
+  accessToken: string,
+  params: Omit<ChapChapPushTokenParams, 'ageRestricted'>,
+): Promise<void> {
+  await request(
+    '/rest/v1/rpc/chapchap_unregister_push_token',
+    {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        p_token: params.token,
+        p_platform: params.platform,
+        p_app_id: params.appId,
+        p_service_did: params.serviceDid,
+      }),
+    },
+    accessToken,
+  )
+}
+
+/** Read Supabase's recovery callback values from the URL query or fragment. */
+export function parsePasswordRecoveryUrl(href: string): {
+  isRecovery: boolean
+  accessToken?: string
+  hasLinkError: boolean
+} {
+  const url = new URL(href)
+  const hash = new URLSearchParams(url.hash.replace(/^#/, ''))
+  const type = hash.get('type') ?? url.searchParams.get('type')
+  const accessToken =
+    hash.get('access_token') ??
+    url.searchParams.get('access_token') ??
+    undefined
+  const error = hash.get('error') ?? url.searchParams.get('error')
+  const errorCode = hash.get('error_code') ?? url.searchParams.get('error_code')
+  const errorDescription =
+    hash.get('error_description') ?? url.searchParams.get('error_description')
+  const hasLinkError = Boolean(error || errorCode || errorDescription)
+  return {
+    isRecovery:
+      type === 'recovery' ||
+      (hasLinkError &&
+        /access_denied|expired|invalid|otp/i.test(
+          `${error} ${errorCode} ${errorDescription}`,
+        )),
+    accessToken,
+    hasLinkError,
+  }
+}
+
+/** Remove recovery credentials and callback status from a URL after use. */
+export function removePasswordRecoveryUrlParams(href: string): string {
+  const url = new URL(href)
+  const recoveryKeys = [
+    'access_token',
+    'refresh_token',
+    'expires_in',
+    'expires_at',
+    'token_type',
+    'provider_token',
+    'provider_refresh_token',
+    'type',
+    'error',
+    'error_code',
+    'error_description',
+  ]
+  for (const key of recoveryKeys) {
+    url.searchParams.delete(key)
+  }
+  const hashParams = new URLSearchParams(url.hash.replace(/^#/, ''))
+  for (const key of recoveryKeys) {
+    hashParams.delete(key)
+  }
+  const remainingHash = hashParams.toString()
+  url.hash = remainingHash ? `#${remainingHash}` : ''
+  return `${url.pathname}${url.search}${url.hash}`
+}
+
+/** Set a new password using Supabase's one-time recovery access token. */
+export async function updatePassword(
+  accessToken: string,
+  password: string,
+): Promise<void> {
+  await request(
+    '/auth/v1/user',
+    {
+      method: 'PUT',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({password}),
+    },
+    accessToken,
+  )
+}
+
+export async function deleteMyAccount(accessToken: string): Promise<void> {
+  await request(
+    '/rest/v1/rpc/chapchap_delete_my_account',
+    {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: '{}',
+    },
+    accessToken,
+  )
 }
 
 export async function signOut(accessToken: string): Promise<void> {

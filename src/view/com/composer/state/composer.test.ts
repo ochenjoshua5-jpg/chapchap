@@ -1,3 +1,4 @@
+import {APP_BASE_URL} from '#/env/common'
 import {composerReducer, createComposerState} from './composer'
 
 jest.mock('#/state/gallery', () => ({
@@ -26,6 +27,16 @@ function createState() {
 }
 
 describe('composerReducer', () => {
+  it('updates the selected feed topic and marks the composer dirty', () => {
+    const nextState = composerReducer(createState(), {
+      type: 'update_feed_topic',
+      feedTopic: 'studytips',
+    })
+
+    expect(nextState.thread.feedTopic).toBe('studytips')
+    expect(nextState.isDirty).toBe(true)
+  })
+
   describe('add_post', () => {
     it('selects the appended post and requests focus', () => {
       const state = createState()
@@ -73,7 +84,7 @@ describe('createComposerState', () => {
 
     expect(state.thread.posts[0].embed.quote).toEqual({
       type: 'link',
-      uri: 'https://chapchap.app/profile/did:plc:alice/post/3kquote',
+      uri: `${APP_BASE_URL}/profile/did:plc:alice/post/3kquote`,
     })
   })
 
@@ -87,7 +98,7 @@ describe('createComposerState', () => {
     })
 
     expect(state.thread.posts[0].embed.quote?.uri).toBe(
-      'https://chapchap.app/profile/did:plc:alice/post/3kquote',
+      `${APP_BASE_URL}/profile/did:plc:alice/post/3kquote`,
     )
   })
 })

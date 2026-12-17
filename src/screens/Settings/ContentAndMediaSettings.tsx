@@ -4,6 +4,7 @@ import {Trans} from '@lingui/react/macro'
 import {type NativeStackScreenProps} from '@react-navigation/native-stack'
 
 import {type CommonNavigatorParams} from '#/lib/routes/types'
+import {isChapchapSurfaceEnabled} from '#/lib/chapchap-surfaces'
 import {useAutoplayDisabled, useSetAutoplayDisabled} from '#/state/preferences'
 import {
   useInAppBrowser,
@@ -73,14 +74,16 @@ export function ContentAndMediaSettingsScreen({}: Props) {
               <Trans>Thread preferences</Trans>
             </SettingsList.ItemText>
           </SettingsList.LinkItem>
-          <SettingsList.LinkItem
-            to="/settings/following-feed"
-            label={_(msg`Following feed preferences`)}>
-            <SettingsList.ItemIcon icon={HomeIcon} />
-            <SettingsList.ItemText>
-              <Trans>Following feed preferences</Trans>
-            </SettingsList.ItemText>
-          </SettingsList.LinkItem>
+          {isChapchapSurfaceEnabled('followingFeedPreferences') && (
+            <SettingsList.LinkItem
+              to="/settings/following-feed"
+              label={_(msg`Following feed preferences`)}>
+              <SettingsList.ItemIcon icon={HomeIcon} />
+              <SettingsList.ItemText>
+                <Trans>Following feed preferences</Trans>
+              </SettingsList.ItemText>
+            </SettingsList.LinkItem>
+          )}
           <SettingsList.LinkItem
             to="/settings/external-embeds"
             label={_(msg`External media`)}>

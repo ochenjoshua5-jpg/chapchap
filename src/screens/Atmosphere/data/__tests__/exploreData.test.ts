@@ -615,7 +615,7 @@ describe('getGalleryImages', () => {
     )
   })
 
-  it('caps at ten valid images, counting only the valid ones', () => {
+  it('caps at four valid images, counting only the valid ones', () => {
     const invalid = {...numbered(0), fullsize: 'invalid'}
     const gallery = galleryOf([
       invalid,
@@ -624,8 +624,8 @@ describe('getGalleryImages', () => {
     const before = JSON.stringify(gallery)
 
     const images = getGalleryImages(gallery)
-    expect(images).toHaveLength(10)
-    expect(images[9].fullsize).toBe('https://example.com/full-10.jpg')
+    expect(images).toHaveLength(4)
+    expect(images[3].fullsize).toBe('https://example.com/full-4.jpg')
     expect(JSON.stringify(gallery)).toBe(before)
   })
 

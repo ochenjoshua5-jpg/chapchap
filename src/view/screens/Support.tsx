@@ -2,14 +2,13 @@ import {msg} from '@lingui/core/macro'
 import {useLingui} from '@lingui/react'
 import {Trans} from '@lingui/react/macro'
 
-import {SUPPORT_URL} from '#/lib/constants'
-import {usePalette} from '#/lib/hooks/usePalette'
+import {CONTACT_EMAIL, CONTACT_EMAIL_IS_PLACEHOLDER} from '#/env/common'
 import {
   type CommonNavigatorParams,
   type NativeStackScreenProps,
 } from '#/lib/routes/types'
 import {s} from '#/lib/styles'
-import {TextLink} from '#/view/com/util/Link'
+import {usePalette} from '#/lib/hooks/usePalette'
 import {Text} from '#/view/com/util/text/Text'
 import {ViewHeader} from '#/view/com/util/ViewHeader'
 import {CenteredView} from '#/view/com/util/Views'
@@ -28,16 +27,16 @@ export const SupportScreen = (_props: Props) => {
           <Trans>Support</Trans>
         </Text>
         <Text style={[pal.text, s.p20]}>
-          <Trans>
-            The support form has been moved. If you need help, please{' '}
-            <TextLink
-              href={SUPPORT_URL}
-              text={_(msg`click here`)}
-              style={pal.link}
-            />{' '}
-            or visit {SUPPORT_URL} to get in touch with us.
-          </Trans>
+          <Trans>For help, contact: {CONTACT_EMAIL}</Trans>
         </Text>
+        {CONTACT_EMAIL_IS_PLACEHOLDER && (
+          <Text style={[pal.text, s.p20]}>
+            <Trans>
+              PLACEHOLDER: Configure EXPO_PUBLIC_CONTACT_EMAIL with a
+              school-controlled contact address before launch.
+            </Trans>
+          </Text>
+        )}
       </CenteredView>
     </Layout.Screen>
   )

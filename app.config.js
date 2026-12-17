@@ -2,6 +2,26 @@
 const pkg = require('./package.json')
 const {getNativeQueries} = require('./src/components/ShareDialog/catalog.ts')
 
+const DEFAULT_APP_BASE_URL = 'https://chapchapapp.vercel.app'
+
+/** @param {string | undefined} value */
+function normalizeAppBaseUrl(value) {
+  if (!value?.trim()) return DEFAULT_APP_BASE_URL
+  try {
+    const parsed = new URL(value.trim())
+    if (
+      (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') ||
+      parsed.username ||
+      parsed.password
+    ) {
+      return DEFAULT_APP_BASE_URL
+    }
+    return parsed.origin
+  } catch {
+    return DEFAULT_APP_BASE_URL
+  }
+}
+
 /**
  * @param {import('@expo/config-types').ExpoConfig} _config
  * @returns {{ expo: import('@expo/config-types').ExpoConfig }}
@@ -23,18 +43,13 @@ module.exports = function (_config) {
   const IS_PRODUCTION = process.env.EXPO_PUBLIC_ENV === 'production'
   const IS_E2E = process.env.EXPO_PUBLIC_ENV === 'e2e'
   const IS_DEV = !IS_TESTFLIGHT && !IS_PRODUCTION
+  const APP_BASE_URL = normalizeAppBaseUrl(process.env.EXPO_PUBLIC_APP_BASE_URL)
 
-  const ASSOCIATED_DOMAINS = [
-    'applinks:chapchap.app',
-    'applinks:staging.chapchap.app',
-    'appclips:chapchap.app',
-    'appclips:go.chapchap.app', // Allows App Clip to work when scanning QR codes
-    // Password AutoFill offers credentials saved for either site (chapchap.app
-    // is the account host). Both serve a matching apple-app-site-association.
-    'webcredentials:chapchap.app',
-    // When testing local services, enter an ngrok (et al) domain here. It must use a standard HTTP/HTTPS port.
-    ...(IS_DEV || IS_TESTFLIGHT ? [] : []),
-  ]
+  // No associated web domain is configured: the previous chapchap.app domain
+  // is owned by another product, and the Vercel deployment does not yet serve
+  // verified Apple/Android association files for a domain we control.
+  /** @type {string[]} */
+  const ASSOCIATED_DOMAINS = []
 
   /*
    * EXPO_PUBLIC_ENV is also an EAS environment secret, which wins over a build
@@ -94,6 +109,7 @@ module.exports = function (_config) {
         },
         icon: IOS_ICON_FILE,
         infoPlist: {
+          ChapChapAppBaseURL: APP_BASE_URL,
           UISupportedInterfaceOrientations: ['UIInterfaceOrientationPortrait'],
           'UISupportedInterfaceOrientations~ipad': [
             'UIInterfaceOrientationPortrait',
@@ -238,27 +254,20 @@ module.exports = function (_config) {
         googleServicesFile: './google-services.json',
         package: 'ochenjoshua.company.chapchap',
         blockedPermissions: ['android.permission.ACCESS_FINE_LOCATION'],
-        intentFilters: [
-          {
-            action: 'VIEW',
-            autoVerify: true,
-            data: [
+        intentFilters: IS_DEV
+          ? [
               {
-                scheme: 'https',
-                host: 'chapchap.app',
+                action: 'VIEW',
+                data: [
+                  {
+                    scheme: 'http',
+                    host: 'localhost:19006',
+                  },
+                ],
+                category: ['BROWSABLE', 'DEFAULT'],
               },
-              ...(IS_DEV
-                ? [
-                    {
-                      scheme: 'http',
-                      host: 'localhost:19006',
-                    },
-                  ]
-                : []),
-            ],
-            category: ['BROWSABLE', 'DEFAULT'],
-          },
-        ],
+            ]
+          : [],
       },
       web: {
         bundler: 'metro',

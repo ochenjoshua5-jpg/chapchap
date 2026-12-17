@@ -3,6 +3,7 @@ import {Keyboard, type StyleProp, View, type ViewStyle} from 'react-native'
 import {AtUri} from '@atproto/syntax'
 import {Trans, useLingui} from '@lingui/react/macro'
 
+import {isChapchapSurfaceEnabled} from '#/lib/chapchap-surfaces'
 import {HITSLOP_10} from '#/lib/constants'
 import {makeListLink, makeProfileLink} from '#/lib/routes/links'
 import {
@@ -110,6 +111,7 @@ export function WhoCanReply({
     }
   }
 
+  if (!isChapchapSurfaceEnabled('replySettings')) return null
   // Open replies are the default, so only the author needs to be told
   if (plain && anyoneCanReply && !isThreadAuthor) return null
 

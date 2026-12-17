@@ -4,6 +4,7 @@ import {msg} from '@lingui/core/macro'
 import {useLingui} from '@lingui/react'
 import {Plural, Trans} from '@lingui/react/macro'
 
+import {isChapchapSurfaceEnabled} from '#/lib/chapchap-surfaces'
 import {MAX_DESCRIPTION, MAX_DISPLAY_NAME, urls} from '#/lib/constants'
 import {useCallOnce} from '#/lib/once'
 import {cleanError} from '#/lib/strings/errors'
@@ -161,7 +162,8 @@ function DialogInner({
     ImageMeta | undefined | null
   >()
 
-  const linksEnabled = useCanEditProfileLinks()
+  const linksEnabled =
+    useCanEditProfileLinks() && isChapchapSurfaceEnabled('profileExtras')
   const {data: storedLinks} = useOwnProfileLinksQuery(profile.did, {
     enabled: linksEnabled,
   })
@@ -493,73 +495,75 @@ function DialogInner({
           )}
         </View>
 
-        <View>
-          <TextField.LabelText>
-            <Trans>Pronouns</Trans>
-          </TextField.LabelText>
-          {/*
-           * A pill that opens a sheet, rather than a full field, so pronouns
-           * stay optional and out of the way. It matches the link pills.
-           */}
-          <View style={[a.flex_row]}>
-            <Button
-              testID="editProfilePronounsBtn"
-              label={
-                pronouns
-                  ? _(msg`Edit pronouns: ${pronouns}`)
-                  : _(msg`Add pronouns`)
-              }
-              size="small"
-              color="secondary"
-              // unset, it matches the dashed "Add link" pill
-              variant={pronouns ? 'solid' : 'outline'}
-              onPress={() => pronounsControl.open()}
-              style={
-                pronouns
-                  ? {
-                      paddingVertical: PILL_VERTICAL,
-                      // starts with text, ends in a pencil sized like the drag grip
-                      paddingLeft: PILL_RIGHT_TEXT,
-                      paddingRight: PILL_RIGHT_GRIP,
-                    }
-                  : {
-                      // the outline variant draws a hairline on native; this wants a full point
-                      borderStyle: 'dashed',
-                      borderWidth: PILL_DASHED_BORDER,
-                      borderColor: t.palette.contrast_600,
-                      // less the border, so it's the same size as the solid pills
-                      paddingVertical: PILL_VERTICAL - PILL_DASHED_BORDER,
-                      paddingLeft: PILL_LEFT - PILL_DASHED_BORDER,
-                      paddingRight: PILL_RIGHT_TEXT - PILL_DASHED_BORDER,
-                    }
-              }>
-              {pronouns ? (
-                <>
-                  <ButtonText emoji numberOfLines={1} style={t.atoms.text}>
-                    {pronouns}
-                  </ButtonText>
-                  {/* sized and colored like the drag grip on the link pills */}
-                  <PencilIcon
-                    width={14}
-                    style={[{marginLeft: -2}, t.atoms.text_contrast_low]}
-                  />
-                </>
-              ) : (
-                <>
-                  <ButtonIcon icon={PlusIcon} />
-                  <ButtonText style={{marginLeft: -2}}>
-                    <Trans>Add pronouns</Trans>
-                  </ButtonText>
-                </>
-              )}
-            </Button>
+        {isChapchapSurfaceEnabled('profileExtras') && (
+          <View>
+            <TextField.LabelText>
+              <Trans>Pronouns</Trans>
+            </TextField.LabelText>
+            {/*
+             * A pill that opens a sheet, rather than a full field, so pronouns
+             * stay optional and out of the way. It matches the link pills.
+             */}
+            <View style={[a.flex_row]}>
+              <Button
+                testID="editProfilePronounsBtn"
+                label={
+                  pronouns
+                    ? _(msg`Edit pronouns: ${pronouns}`)
+                    : _(msg`Add pronouns`)
+                }
+                size="small"
+                color="secondary"
+                // unset, it matches the dashed "Add link" pill
+                variant={pronouns ? 'solid' : 'outline'}
+                onPress={() => pronounsControl.open()}
+                style={
+                  pronouns
+                    ? {
+                        paddingVertical: PILL_VERTICAL,
+                        // starts with text, ends in a pencil sized like the drag grip
+                        paddingLeft: PILL_RIGHT_TEXT,
+                        paddingRight: PILL_RIGHT_GRIP,
+                      }
+                    : {
+                        // the outline variant draws a hairline on native; this wants a full point
+                        borderStyle: 'dashed',
+                        borderWidth: PILL_DASHED_BORDER,
+                        borderColor: t.palette.contrast_600,
+                        // less the border, so it's the same size as the solid pills
+                        paddingVertical: PILL_VERTICAL - PILL_DASHED_BORDER,
+                        paddingLeft: PILL_LEFT - PILL_DASHED_BORDER,
+                        paddingRight: PILL_RIGHT_TEXT - PILL_DASHED_BORDER,
+                      }
+                }>
+                {pronouns ? (
+                  <>
+                    <ButtonText emoji numberOfLines={1} style={t.atoms.text}>
+                      {pronouns}
+                    </ButtonText>
+                    {/* sized and colored like the drag grip on the link pills */}
+                    <PencilIcon
+                      width={14}
+                      style={[{marginLeft: -2}, t.atoms.text_contrast_low]}
+                    />
+                  </>
+                ) : (
+                  <>
+                    <ButtonIcon icon={PlusIcon} />
+                    <ButtonText style={{marginLeft: -2}}>
+                      <Trans>Add pronouns</Trans>
+                    </ButtonText>
+                  </>
+                )}
+              </Button>
+            </View>
+            <PronounsDialog
+              control={pronounsControl}
+              pronouns={pronouns}
+              onSave={setPronouns}
+            />
           </View>
-          <PronounsDialog
-            control={pronounsControl}
-            pronouns={pronouns}
-            onSave={setPronouns}
-          />
-        </View>
+        )}
 
         {linksEnabled && links && (
           <ProfileLinksEditor

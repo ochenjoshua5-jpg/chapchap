@@ -18,7 +18,7 @@ function makeSession(rows: unknown[]) {
   process.env.EXPO_PUBLIC_SUPABASE_URL = 'https://example.supabase.co'
   process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY = 'anon'
   const seen: string[] = []
-  const fetch = async (input: any) => {
+  const fetch = async (input: any, init: any = {}) => {
     const raw = typeof input === 'string' ? input : String(input)
     const [path = ''] = raw.replace(/^https?:\/\/[^/]+/, '').split('?')
     seen.push(raw.replace(/^https?:\/\/[^/]+/, ''))
@@ -44,6 +44,26 @@ function makeSession(rows: unknown[]) {
       ])
     if (path === '/rest/v1/chapchap_schools')
       return ok([{id: SCHOOL, name: 'N', network_id: 'net-1'}])
+    if (path === '/rest/v1/rpc/chapchap_following_posts') {
+      const body = JSON.parse(init.body ?? '{}')
+      let page = [...(rows as any[])].sort(
+        (a, b) =>
+          String(b.created_at).localeCompare(String(a.created_at)) ||
+          String(b.id).localeCompare(String(a.id)),
+      )
+      if (body.p_cursor_created_at) {
+        page = page.filter(row =>
+          body.p_cursor_id
+            ? [row.created_at, row.id].join('|') <
+              [body.p_cursor_created_at, body.p_cursor_id].join('|')
+            : row.created_at < body.p_cursor_created_at,
+        )
+      }
+      if (body.p_since_created_at) {
+        page = page.filter(row => row.created_at > body.p_since_created_at)
+      }
+      return ok(page.slice(0, body.p_limit))
+    }
     if (path === '/rest/v1/chapchap_posts') return ok(rows)
     return ok([])
   }

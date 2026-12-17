@@ -1,6 +1,6 @@
 import {CHAPCHAP_SCHOOL_FEED_URI, TIMELINE_SAVED_FEED} from '#/lib/constants'
-import {app} from '#/lexicons'
 import {type FeedSourceInfo} from '#/state/queries/feed'
+import {app} from '#/lexicons'
 import {
   createFollowingFeedSourceInfo,
   resolvePinnedFeedInfos,

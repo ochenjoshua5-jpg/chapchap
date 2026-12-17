@@ -11,6 +11,31 @@ class ViewController: UIViewController, WKScriptMessageHandler, WKNavigationDele
   var prevUrl: URL?
   var starterPackUrl: URL?
 
+  private var appBaseURL: URL? {
+    guard
+      let value = Bundle.main.object(forInfoDictionaryKey: "ChapChapAppBaseURL") as? String,
+      let url = URL(string: value),
+      ["https", "http"].contains(url.scheme?.lowercased() ?? ""),
+      url.host() != nil
+    else {
+      return nil
+    }
+    return url
+  }
+
+  private var splashURL: URL? {
+    guard let appBaseURL = appBaseURL,
+          var components = URLComponents(url: appBaseURL, resolvingAgainstBaseURL: false) else {
+      return nil
+    }
+    components.path = "/"
+    components.queryItems = [
+      URLQueryItem(name: "splash", value: "true"),
+      URLQueryItem(name: "clip", value: "true"),
+    ]
+    return components.url
+  }
+
   init(window: UIWindow) {
     self.window = window
     super.init(nibName: nil, bundle: nil)
@@ -41,7 +66,9 @@ class ViewController: UIViewController, WKScriptMessageHandler, WKNavigationDele
       webView.trailingAnchor.constraint(equalTo: self.view.trailingAnchor),
     ])
     self.webView = webView
-    self.webView?.load(URLRequest(url: URL(string: "https://chapchap.app/?splash=true&clip=true")!))
+    if let splashURL = splashURL {
+      self.webView?.load(URLRequest(url: splashURL))
+    }
   }
 
   func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
@@ -85,31 +112,31 @@ class ViewController: UIViewController, WKScriptMessageHandler, WKNavigationDele
   }
 
   func isStarterPackUrl(_ url: URL) -> Bool {
-    switch url.host() {
-    case "chapchap.app":
-      if url.pathComponents.count == 4,
-         url.pathComponents[1] == "start" || url.pathComponents[1] == "starter-pack" {
-        return true
-      }
-      return false
-    case "go.chapchap.app":
-      if url.pathComponents.count == 2 {
-        return true
-      }
-      return false
-    default:
+    guard let appBaseURL = appBaseURL,
+          url.scheme?.lowercased() == appBaseURL.scheme?.lowercased(),
+          url.host()?.lowercased() == appBaseURL.host()?.lowercased(),
+          url.port == appBaseURL.port else {
       return false
     }
+
+    return url.pathComponents.count == 4 &&
+      (url.pathComponents[1] == "start" || url.pathComponents[1] == "starter-pack")
   }
 
   func handleURL(url: URL) {
     if isStarterPackUrl(url) {
-      let urlString = "\(url.absoluteString)?clip=true"
-      if let url = URL(string: urlString) {
-        self.webView?.load(URLRequest(url: url))
+      guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+        return
       }
-    } else {
-      self.webView?.load(URLRequest(url: URL(string: "https://chapchap.app/?splash=true&clip=true")!))
+      var queryItems = components.queryItems ?? []
+      queryItems.removeAll { $0.name == "clip" }
+      queryItems.append(URLQueryItem(name: "clip", value: "true"))
+      components.queryItems = queryItems
+      if let clipURL = components.url {
+        self.webView?.load(URLRequest(url: clipURL))
+      }
+    } else if let splashURL = splashURL {
+      self.webView?.load(URLRequest(url: splashURL))
     }
   }
 

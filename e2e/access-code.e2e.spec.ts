@@ -1,7 +1,7 @@
 /**
  * School access code E2E proof.
  *
- * Codes are short PINs (`123abc`) that the server stores as
+ * Codes are school-specific PINs that the server stores as
  * `sha256(lowercase(code))`, so the app has to hand the server the trimmed,
  * lowercased code exactly once, from `normalizeAccessCode`. These steps show
  * that:

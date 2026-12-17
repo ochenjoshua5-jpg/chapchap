@@ -33,6 +33,7 @@ import * as bsky from '#/types/bsky'
 import {createGIFDescription} from '../gif-alt-text'
 import {computeCid} from './computeCid'
 import {assertPostSupported} from './post-support'
+import {postRkeyForDraft} from './post-rkey'
 import {uploadBlob} from './upload-blob'
 
 export {uploadBlob}
@@ -121,19 +122,22 @@ export async function post(queryClient: QueryClient, opts: PostOpts) {
     // The sorting behavior for multiple posts sharing the same createdAt time is
     // undefined, so what we'll do here is increment the time by 1 for every post
     now.setMilliseconds(now.getMilliseconds() + 1)
-    // Post ids are uuids (`chapchap_posts.id` is a uuid primary key), so the
-    // rkey has to be one for the URIs we hand out to match the engine's.
-    const rkey = crypto.randomUUID()
+    // Derive the UUID from the persistent composer post ID so a retry of this
+    // same draft uses the identical key, including after the draft is restored.
+    const rkey = postRkeyForDraft(draft.id)
     const uri = `at://${did}/app.bsky.feed.post/${rkey}` as AtUriString
     uris.push(uri)
 
     const rt = await rtPromise
     const embed = await embedPromise
     const reply = await replyPromise
-    const record: app.bsky.feed.post.Main = {
+    const record = {
       // IMPORTANT: $type has to exist, CID is calculated with the `$type` field
       // present and will produce the wrong CID if you omit it.
-      $type: 'app.bsky.feed.post',
+      $type: 'app.bsky.feed.post' as const,
+      // ChapChap consumes this extension inside its own authenticated write
+      // engine and persists it in the relational feed_topic column.
+      feed_topic: thread.feedTopic,
       createdAt: toDatetimeString(now),
       text: rt.text,
       facets: rt.facets,
@@ -179,9 +183,17 @@ export async function post(queryClient: QueryClient, opts: PostOpts) {
       })
     }
 
+    // The engine consumes feed_topic into its relational column and strips the
+    // transport-only field before persisting the AT Protocol record. Thread
+    // refs must therefore hash the lexicon-valid record without that extension.
+    const recordForCid = {...record} as app.bsky.feed.post.Main & {
+      feed_topic?: string
+    }
+    delete recordForCid.feed_topic
+
     // Prepare a ref to the current post for the next post in the thread.
     const ref = {
-      cid: await computeCid(record),
+      cid: await computeCid(recordForCid),
       uri,
     }
     replyPromise = {

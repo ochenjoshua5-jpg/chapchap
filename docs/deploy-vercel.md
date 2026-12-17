@@ -23,8 +23,12 @@ routes to `index.html` so refreshing a profile or post URL still loads the SPA.
 ## One project per repository
 
 `chapchap-web` (`prj_EVbBjGflVEIYGua6ZjxcsHaDTm4Q`) is the single Vercel project
-for this repository, and it owns the production domain
-[chapchap-web.vercel.app](https://chapchap-web.vercel.app).
+for this repository. Its assigned Vercel domains are
+[chapchap-web.vercel.app](https://chapchap-web.vercel.app) and
+[chapchapapp.vercel.app](https://chapchapapp.vercel.app); use `chapchapapp` as
+the canonical app/share origin. Both production origins should be present in
+Supabase Auth's redirect allow list because the recovery form redirects back to
+the origin the student used.
 
 Do not connect the same GitHub repository to a second Vercel project. A second
 project builds every commit and pull request as well, so each push creates two

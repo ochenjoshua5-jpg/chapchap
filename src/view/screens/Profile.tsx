@@ -39,7 +39,7 @@ import {type PostFeedRef} from '#/view/com/posts/PostFeed'
 import {ErrorScreen} from '#/view/com/util/error/ErrorScreen'
 import {FAB} from '#/view/com/util/fab/FAB'
 import {type ListRef} from '#/view/com/util/List'
-import {ProfileHeader, ProfileHeaderLoading} from '#/screens/Profile/Header'
+import {ProfileHeader} from '#/screens/Profile/Header'
 import {getProfileBannerSafeAreaCoverHeight} from '#/screens/Profile/Header/layout'
 import {GuestProfile} from '#/screens/Profile/GuestProfile'
 import {ProfileFeedSection} from '#/screens/Profile/Sections/Feed'
@@ -54,6 +54,10 @@ import {VideoClip_Stroke1_Corner0_Rounded as VideoIcon} from '#/components/icons
 import * as Layout from '#/components/Layout'
 import {ScreenHider} from '#/components/moderation/ScreenHider'
 import {ProfileStarterPacks} from '#/components/StarterPack/ProfileStarterPacks'
+import {
+  ProfileLoading,
+  shouldShowProfileLoading,
+} from '#/screens/Profile/ProfileLoading'
 import {type app} from '#/lexicons'
 import {navigate} from '#/Navigation'
 
@@ -152,12 +156,14 @@ function ProfileScreenInner({route}: Props) {
   // Most pushes will happen here, since we will have only placeholder data
   // A disabled dependent query remains pending, so only consider the profile
   // pending once handle resolution has produced a DID.
-  if (isDidPending || (!!resolvedDid && isProfilePending)) {
-    return (
-      <Layout.Content>
-        <ProfileHeaderLoading />
-      </Layout.Content>
-    )
+  if (
+    shouldShowProfileLoading({
+      isDidPending,
+      resolvedDid,
+      isProfilePending,
+    })
+  ) {
+    return <ProfileLoading />
   }
   if (resolveError || profileError) {
     return (
@@ -277,12 +283,15 @@ function ProfileScreenLoaded({
   const showFeedsTab =
     (isMe || feedGenCount > 0) && isChapchapSurfaceEnabled('feeds')
   const starterPackCount = profile.associated?.starterPacks || 0
-  const showStarterPacksTab = isMe || starterPackCount > 0
+  const showStarterPacksTab =
+    (isMe || starterPackCount > 0) && isChapchapSurfaceEnabled('starterPacks')
   // subtract starterpack count from list count, since starterpacks are a type of list
   const listCount = (profile.associated?.lists || 0) - starterPackCount
   // Lists are public, so direct links can bypass the logged-in-only tab visibility.
   const showListsTab =
-    (hasSession || tab === 'lists') && (isMe || listCount > 0)
+    isChapchapSurfaceEnabled('lists') &&
+    (hasSession || tab === 'lists') &&
+    (isMe || listCount > 0)
 
   const sectionTitles = [
     showFiltersTab ? _(msg`Labels`) : undefined,

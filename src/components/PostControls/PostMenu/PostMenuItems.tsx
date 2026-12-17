@@ -14,6 +14,7 @@ import {useNavigation} from '@react-navigation/native'
 
 import {useOpenLink} from '#/lib/hooks/useOpenLink'
 import {getCurrentRoute} from '#/lib/routes/helpers'
+import {isChapchapSurfaceEnabled} from '#/lib/chapchap-surfaces'
 import {makeProfileLink} from '#/lib/routes/links'
 import {
   type CommonNavigatorParams,
@@ -506,21 +507,23 @@ let PostMenuItems = ({
         {isAuthor && (
           <>
             <Menu.Group>
-              <Menu.Item
-                testID="pinPostBtn"
-                label={
-                  isPinned ? l`Unpin from profile` : l`Pin to your profile`
-                }
-                disabled={isPinPending}
-                onPress={onPressPin}>
-                <Menu.ItemText>
-                  {isPinned ? l`Unpin from profile` : l`Pin to your profile`}
-                </Menu.ItemText>
-                <Menu.ItemIcon
-                  icon={isPinPending ? Loader : PinIcon}
-                  position="right"
-                />
-              </Menu.Item>
+              {isChapchapSurfaceEnabled('profileExtras') && (
+                <Menu.Item
+                  testID="pinPostBtn"
+                  label={
+                    isPinned ? l`Unpin from profile` : l`Pin to your profile`
+                  }
+                  disabled={isPinPending}
+                  onPress={onPressPin}>
+                  <Menu.ItemText>
+                    {isPinned ? l`Unpin from profile` : l`Pin to your profile`}
+                  </Menu.ItemText>
+                  <Menu.ItemIcon
+                    icon={isPinPending ? Loader : PinIcon}
+                    position="right"
+                  />
+                </Menu.Item>
+              )}
             </Menu.Group>
             <Menu.Divider />
           </>
@@ -631,18 +634,20 @@ let PostMenuItems = ({
           <>
             <Menu.Divider />
             <Menu.Group>
-              <Menu.Item
-                testID="postDropdownMuteThreadBtn"
-                label={isThreadMuted ? l`Unmute thread` : l`Mute thread`}
-                onPress={onToggleThreadMute}>
-                <Menu.ItemText>
-                  {isThreadMuted ? l`Unmute thread` : l`Mute thread`}
-                </Menu.ItemText>
-                <Menu.ItemIcon
-                  icon={isThreadMuted ? Unmute : Mute}
-                  position="right"
-                />
-              </Menu.Item>
+              {isChapchapSurfaceEnabled('muteActions') && (
+                <Menu.Item
+                  testID="postDropdownMuteThreadBtn"
+                  label={isThreadMuted ? l`Unmute thread` : l`Mute thread`}
+                  onPress={onToggleThreadMute}>
+                  <Menu.ItemText>
+                    {isThreadMuted ? l`Unmute thread` : l`Mute thread`}
+                  </Menu.ItemText>
+                  <Menu.ItemIcon
+                    icon={isThreadMuted ? Unmute : Mute}
+                    position="right"
+                  />
+                </Menu.Item>
+              )}
 
               <Menu.Item
                 testID="postDropdownMuteWordsBtn"
@@ -737,24 +742,26 @@ let PostMenuItems = ({
             <Menu.Group>
               {!isAuthor && (
                 <>
-                  <Menu.Item
-                    testID="postDropdownMuteBtn"
-                    label={
-                      postAuthor.viewer?.muted
-                        ? l`Unmute account`
-                        : l`Mute account`
-                    }
-                    onPress={() => void onMuteAuthor()}>
-                    <Menu.ItemText>
-                      {postAuthor.viewer?.muted
-                        ? l`Unmute account`
-                        : l`Mute account`}
-                    </Menu.ItemText>
-                    <Menu.ItemIcon
-                      icon={postAuthor.viewer?.muted ? UnmuteIcon : MuteIcon}
-                      position="right"
-                    />
-                  </Menu.Item>
+                  {isChapchapSurfaceEnabled('muteActions') && (
+                    <Menu.Item
+                      testID="postDropdownMuteBtn"
+                      label={
+                        postAuthor.viewer?.muted
+                          ? l`Unmute account`
+                          : l`Mute account`
+                      }
+                      onPress={() => void onMuteAuthor()}>
+                      <Menu.ItemText>
+                        {postAuthor.viewer?.muted
+                          ? l`Unmute account`
+                          : l`Mute account`}
+                      </Menu.ItemText>
+                      <Menu.ItemIcon
+                        icon={postAuthor.viewer?.muted ? UnmuteIcon : MuteIcon}
+                        position="right"
+                      />
+                    </Menu.Item>
+                  )}
 
                   {!postAuthor.viewer?.blocking && (
                     <Menu.Item
@@ -776,7 +783,7 @@ let PostMenuItems = ({
                 </>
               )}
 
-              {isAuthor && (
+              {isAuthor && isChapchapSurfaceEnabled('replySettings') && (
                 <>
                   <Menu.Item
                     testID="postDropdownEditPostInteractions"

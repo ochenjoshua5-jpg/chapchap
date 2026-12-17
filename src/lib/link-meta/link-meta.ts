@@ -87,8 +87,7 @@ export async function getLinkMeta(
 
   const isExternalUrl =
     (urlp.protocol === 'https:' || urlp.protocol === 'http:') &&
-    urlp.hostname !== 'chapchap.app' &&
-    !urlp.hostname.endsWith('.chapchap.app')
+    !isBskyAppUrl(urlp.href)
   const controller = new AbortController()
   const to = setTimeout(() => controller.abort(), timeout || 5e3)
 

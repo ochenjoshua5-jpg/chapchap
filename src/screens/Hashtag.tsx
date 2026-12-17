@@ -3,6 +3,7 @@ import {type ListRenderItemInfo, View} from 'react-native'
 import {Trans, useLingui} from '@lingui/react/macro'
 import {type NativeStackScreenProps} from '@react-navigation/native-stack'
 
+import {getAppUrl} from '#/env/common'
 import {HITSLOP_10} from '#/lib/constants'
 import {useInitialNumToRender} from '#/lib/hooks/useInitialNumToRender'
 import {usePostViewTracking} from '#/lib/hooks/usePostViewTracking'
@@ -68,13 +69,13 @@ export default function HashtagScreen({
   }, [author])
 
   const onShare = useCallback(() => {
-    const url = new URL('https://chapchap.app')
-    url.pathname = `/hashtag/${decodeURIComponent(tag)}`
+    const url = new URL(getAppUrl())
+    url.pathname = `/hashtag/${encodeURIComponent(decodedTag)}`
     if (author) {
       url.searchParams.set('author', author)
     }
     void shareUrl(url.toString())
-  }, [tag, author])
+  }, [decodedTag, author])
 
   const [activeTab, setActiveTab] = useState(0)
 

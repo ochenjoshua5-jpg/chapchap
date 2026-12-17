@@ -35,15 +35,15 @@ jobs:
     timeout-minutes: 25
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
 
-      # Playwright lives outside the repository on purpose: the repo pins pnpm
-      # and a full install here would cost minutes for no benefit. Every command
+      # Playwright lives in an isolated temp directory and uses the checked-in
+      # .github/live-smoke/package-lock.json; a full app install would waste time. Every command
       # is allowed to fail and writes into the report, because the only channel
       # back to the sandbox is that comment.
       - name: Install Playwright
@@ -52,13 +52,12 @@ jobs:
         run: |
           set +e
           mkdir -p /tmp/pw
+          cp "$GITHUB_WORKSPACE/.github/live-smoke/package.json" "$GITHUB_WORKSPACE/.github/live-smoke/package-lock.json" /tmp/pw/
           cd /tmp/pw
           printf '%s\n' '### Playwright install' '```text' > "$REPORT"
           echo "node $(node -v), npm $(npm -v)" >> "$REPORT"
-          npm init -y > init.log 2>&1
-          echo "npm init exit: $?" >> "$REPORT"
-          npm i playwright@1.56.1 > npm.log 2>&1
-          echo "npm install exit: $?" >> "$REPORT"
+          npm ci > npm.log 2>&1
+          echo "npm ci exit: $?" >> "$REPORT"
           tail -15 npm.log >> "$REPORT"
           npx playwright install --with-deps chromium > browsers.log 2>&1
           echo "browser install exit: $?" >> "$REPORT"
@@ -71,6 +70,9 @@ jobs:
           SITE: ${{ github.event.inputs.site || 'https://chapchapapp.vercel.app' }}
           REPORT: ${{ runner.temp }}/live-report.md
           SHOTS: ${{ runner.temp }}/live-shots
+          CHAPCHAP_SMOKE_SCHOOL_ID: ${{ secrets.CHAPCHAP_SMOKE_SCHOOL_ID }}
+          CHAPCHAP_SMOKE_SCHOOL_CODE: ${{ secrets.CHAPCHAP_SMOKE_SCHOOL_CODE }}
+          CHAPCHAP_SMOKE_SCHOOL_LABEL: ${{ secrets.CHAPCHAP_SMOKE_SCHOOL_LABEL }}
         run: |
           mkdir -p "$SHOTS"
           cp scripts/guest-code-smoke.mjs /tmp/pw/smoke.mjs
@@ -92,7 +94,7 @@ jobs:
 
       - name: Upload screenshots
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: live-smoke-screenshots
           path: ${{ runner.temp }}/live-shots/*.png

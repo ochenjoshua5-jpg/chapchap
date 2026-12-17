@@ -61,8 +61,8 @@ export function CustomFeedEmptyState() {
       </View>
       <Text type="xl-medium" style={[s.textCenter, pal.text]}>
         <Trans>
-          This feed is empty! You may need to follow more users or tune your
-          language settings.
+          No school posts yet. Share an update or find classmates to follow and
+          your campus feed will grow here.
         </Trans>
       </Text>
       <View style={[a.mt_xl, a.align_center]}>

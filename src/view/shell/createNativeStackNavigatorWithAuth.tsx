@@ -26,6 +26,11 @@ import {
 } from '@react-navigation/native-stack'
 
 import {useWebMediaQueries} from '#/lib/hooks/useWebMediaQueries'
+import {
+  requiresLoginForRoute,
+  requiresOnboardingForRoute,
+  requiresSignupCompletionForRoute,
+} from '#/lib/routes/permissions'
 import {useSession} from '#/state/session'
 import {useOnboardingState} from '#/state/shell'
 import {
@@ -49,6 +54,7 @@ const WEB_MAX_CACHED_SCREENS = 5
 export type NativeStackNavigationOptionsWithAuth =
   NativeStackNavigationOptions & {
     requireAuth?: boolean
+    allowLoggedOut?: boolean
   }
 
 function NativeStackNavigator({
@@ -116,21 +122,41 @@ function NativeStackNavigator({
   const activeRoute = state.routes[state.index]
   const activeDescriptor = descriptors[activeRoute.key]
   const activeRouteRequiresAuth = activeDescriptor.options.requireAuth ?? false
+  const activeRouteAllowsLoggedOut =
+    activeDescriptor.options.allowLoggedOut ?? false
   const onboardingState = useOnboardingState()
   const {showLoggedOut} = useLoggedOutView()
   const {setShowLoggedOut} = useLoggedOutViewControls()
   const {isMobile} = useWebMediaQueries()
   const {leftNavMinimal} = useLayoutBreakpoints()
-  if (!hasSession && (activeRouteRequiresAuth || IS_NATIVE)) {
+  if (
+    requiresLoginForRoute({
+      hasSession,
+      isNative: IS_NATIVE,
+      requireAuth: activeRouteRequiresAuth,
+      allowLoggedOut: activeRouteAllowsLoggedOut,
+    })
+  ) {
     return <LoggedOut />
   }
-  if (hasSession && currentAccount?.signupQueued) {
+  if (
+    requiresSignupCompletionForRoute({
+      hasSession,
+      signupQueued: Boolean(currentAccount?.signupQueued),
+      allowLoggedOut: activeRouteAllowsLoggedOut,
+    })
+  ) {
     return <SignupQueued />
   }
-  if (showLoggedOut) {
+  if (showLoggedOut && !activeRouteAllowsLoggedOut) {
     return <LoggedOut onDismiss={() => setShowLoggedOut(false)} />
   }
-  if (onboardingState.isActive) {
+  if (
+    requiresOnboardingForRoute({
+      isOnboardingActive: onboardingState.isActive,
+      allowLoggedOut: activeRouteAllowsLoggedOut,
+    })
+  ) {
     return <Onboarding />
   }
   // On web, limit how many screens stay mounted to prevent memory growth.

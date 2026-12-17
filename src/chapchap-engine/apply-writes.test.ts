@@ -175,6 +175,64 @@ describe('ChapChap applyWrites', () => {
     expect(row?.reply_to_id).toBe(parentId)
   })
 
+  it('surfaces blocked-language database rejections as a user-facing 400', async () => {
+    const {fetch} = makeFetch()
+    const rejectingFetch: typeof globalThis.fetch = async (input, init) => {
+      if (
+        String(input).includes('/rest/v1/chapchap_posts') &&
+        (init?.method ?? 'GET').toUpperCase() === 'POST'
+      ) {
+        return new Response(
+          JSON.stringify({
+            code: 'P0001',
+            message: 'Please remove offensive language',
+          }),
+          {status: 400, headers: {'Content-Type': 'application/json'}},
+        )
+      }
+      return fetch(input, init)
+    }
+    const session = new ChapChapSession(
+      {
+        accessJwt: 'access',
+        refreshJwt: 'refresh',
+        did: DID,
+        handle: 'alice.naalyass.ug',
+        email: 'alice@example.test',
+        emailConfirmed: true,
+        active: true,
+      } as never,
+      {fetch: rejectingFetch} as never,
+    )
+
+    const response = await session.fetchHandler(
+      '/xrpc/com.atproto.repo.applyWrites',
+      {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${TOKEN}`,
+        },
+        body: JSON.stringify({
+          repo: DID,
+          writes: [
+            postWrite('app.bsky.feed.post', crypto.randomUUID(), {
+              $type: 'app.bsky.feed.post',
+              text: 'blocked text',
+              createdAt: '2026-12-08T00:00:00.000Z',
+            }),
+          ],
+        }),
+      },
+    )
+
+    expect(response.status).toBe(400)
+    await expect(response.json()).resolves.toEqual({
+      error: 'InvalidRequest',
+      message: 'Please remove offensive language',
+    })
+  })
+
   it('refuses an unsupported collection before writing anything', async () => {
     const {fetch, captured, posts} = makeFetch()
     const session = new ChapChapSession(

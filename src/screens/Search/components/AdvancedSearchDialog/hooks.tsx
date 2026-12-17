@@ -1,6 +1,7 @@
 import {useState} from 'react'
 import {useLingui} from '@lingui/react/macro'
 
+import {APP_BASE_URL} from '#/env/common'
 import {type FilterField} from './utils'
 
 export function useFilterFieldLabels(): Record<
@@ -59,7 +60,7 @@ export function useFilterFieldLabels(): Record<
         message: 'These URLs',
         comment: 'Advanced search filter',
       }),
-      label: 'https://chapchap.app https://chapchap.app',
+      label: `${APP_BASE_URL} ${APP_BASE_URL}`,
     },
   }
 }

@@ -3,6 +3,7 @@ import {type ListRenderItemInfo, View} from 'react-native'
 import {useLingui} from '@lingui/react/macro'
 import {type NativeStackScreenProps} from '@react-navigation/native-stack'
 
+import {getAppUrl} from '#/env/common'
 import {HITSLOP_10} from '#/lib/constants'
 import {useInitialNumToRender} from '#/lib/hooks/useInitialNumToRender'
 import {usePostViewTracking} from '#/lib/hooks/usePostViewTracking'
@@ -37,16 +38,17 @@ export default function TopicScreen({
 }: NativeStackScreenProps<CommonNavigatorParams, 'Topic'>) {
   const {topic} = route.params
   const {t: l} = useLingui()
+  const decodedTopic = useMemo(() => decodeURIComponent(topic), [topic])
 
   const headerTitle = useMemo(() => {
-    return enforceLen(decodeURIComponent(topic), 24, true, 'middle')
-  }, [topic])
+    return enforceLen(decodedTopic, 24, true, 'middle')
+  }, [decodedTopic])
 
   const onShare = useCallback(() => {
-    const url = new URL('https://chapchap.app')
-    url.pathname = `/topic/${topic}`
+    const url = new URL(getAppUrl())
+    url.pathname = `/topic/${encodeURIComponent(decodedTopic)}`
     void shareUrl(url.toString())
-  }, [topic])
+  }, [decodedTopic])
 
   const [activeTab, setActiveTab] = useState(0)
 

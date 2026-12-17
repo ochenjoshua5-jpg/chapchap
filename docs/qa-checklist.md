@@ -11,19 +11,20 @@ Two things that make the run reproducible:
 - The per-project **anonymous sign-in rate limit** is per IP. If guest browsing
   starts failing, that is the limit, not a code change — wait or use another
   network.
-- Accounts need a **school access code**. The project's universal code is set by
-  the operator (see `docs/supabase.md`); a school's own code works too.
+- Accounts and guest sessions require the selected school's individual access code. Ask the school owner for a current code.
 
 Record the build stamp shown in **Settings → About** at the top of the run and
 note it with the result, so a failure can be tied to a commit.
 
 ## 0. Preconditions
 
-- [ ] Apply the complete migration chain through `021_chat_send_idempotency.sql` before deploying the matching client
+- [ ] Apply the complete migration chain through `025_owner_blob_cleanup.sql` before deploying the matching client
       in order and confirm the restrictive `read_published_blob` policy exists.
       `supabase/apply-all-core-loop.sql` only repairs/verifies 019; it does not
       install or verify 020. Follow `docs/engine-coverage.md` §4 and run the
       database verification suite against the exact revision being released.
+      Also verify school-scoped guest reads, announcement-author restrictions,
+      and owner-only reference-aware blob deletion (migrations 022–025).
 - [ ] The build stamp in Settings → About matches the commit you meant to test.
 - [ ] Two accounts exist in the same school: **A** (you) and **B** (a peer).
 

@@ -37,7 +37,7 @@ export function assertAllowedBackendUrl(input: RequestInfo | URL): void {
 
 /** Configured hosts for authenticated session/XRPC/backend traffic. */
 export function getAllowedBackendHosts(): Set<string> {
-  const hosts = new Set(['chapchap.app'])
+  const hosts = new Set<string>()
   const configured = process.env.EXPO_PUBLIC_SUPABASE_URL
   if (configured) {
     try {

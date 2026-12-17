@@ -70,6 +70,7 @@ import {mimeToExt} from '#/lib/media/video/util'
 import {useCallOnce} from '#/lib/once'
 import {type NavigationProp} from '#/lib/routes/types'
 import {cleanError} from '#/lib/strings/errors'
+import {containsObscenity} from '#/lib/obscenity'
 import {colors} from '#/lib/styles'
 import {matchXrpcError} from '#/lib/xrpc-error'
 import {logger} from '#/logger'
@@ -736,6 +737,7 @@ export const ComposePost = ({
       const {posts, restoredVideos} = await draftToComposerPosts(
         draftSummary.draft,
         loadedMedia,
+        draftSummary.id,
       )
 
       // Dispatch restore action (this also sets draftId in state)
@@ -1104,6 +1106,13 @@ export const ComposePost = ({
 
     const {type: emptyType, filteredThread} = getFilteredThread()
 
+    if (
+      filteredThread.posts.some(post => containsObscenity(post.richtext.text))
+    ) {
+      setError(l`Please remove offensive language`)
+      return
+    }
+
     if (emptyType === 'non-trailing' && !skipEmptyConfirmedRef.current) {
       emptyPostsPromptControl.open()
       return
@@ -1210,7 +1219,9 @@ export const ComposePost = ({
       })
 
       let err = e instanceof Error ? cleanError(e.message) : String(e)
-      if (
+      if (err.includes('Please remove offensive language')) {
+        err = l`Please remove offensive language`
+      } else if (
         e instanceof apilib.ReplyDeletedError ||
         err.includes('not locate record')
       ) {
@@ -1455,8 +1466,46 @@ export const ComposePost = ({
 
   const keyboardVerticalOffset = useKeyboardVerticalOffset()
 
+  const feedTopicOptions = [
+    {value: 'general' as const, label: l`General`},
+    {value: 'announcements' as const, label: l`Official Notices`},
+    {value: 'studytips' as const, label: l`UNEB Study Vault`},
+  ]
+
   const footer = (
     <>
+      {!replyTo && (
+        <View style={[a.flex_row, a.align_center, a.gap_sm, a.p_sm]}>
+          <Text style={[a.text_sm, a.font_bold]}>
+            <Trans>Post to:</Trans>
+          </Text>
+          <ScrollView
+            horizontal
+            contentContainerStyle={[a.flex_row, a.align_center, a.gap_sm]}
+            showsHorizontalScrollIndicator={false}>
+            {feedTopicOptions.map(option => {
+              const selected = thread.feedTopic === option.value
+              return (
+                <Button
+                  key={option.value}
+                  label={option.label}
+                  size="tiny"
+                  variant={selected ? 'solid' : 'ghost'}
+                  color={selected ? 'primary' : 'secondary'}
+                  accessibilityState={{selected}}
+                  onPress={() =>
+                    composerDispatch({
+                      type: 'update_feed_topic',
+                      feedTopic: option.value,
+                    })
+                  }>
+                  <ButtonText>{option.label}</ButtonText>
+                </Button>
+              )
+            })}
+          </ScrollView>
+        </View>
+      )}
       <SuggestedLanguage
         text={activePost.richtext.text}
         replyToLanguages={replyToLanguages}

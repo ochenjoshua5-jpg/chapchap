@@ -1,6 +1,7 @@
 import {useState} from 'react'
 import {Linking, View} from 'react-native'
 
+import {getAppUrl} from '#/env/common'
 import {atoms as a, useTheme} from '#/alf'
 import {Button, ButtonText} from '#/components/Button'
 import {
@@ -14,8 +15,8 @@ import {Text} from '#/components/Typography'
 import {IS_ANDROID, IS_IOS, IS_NATIVE} from '#/env'
 
 const CONTENT = {
-  url: 'https://chapchap.app/profile/bsky.app',
-  title: 'Post by @bsky.app on Bluesky',
+  url: getAppUrl('/profile/example.school.ug/post/demo'),
+  title: 'Example ChapChap post',
 }
 
 /**

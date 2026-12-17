@@ -5,11 +5,11 @@ type LoginFormProps = {
   serviceUrl: string
   serviceDescription: unknown
   initialHandle: string
+  initialEmail: string
   setError: (value: string) => void
   setServiceUrl: (value: string) => void
   onPressRetryConnect: () => void
   onPressBack: () => void
-  onPressForgotPassword: () => void
   onAttemptSuccess: () => void
   onAttemptFailed: () => void
   onPressCreateAccount: () => void
@@ -20,6 +20,7 @@ export function LoginForm({
   onPressBack,
   onAttemptSuccess,
   initialMode,
+  initialEmail,
   mode,
   onAuthModeChange,
 }: LoginFormProps & {
@@ -32,6 +33,7 @@ export function LoginForm({
       onPressBack={onPressBack}
       onAuthSuccess={onAttemptSuccess}
       initialMode={initialMode}
+      initialEmail={initialEmail}
       mode={mode}
       onModeChange={onAuthModeChange}
     />

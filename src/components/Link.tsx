@@ -13,17 +13,17 @@ import {
   StackActions,
 } from '@react-navigation/native'
 
-import {BSKY_DOWNLOAD_URL} from '#/lib/constants'
 import {useGroupChatJoinIntent} from '#/lib/hooks/useIntentHandler'
 import {useNavigationDeduped} from '#/lib/hooks/useNavigationDeduped'
 import {useOpenLink} from '#/lib/hooks/useOpenLink'
 import {type FlatNavigatorParams, type RouteParams} from '#/lib/routes/types'
 import {shareUrl} from '#/lib/sharing'
+import {APP_DOWNLOAD_URL} from '#/lib/constants'
 import {
   convertBskyAppUrlIfNeeded,
   createProxiedUrl,
   getChatInviteCodeFromUrl,
-  isBskyDownloadUrl,
+  isAppDownloadUrl,
   isExternalUrl,
   linkRequiresWarning,
 } from '#/lib/strings/url-helpers'
@@ -174,6 +174,11 @@ export function useLink({
         return
       }
 
+      if (isAppDownloadUrl(href)) {
+        void shareUrl(APP_DOWNLOAD_URL)
+        return
+      }
+
       if (requiresWarning) {
         linkWarningDialogControl.open({
           displayText,
@@ -185,9 +190,7 @@ export function useLink({
         } else {
           const shouldOpenInNewTab = shouldClickOpenNewTab(e)
 
-          if (isBskyDownloadUrl(href)) {
-            void shareUrl(BSKY_DOWNLOAD_URL)
-          } else if (
+          if (
             shouldOpenInNewTab ||
             href.startsWith('http') ||
             href.startsWith('mailto')

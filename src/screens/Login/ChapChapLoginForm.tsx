@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useRef, useState} from 'react'
 import {Keyboard, TextInput, View} from 'react-native'
+import * as ExpoLinking from 'expo-linking'
 import {Trans, useLingui} from '@lingui/react/macro'
 
 import {requestPasswordReset, signUp} from '#/chapchap-engine/auth-client'
@@ -22,12 +23,14 @@ import {Button, ButtonText} from '#/components/Button'
 import {SchoolPickerDialog} from './components/SchoolPickerDialog'
 import {atoms as a, useTheme} from '#/alf'
 import {CHAPCHAP_SERVICE} from '#/lib/constants'
+import {isValidSchoolUsername, normalizeSchoolUsername} from '#/lib/username'
 import {useSessionApi} from '#/state/session'
 import {useDialogControl} from '#/components/Dialog'
 import {At_Stroke2_Corner0_Rounded as AtIcon} from '#/components/icons/At'
 import {Envelope_Stroke2_Corner0_Rounded as EnvelopeIcon} from '#/components/icons/Envelope'
 import {Key_Stroke2_Corner2_Rounded as KeyIcon} from '#/components/icons/Key'
 import {Text} from '#/components/Typography'
+import {IS_WEB} from '#/env'
 
 type Mode = 'signin' | 'signup' | 'guest' | 'reset'
 
@@ -37,8 +40,6 @@ type Mode = 'signin' | 'signup' | 'guest' | 'reset'
  */
 const MIN_PASSWORD_LENGTH = 8
 
-/** ChapChap usernames: letters, numbers and underscores; the school supplies the suffix. */
-const USERNAME_PATTERN = /^[A-Za-z0-9_]+$/
 /** Deliberately loose: enough to catch a typo, not a spec lecture. */
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -58,6 +59,7 @@ type FieldErrors = Partial<
 export function ChapChapLoginForm({
   onAuthSuccess,
   initialMode = 'signin',
+  initialEmail = '',
   mode: controlledMode,
   onModeChange,
 }: {
@@ -66,6 +68,7 @@ export function ChapChapLoginForm({
   onAuthSuccess: () => void
   /** The logged-out "Create account" entry point opens straight into signup. */
   initialMode?: Mode
+  initialEmail?: string
   /** Controlled mode (used by the login shell so the back arrow can return). */
   mode?: Mode
   /** Lets the shell keep its side-panel title in sync with internal mode. */
@@ -79,7 +82,7 @@ export function ChapChapLoginForm({
   const [error, setError] = useState('')
   const [errorCode, setErrorCode] = useState<string | undefined>()
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
-  const [email, setEmail] = useState('')
+  const [email, setEmail] = useState(initialEmail)
   const [password, setPassword] = useState('')
   const [username, setUsername] = useState('')
   const [selectedSchool, setSelectedSchool] = useState<{
@@ -111,6 +114,17 @@ export function ChapChapLoginForm({
    * trims or lowercases, and it runs where the code leaves the app.
    */
   const [accessCode, setAccessCode] = useState('')
+  const [accessCodeStatus, setAccessCodeStatus] = useState<
+    'idle' | 'checking' | 'accepted' | 'rejected'
+  >('idle')
+  const accessCodeStatusRef = useRef(accessCodeStatus)
+  const updateAccessCodeStatus = useCallback(
+    (status: typeof accessCodeStatus) => {
+      accessCodeStatusRef.current = status
+      setAccessCodeStatus(status)
+    },
+    [],
+  )
   // Set when Supabase created the account but wants the email confirmed first.
   const [confirmEmailSentTo, setConfirmEmailSentTo] = useState<string | null>(
     null,
@@ -122,6 +136,12 @@ export function ChapChapLoginForm({
   const passwordRef = useRef<React.ComponentRef<typeof TextInput>>(null)
   const usernameRef = useRef<React.ComponentRef<typeof TextInput>>(null)
   const codeRef = useRef<React.ComponentRef<typeof TextInput>>(null)
+
+  useEffect(() => {
+    if (!initialEmail) return
+    setEmail(initialEmail)
+    passwordRef.current?.focus()
+  }, [initialEmail])
 
   const onSelectSchool = useCallback(
     (school: {id: string; name: string; handle_suffix: string}) => {
@@ -176,6 +196,9 @@ export function ChapChapLoginForm({
         // unmounts, so `processing` is intentionally left on.
       } catch (err) {
         setProcessing(false)
+        if (accessCodeStatusRef.current === 'checking') {
+          updateAccessCodeStatus('rejected')
+        }
         const code =
           err instanceof Error && 'code' in err && typeof err.code === 'string'
             ? err.code
@@ -194,7 +217,7 @@ export function ChapChapLoginForm({
         setErrorCode(code)
       }
     },
-    [clearFormError, l, onAuthSuccess],
+    [clearFormError, l, onAuthSuccess, updateAccessCodeStatus],
   )
 
   /*
@@ -247,14 +270,23 @@ export function ChapChapLoginForm({
       if (next.code) codeRef.current?.focus()
       return
     }
+    updateAccessCodeStatus('checking')
     void attempt(async () => {
       // Untouched: the engine normalises it on the way to the grant RPC.
       await loginAsGuest(
         {schoolId: selectedSchool!.id, code: accessCode},
         'LoginForm',
       )
+      updateAccessCodeStatus('accepted')
     })
-  }, [attempt, selectedSchool, accessCode, loginAsGuest, l])
+  }, [
+    attempt,
+    selectedSchool,
+    accessCode,
+    loginAsGuest,
+    updateAccessCodeStatus,
+    l,
+  ])
 
   const onPressSendReset = useCallback(() => {
     const identifier = email.trim()
@@ -268,19 +300,25 @@ export function ChapChapLoginForm({
       return
     }
     void attempt(async () => {
-      await requestPasswordReset(identifier)
+      const redirectTo =
+        IS_WEB && typeof window !== 'undefined'
+          ? window.location.origin
+          : ExpoLinking.createURL('intent/password-recovery', {
+              isTripleSlashed: true,
+            })
+      await requestPasswordReset(identifier, redirectTo)
       setProcessing(false)
       setResetEmailSentTo(identifier)
     })
   }, [attempt, email, validateEmail, l])
 
   const onPressSignUp = useCallback(() => {
-    const usernamePart = username.trim()
+    const usernamePart = normalizeSchoolUsername(username)
     const next: FieldErrors = {}
     const usernameError = !usernamePart
       ? l`Choose a username.`
-      : !USERNAME_PATTERN.test(usernamePart)
-        ? l`Usernames can use letters, numbers and underscores only.`
+      : !isValidSchoolUsername(usernamePart)
+        ? l`Use a username with up to 63 letters, numbers and hyphens.`
         : undefined
     if (usernameError) next.username = usernameError
     next.email = validateEmail(email, l`Enter your email address.`)
@@ -309,6 +347,7 @@ export function ChapChapLoginForm({
       return
     }
     const identifier = email.trim()
+    updateAccessCodeStatus('checking')
     void attempt(async () => {
       // Create the account first, then enter it through the same session path
       // as sign-in. This form collects no birthdate, so it deliberately avoids
@@ -321,6 +360,7 @@ export function ChapChapLoginForm({
         // Untouched: signUp normalises it once, on the way out.
         inviteCode: accessCode,
       })
+      updateAccessCodeStatus('accepted')
       if (result.status === 'confirm-email') {
         // Not an error: the account exists and Supabase wants the address
         // confirmed before it will issue a session.
@@ -342,10 +382,11 @@ export function ChapChapLoginForm({
     password,
     login,
     validateEmail,
+    updateAccessCodeStatus,
     l,
   ])
 
-  const usernamePart = username.trim()
+  const usernamePart = normalizeSchoolUsername(username)
   const handle = selectedSchool
     ? `${usernamePart || l`username`}${selectedSchool.handle_suffix}`
     : ''
@@ -565,7 +606,7 @@ export function ChapChapLoginForm({
             hint={
               selectedSchool
                 ? l`You'll be @${handle}`
-                : l`Letters, numbers and underscores only.`
+                : l`Letters, numbers and hyphens.`
             }
             onChangeText={value => {
               setUsername(value)
@@ -638,11 +679,13 @@ export function ChapChapLoginForm({
             returnKeyType="done"
             onChangeText={value => {
               setAccessCode(value)
+              updateAccessCodeStatus('idle')
               clearError('code')
             }}
             onSubmitEditing={onPressSignUp}
             editable={!processing}
           />
+          <AccessCodeStatus status={accessCodeStatus} />
 
           {error ? (
             <FormError
@@ -709,11 +752,13 @@ export function ChapChapLoginForm({
             returnKeyType="done"
             onChangeText={value => {
               setAccessCode(value)
+              updateAccessCodeStatus('idle')
               clearError('code')
             }}
             onSubmitEditing={onPressGuest}
             editable={!processing}
           />
+          <AccessCodeStatus status={accessCodeStatus} />
 
           {error ? <FormError message={error} /> : null}
 
@@ -741,6 +786,29 @@ export function ChapChapLoginForm({
         </AuthScreen>
       )}
     </>
+  )
+}
+
+function AccessCodeStatus({
+  status,
+}: {
+  status: 'idle' | 'checking' | 'accepted' | 'rejected'
+}) {
+  const {t: l} = useLingui()
+  const t = useTheme()
+  if (status === 'idle') return null
+  const message =
+    status === 'checking'
+      ? l`Checking school code…`
+      : status === 'accepted'
+        ? l`School code accepted.`
+        : l`School code not accepted.`
+  return (
+    <Text
+      accessibilityLiveRegion="polite"
+      style={[authTokens.hint, t.atoms.text_contrast_medium]}>
+      {message}
+    </Text>
   )
 }
 

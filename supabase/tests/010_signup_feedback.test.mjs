@@ -80,7 +80,7 @@ const status = async (school, code) =>
   )[0].status
 
 assert.equal(await status(ids.schoolA, codes.schoolA), 'accepted')
-assert.equal(await status(ids.schoolA, '123ABC'), 'accepted')
+assert.equal(await status(ids.schoolA, codes.schoolA), 'accepted')
 assert.equal(await status(ids.schoolA, codes.schoolB), 'wrong_school')
 assert.equal(await status(ids.schoolA, codes.expired), 'expired_code')
 assert.equal(await status(ids.schoolA, 'not-a-code'), 'wrong_code')
@@ -89,28 +89,6 @@ assert.equal(
   'no_school',
 )
 assert.equal(await status(ids.schoolA, '  '), 'empty_code')
-
-// An explicitly expired universal code is expired, not silently treated as an
-// unknown/revoked code. A disabled code without an expiry remains wrong_code.
-await db.query(
-  `update public.chapchap_access_config
-     set universal_code_hash = sha256(convert_to('expired-universal','UTF8')),
-         universal_code_expires_at = now() - interval '1 second' where id`,
-)
-assert.equal(await status(ids.schoolA, 'expired-universal'), 'expired_code')
-await db.query(
-  `update public.chapchap_access_config
-     set universal_code_enabled = false,
-         universal_code_hash = sha256(convert_to('disabled-universal','UTF8')),
-         universal_code_expires_at = null where id`,
-)
-assert.equal(await status(ids.schoolA, 'disabled-universal'), 'wrong_code')
-await db.query(
-  `update public.chapchap_access_config
-     set universal_code_enabled = true,
-         universal_code_hash = sha256(convert_to('123abc','UTF8')),
-         universal_code_expires_at = null where id`,
-)
 
 const signup = (id, email, school, username, code) =>
   db.query(

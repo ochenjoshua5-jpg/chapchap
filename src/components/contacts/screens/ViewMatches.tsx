@@ -9,6 +9,7 @@ import {useLingui} from '@lingui/react'
 import {Plural, Trans} from '@lingui/react/macro'
 import {useMutation, useQueryClient} from '@tanstack/react-query'
 
+import {getAppUrl} from '#/env/common'
 import {wait} from '#/lib/async/wait'
 import {cleanError, isNetworkError} from '#/lib/strings/errors'
 import {logger} from '#/logger'
@@ -583,7 +584,7 @@ function ContactItem({
                 await SMS.sendSMSAsync(
                   [phoneNumber],
                   _(
-                    msg`I'm on Bluesky as ${currentAccount.handle} - come find me! https://chapchap.app/download`,
+                    msg`I'm on ChapChap as ${currentAccount.handle} - come find me! ${getAppUrl('/download')}`,
                   ),
                 )
               } catch (err) {

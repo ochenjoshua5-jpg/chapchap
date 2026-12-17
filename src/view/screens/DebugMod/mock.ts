@@ -1,11 +1,11 @@
-import {type $Typed} from '@atproto/lex'
+import {type $Typed, type UriString} from '@atproto/lex'
 
+import {getAppUrl} from '#/env/common'
 import {type app, type com} from '#/lexicons'
 
 const FAKE_CID = 'bafyreiclp443lavogvhj3d2ob2cxbfuscni2k5jk7bebjzg7khl3esabwq'
 
-const FAKE_IMAGE =
-  'https://chapchap.app/about/images/social-card-default-gradient.png'
+const FAKE_IMAGE = getAppUrl('/favicon.png') as UriString
 
 /*
  * Local test-data builders for this dev-only moderation debug screen. These

@@ -29,6 +29,7 @@ const withClipInfoPlist = (config, {targetName}) => {
           ],
         },
       },
+      ChapChapAppBaseURL: config.modResults.ChapChapAppBaseURL,
       CFBundleName: '$(PRODUCT_NAME)',
       CFBundleIdentifier: '$(PRODUCT_BUNDLE_IDENTIFIER)',
       CFBundleVersion: '$(CURRENT_PROJECT_VERSION)',

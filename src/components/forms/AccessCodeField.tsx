@@ -13,7 +13,7 @@ import {Text} from '#/components/Typography'
 /**
  * The one school access code field.
  *
- * Codes are short PINs (`123abc`), so the field is not masked by default: the
+ * Codes are short PINs, so the field is not masked by default: the
  * visitor can read what they typed, and the toggle hides it when someone is
  * looking over their shoulder. The value is passed through untouched; the only
  * normalisation happens on the way out, in `normalizeAccessCode`.

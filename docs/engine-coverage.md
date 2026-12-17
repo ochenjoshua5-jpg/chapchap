@@ -352,7 +352,7 @@ an unauthenticated call answers **401**, not 501.
 | Migration | What it does |
 | --- | --- |
 | `001`–`009` | base schema, RLS, school/network scoping, invites |
-| `010`–`012` | handle uniqueness, universal access code, signup trigger |
+| `010`–`012` | handle uniqueness, historical shared-code support (disabled by 022), signup trigger |
 | `013_chapchap_core_loop.sql` | column grants so the engine can insert posts; trigger-maintained like/repost/reply counters; `chapchap_profiles.description` + `avatar_path`; a network-scoped blob read policy |
 | `016_chapchap_signup_feedback.sql` | access-code expiry/status contract and distinct signup error codes for duplicate email versus username |
 | `017_chapchap_direct_chat.sql` | direct-chat tables and RPCs (hidden behind the `messages` surface) |

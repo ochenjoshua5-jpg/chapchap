@@ -2,13 +2,8 @@ import {Dimensions} from 'react-native'
 
 import {IS_WEB} from '#/env'
 
-const IFRAME_HOST = IS_WEB
-  ? window.location.host === 'localhost:8100'
-    ? 'http://localhost:8100'
-    : 'https://chapchap.app'
-  : __DEV__ && !process.env.JEST_WORKER_ID
-    ? 'http://localhost:8100'
-    : 'https://chapchap.app'
+const YOUTUBE_EMBED_HOST = 'https://www.youtube-nocookie.com'
+const TENOR_MEDIA_HOST = 'https://media.tenor.com'
 
 export const embedPlayerSources = [
   'youtube',
@@ -137,6 +132,15 @@ function parseYouTubeStart(t: string | null) {
   return Number(h) * 3600 + Number(m) * 60 + Number(s)
 }
 
+function youtubePlayerUrl(videoId: string, start: number): string {
+  const url = new URL(
+    `/embed/${encodeURIComponent(videoId)}`,
+    YOUTUBE_EMBED_HOST,
+  )
+  url.searchParams.set('start', String(start))
+  return url.toString()
+}
+
 export function parseEmbedPlayerFromUrl(
   url: string,
 ): EmbedPlayerParams | undefined {
@@ -156,7 +160,7 @@ export function parseEmbedPlayerFromUrl(
       return {
         type: 'youtube_video',
         source: 'youtube',
-        playerUri: `${IFRAME_HOST}/iframe/youtube.html?videoId=${videoId}&start=${seek}`,
+        playerUri: youtubePlayerUrl(videoId, seek),
       }
     }
   }
@@ -181,7 +185,7 @@ export function parseEmbedPlayerFromUrl(
         type: isShorts ? 'youtube_short' : 'youtube_video',
         source: isShorts ? 'youtubeShorts' : 'youtube',
         hideDetails: isShorts ? true : undefined,
-        playerUri: `${IFRAME_HOST}/iframe/youtube.html?videoId=${videoId}&start=${seek}`,
+        playerUri: youtubePlayerUrl(videoId, seek),
       }
     }
   }
@@ -703,8 +707,8 @@ export function parseTenorGif(urlp: URL):
     // Tenor encodes the format in the ID prefix: AAAP3 = webm, AAAP1 = mp4.
     // Provide both as <source> tags so the browser picks via canPlayType
     // instead of relying on user-agent sniffing.
-    const webmUrl = `https://chapchap.app/${id.replace('AAAAC', 'AAAP3')}/${filename.replace('.gif', '.webm')}`
-    const mp4Url = `https://chapchap.app/${id.replace('AAAAC', 'AAAP1')}/${filename.replace('.gif', '.mp4')}`
+    const webmUrl = `${TENOR_MEDIA_HOST}/${id.replace('AAAAC', 'AAAP3')}/${filename.replace('.gif', '.webm')}`
+    const mp4Url = `${TENOR_MEDIA_HOST}/${id.replace('AAAAC', 'AAAP1')}/${filename.replace('.gif', '.mp4')}`
     return {
       success: true,
       playerUri: mp4Url,
@@ -718,7 +722,7 @@ export function parseTenorGif(urlp: URL):
 
   return {
     success: true,
-    playerUri: `https://chapchap.app/${id.replace('AAAAC', 'AAAAM')}/${filename}`,
+    playerUri: `${TENOR_MEDIA_HOST}/${id.replace('AAAAC', 'AAAAM')}/${filename}`,
     dimensions,
   }
 }

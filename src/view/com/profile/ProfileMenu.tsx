@@ -3,6 +3,7 @@ import {Trans, useLingui} from '@lingui/react/macro'
 import {useNavigation} from '@react-navigation/native'
 import {useQueryClient} from '@tanstack/react-query'
 
+import {isChapchapSurfaceEnabled} from '#/lib/chapchap-surfaces'
 import {makeProfileLink} from '#/lib/routes/links'
 import {type NavigationProp} from '#/lib/routes/types'
 import {shareUrl, simpleShareText} from '#/lib/sharing'
@@ -332,15 +333,17 @@ let ProfileMenu = ({
                 icon={IS_WEB ? ChainLinkIcon : ArrowOutOfBoxIcon}
               />
             </Menu.Item>
-            <Menu.Item
-              testID="profileHeaderDropdownSearchBtn"
-              label={l`Search posts`}
-              onPress={onPressSearch}>
-              <Menu.ItemText>
-                <Trans>Search posts</Trans>
-              </Menu.ItemText>
-              <Menu.ItemIcon icon={SearchIcon} />
-            </Menu.Item>
+            {isChapchapSurfaceEnabled('postSearch') && (
+              <Menu.Item
+                testID="profileHeaderDropdownSearchBtn"
+                label={l`Search posts`}
+                onPress={onPressSearch}>
+                <Menu.ItemText>
+                  <Trans>Search posts</Trans>
+                </Menu.ItemText>
+                <Menu.ItemIcon icon={SearchIcon} />
+              </Menu.Item>
+            )}
           </Menu.Group>
 
           {hasSession && (
@@ -374,24 +377,28 @@ let ProfileMenu = ({
                     )}
                   </>
                 )}
-                <Menu.Item
-                  testID="profileHeaderDropdownStarterPackAddRemoveBtn"
-                  label={l`Add to Starter Packs`}
-                  onPress={onPressAddToStarterPacks}>
-                  <Menu.ItemText>
-                    <Trans>Add to Starter Packs</Trans>
-                  </Menu.ItemText>
-                  <Menu.ItemIcon icon={StarterPackIcon} />
-                </Menu.Item>
-                <Menu.Item
-                  testID="profileHeaderDropdownListAddRemoveBtn"
-                  label={l`Add to lists`}
-                  onPress={onPressAddRemoveLists}>
-                  <Menu.ItemText>
-                    <Trans>Add to lists</Trans>
-                  </Menu.ItemText>
-                  <Menu.ItemIcon icon={ListIcon} />
-                </Menu.Item>
+                {isChapchapSurfaceEnabled('starterPacks') && (
+                  <Menu.Item
+                    testID="profileHeaderDropdownStarterPackAddRemoveBtn"
+                    label={l`Add to Starter Packs`}
+                    onPress={onPressAddToStarterPacks}>
+                    <Menu.ItemText>
+                      <Trans>Add to Starter Packs</Trans>
+                    </Menu.ItemText>
+                    <Menu.ItemIcon icon={StarterPackIcon} />
+                  </Menu.Item>
+                )}
+                {isChapchapSurfaceEnabled('lists') && (
+                  <Menu.Item
+                    testID="profileHeaderDropdownListAddRemoveBtn"
+                    label={l`Add to lists`}
+                    onPress={onPressAddRemoveLists}>
+                    <Menu.ItemText>
+                      <Trans>Add to lists</Trans>
+                    </Menu.ItemText>
+                    <Menu.ItemIcon icon={ListIcon} />
+                  </Menu.Item>
+                )}
                 {isSelf && canGoLive && (
                   <Menu.Item
                     testID="profileHeaderDropdownListAddRemoveBtn"
@@ -446,7 +453,8 @@ let ProfileMenu = ({
                   ))}
                 {!isSelf && (
                   <>
-                    {!profile.viewer?.blocking &&
+                    {isChapchapSurfaceEnabled('muteActions') &&
+                      !profile.viewer?.blocking &&
                       !profile.viewer?.mutedByList && (
                         <>
                           {!profile.viewer?.muted && (

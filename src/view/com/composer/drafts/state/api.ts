@@ -7,6 +7,7 @@ import {RichText} from '@bsky/sdk/richtext'
 import {nanoid} from 'nanoid/non-secure'
 
 import {type LinkResolvers, resolveLink} from '#/lib/api/resolve'
+import {getAppUrl} from '#/env/common'
 import {getDeviceName} from '#/lib/deviceName'
 import {getImageDim} from '#/lib/media/manip'
 import {mimeToExt} from '#/lib/media/video/util'
@@ -499,8 +500,10 @@ function parseGifFromUrl(
 export async function draftToComposerPosts(
   draft: app.bsky.draft.defs.Draft,
   loadedMedia: Map<string, string>,
+  draftId?: string,
 ): Promise<{posts: PostDraft[]; restoredVideos: Map<number, RestoredVideo>}> {
   const restoredVideos = new Map<number, RestoredVideo>()
+  const postIdSeed = draftId ?? nanoid()
 
   const posts = await Promise.all(
     draft.posts.map(async (post, index) => {
@@ -607,7 +610,7 @@ export async function draftToComposerPosts(
       if (post.embedRecords && post.embedRecords.length > 0) {
         const record = post.embedRecords[0]
         const urip = new AtUri(record.record.uri)
-        const url = `https://chapchap.app/profile/${urip.host}/post/${urip.rkey}`
+        const url = getAppUrl(`/profile/${urip.host}/post/${urip.rkey}`)
         embed.quote = {type: 'link', uri: url as UriString}
       }
 
@@ -631,7 +634,7 @@ export async function draftToComposerPosts(
       }
 
       return {
-        id: `draft-post-${index}`,
+        id: `${postIdSeed}-${index}`,
         richtext,
         shortenedGraphemeLength: shortenLinks(richtext).graphemeLength,
         labels,

@@ -1,4 +1,4 @@
-// Live matrix: does the deployed site accept the universal access code?
+// Live smoke check for one explicitly configured school-specific access code.
 //
 // Runs from a GitHub runner (see .github/workflows/live-smoke.yml) because the
 // agent sandbox cannot reach the deployment, and writes a markdown report that
@@ -20,15 +20,28 @@ mkdirSync(SHOTS, {recursive: true})
 const BANNER = 'Exploring as a guest'
 const REJECTED = 'That school access code was not accepted'
 const LOCKED = 'Too many attempts'
-const TRIAL_ONLY = 'The trial code works for browsing'
 
+const SCHOOL_ID = process.env.CHAPCHAP_SMOKE_SCHOOL_ID
+const SCHOOL_LABEL =
+  process.env.CHAPCHAP_SMOKE_SCHOOL_LABEL || 'configured school'
+const SCHOOL_CODE = process.env.CHAPCHAP_SMOKE_SCHOOL_CODE
+if (!SCHOOL_ID || !SCHOOL_CODE) {
+  console.error(
+    'Set CHAPCHAP_SMOKE_SCHOOL_ID and CHAPCHAP_SMOKE_SCHOOL_CODE; values are never printed.',
+  )
+  process.exit(2)
+}
 const CASES = [
-  {code: '123abc', school: 'Naalya SS Namugongo', expect: 'accepted'},
-  {code: '123ABC', school: 'Naalya SS Bweyogerere', expect: 'accepted'},
-  {code: ' 123abc ', school: 'Naalya SS Lugazi', expect: 'accepted'},
   {
-    code: 'definitely-not-the-code',
-    school: 'Naalya SS Namugongo',
+    code: SCHOOL_CODE,
+    school: SCHOOL_ID,
+    label: SCHOOL_LABEL,
+    expect: 'accepted',
+  },
+  {
+    code: 'chapchap-invalid-fixture-code',
+    school: SCHOOL_ID,
+    label: SCHOOL_LABEL,
     expect: 'refused',
   },
 ]
@@ -61,7 +74,7 @@ async function runCase(testCase, index) {
     ),
   )
 
-  const slug = `${index + 1}-${testCase.code.trim().replace(/[^a-z0-9]/gi, '') || 'code'}`
+  const slug = `case-${index + 1}`
   let verdict = 'unknown'
   let detail = ''
   let typed = ''
@@ -108,7 +121,7 @@ async function runCase(testCase, index) {
     typed = await input.inputValue()
     await page.locator(t('chapchapGuestContinueButton')).click()
 
-    // Wait for one of the four outcomes.
+    // Wait for an accepted, refused or locked result.
     const deadline = Date.now() + 60000
     while (Date.now() < deadline) {
       const body = await page.evaluate(() => document.body.innerText)
@@ -136,10 +149,6 @@ async function runCase(testCase, index) {
         verdict = 'refused'
         break
       }
-      if (body.includes(TRIAL_ONLY)) {
-        verdict = 'trial-only'
-        break
-      }
       await page.waitForTimeout(1500)
     }
     if (verdict === 'unknown') {
@@ -160,11 +169,10 @@ async function runCase(testCase, index) {
 
   const ok = verdict === testCase.expect
   log(
-    `| \`${testCase.code}\` | ${testCase.school} | ${testCase.expect} | **${verdict}** | ${ok ? 'PASS' : 'FAIL'} |`,
+    `| configured code (redacted) | ${testCase.label} | ${testCase.expect} | **${verdict}** | ${ok ? 'PASS' : 'FAIL'} |`,
   )
-  if (typed !== testCase.code) {
-    log(`  - field held ${JSON.stringify(typed)} before submit`)
-  }
+  if (typed !== testCase.code)
+    log('  - configured code did not remain in the field before submit')
   if (detail) log(`  - detail: ${detail}`)
   if (consoleErrors.length)
     log(`  - console: ${consoleErrors.slice(0, 3).join(' / ')}`)
@@ -175,11 +183,11 @@ async function runCase(testCase, index) {
   return ok
 }
 
-log('## Universal access code — live matrix')
+log('## School access-code smoke test (submitted values redacted)')
 log('')
 log(`site \`${SITE}\` · ${new Date().toISOString()}`)
 log('')
-log('| code typed | school | expected | observed | result |')
+log('| code | school | expected | observed | result |')
 log('| --- | --- | --- | --- | --- |')
 
 let passed = 0

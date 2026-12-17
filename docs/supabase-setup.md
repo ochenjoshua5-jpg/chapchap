@@ -61,77 +61,34 @@ Apply, in order:
 6. `006_chapchap_reports_review.sql` — initial reports-review view (hardened by migration 007 below).
 7. `007_chapchap_report_authorization.sql` — trusted school-scoped reviewer memberships, report/review RLS, private notes, assignment checks, and a security-invoker review view.
 8. `008_chapchap_blob_owner_rls.sql` — owner-scoped access to the Postgres blob table; no bucket or public URL is created.
-9. `009_chapchap_guest_access.sql` — read-only guest browsing: `chapchap_guest_grants`, `chapchap_guest_redeem`, the `chapchap_guest_network()` / `chapchap_guest_can_see_profile()` helpers, guest SELECT policies on network content, RESTRICTIVE no-write policies for anonymous sessions, and a `chapchap_enroll` guard. Guests are Supabase anonymous sessions (`is_anonymous` JWT claim) and grants expire 7 days after redemption.
+9. `009_chapchap_guest_access.sql` — read-only guest browsing: grants, redemption, the initial network-scoped guest policies, RESTRICTIVE no-write policies and a `chapchap_enroll` guard. Migration 024 narrows grants with a school to that school; only grants with no school retain network-wide scope. Grants expire 7 days after redemption.
 10. `010_chapchap_code_attempts.sql` — guess protection for access codes: `chapchap_code_attempts` holds one row per wrong code, and `chapchap_guest_redeem` / `chapchap_enroll` are replaced (same arguments) so a session with five failures in 15 minutes is refused with `Too many attempts. Wait 15 minutes.` until the window passes. A successful code clears the count. Rejected codes are reported as *no rows* rather than an exception: PostgREST runs one RPC per transaction, so an error would roll back the failure row the call just wrote.
 11. `011_chapchap_code_attempts_answer.sql` — the same limit, told to the student on time: `chapchap_guest_redeem` now returns `granted` / `locked` with the grant's school, network and expiry, so the fifth wrong code — the one that uses up the budget — is answered with the lockout instead of `not accepted`. The threshold, the 15-minute window and the clearing on success are unchanged; `chapchap_enroll` keeps 010's shape until a client calls it.
 
 Guest browsing also needs **Authentication → Providers/Settings → Allow anonymous sign-ins** enabled in the Supabase project. The client creates the anonymous user with an empty `POST /auth/v1/signup` (what `supabase.auth.signInAnonymously` does) and then redeems a school access code through `chapchap_guest_redeem`; if anonymous sign-ins are off, the app tells the visitor guest access is unavailable instead of failing silently. Guests never get a `chapchap_profiles` row: their reads are scoped by the migration 009 policies, their handle is displayed as `Guest`, and every write is refused by the RESTRICTIVE policies (the engine also returns `403 ReadOnlyGuest` before any write leaves the device).
 
-### The universal access code (migration 012)
+### Shared access-code retirement
 
-`123abc` is a **universal** code: it is accepted for every school — including
-schools added later — and for the read-only guest ("browse" / free-trial) entry.
-It lives in exactly one place, the single row of `public.chapchap_access_config`:
+Migration 012 introduced a shared code for early testing. It is retired:
+migration 022 disables it, clears its stored hash, and revokes existing guest
+grants. New signups and guest sessions must use the selected school's
+individual code. Migration 012 remains in history; do not re-enable the shared
+code. For school-code rotation, follow [`docs/ops/rotate-school-codes.md`](ops/rotate-school-codes.md).
 
-```sql
--- what is set now (never prints the code, only that one exists)
-select universal_code_enabled,
-       universal_code_hash is not null as has_code,
-       updated_at
-from public.chapchap_access_config;
-```
+The later security migrations are also part of the required chain:
 
-Change it with one statement; every school picks it up immediately, and nothing
-else has to be redeployed:
-
-```sql
-update public.chapchap_access_config
-   set universal_code_hash = sha256(convert_to('new-code-here', 'UTF8')),
-       updated_at = now()
- where id;
-
--- turn the universal code off entirely (per-school codes keep working)
-update public.chapchap_access_config set universal_code_enabled = false where id;
-```
-
-Rules the migration enforces, in one function, `chapchap_code_accepted(school,
-code)`, used by guest redemption, enrollment and the signup trigger:
-
-* the code is trimmed and lowercased before comparison, on the server and again
-  in the app (`normalizeAccessCode`), so `123abc`, `123ABC` and `" 123abc "` are
-  the same code, tabs and newlines included;
-* the universal code needs a real school, but never a per-school code;
-* a school's own `invite_code_hash` still works and is still optional;
-* every refusal is recorded in `chapchap_code_attempts` with a `reason`
-  (`no_school`, `empty_code`, `wrong_code`, `wrong_school`, or `expired_code`),
-  so a support question can be answered without logging the code that was typed;
-* the 010/011 guess limit is unchanged — five wrong codes in 15 minutes still
-  lock the session out, universal code included.
-
-After migrations 001–013, apply `016_chapchap_signup_feedback.sql`. It defines
-when a specific message is truthful. A school code is expired only when its hash is still stored and its
-`invite_code_expires_at` is at or before the current time; `NULL` means no
-scheduled expiry. The universal code uses the same rule with
-`chapchap_access_config.universal_code_expires_at`. A live code hash owned by a
-different school is `wrong_school`. Active matches for the selected school or
-the enabled universal code win; a disabled/revoked code without an expiry and
-an unknown code remain `wrong_code`. The signup trigger returns stable SQLSTATEs
-`CH001` (wrong), `CH002` (expired), `CH003` (wrong school), and `CH004`
-(username taken), paired with `CHAPCHAP_*` message markers. Supabase Auth's
-email-collision response remains GoTrue's `user_already_exists`, so the client
-can show “Sign in instead” only for an email collision.
-
-One deployment detail: an app built before migration 012 was applied still
-recognises the universal code. If the database answers "not accepted" for it, the
-guest path keeps the anonymous session and opens the app read-only (a "trial"
-session) instead of shutting the visitor out; a signup attempt with it then says
-*"The trial code works for browsing. To create an account, use your school's own
-access code."* Once 012 is applied the hero path succeeds and that fallback is
-never taken.
+- `023_official_notice_authorization.sql` restricts announcement inserts and
+  updates to authors whose profile role is `teacher` or `admin`.
+- `024_guest_school_scope.sql` limits a school-specific guest grant to that
+  school in RLS and exposes a self-scope helper for client-side query filters;
+  network-only grants continue to cover their network.
+- `025_owner_blob_cleanup.sql` permits owners to delete their own blobs and
+  provides a reference-aware cleanup RPC that retains blobs used by any post,
+  avatar, or banner.
 
 ### School access codes
 
-Access codes are short PINs such as `123abc`, stored as `sha256(lowercase(code))`. The app normalises each code in `normalizeAccessCode` (`trim().toLowerCase()`) before sending it; the database independently applies the same rule in `chapchap_normalize_code` (migration 012). The student-facing messages for an incorrect code, a code for another school, an expired code, an empty field, and the attempt lockout live in `src/lib/accessCode.ts`. Expiry is opt-in: provision a code hash and its timestamp together, for example by setting `invite_code_expires_at` on `chapchap_schools`; leaving it `NULL` means the code has no scheduled expiry. The universal code uses `universal_code_expires_at` on `chapchap_access_config`. Never expose the hashes or an admin credential to the app.
+Access codes are school-specific PINs, stored as `sha256(lowercase(code))`. The app normalises each code in `normalizeAccessCode` (`trim().toLowerCase()`) before sending it; the database independently applies the same rule in `chapchap_normalize_code` (migration 012). The student-facing messages for an incorrect code, a code for another school, an expired code, an empty field, and the attempt lockout live in `src/lib/accessCode.ts`. Expiry is opt-in: provision a code hash and its timestamp together, for example by setting `invite_code_expires_at` on `chapchap_schools`; leaving it `NULL` means the code has no scheduled expiry. Never expose the hashes or an admin credential to the app.
 
 Guessing is limited per session by migrations 010 and 011: each failure is recorded, the fifth is answered `Too many attempts. Wait 15 minutes, then try again.`, and the session stays locked out of `chapchap_guest_redeem` and `chapchap_enroll` for the rest of the 15-minute window, even with the right code; a success resets the count. Migration 016 keeps wrong-code, expired-code, and wrong-school outcomes distinct in the RPC answer while still returning normally so the attempt survives. The guest form keeps one anonymous user for repeated attempts (`pendingGuest` in `src/chapchap-engine/auth-client.ts`) precisely so the budget is spent rather than reset — every attempt has to count against the same identity, or the limit is unreachable from the UI. That is only the first layer. **Anonymous users are cheap to create**, and nothing stops a script from minting a new one per guess, so the second layer is Supabase's own per-IP anonymous sign-in limit under **Authentication → Rate Limits** (and its signup/email limits for the account path), which must be left at a sane value: together with the 7-day grant and the code length, that is what makes bulk guessing impractical. Neither layer replaces provisioning long, random per-school codes.
 
@@ -139,17 +96,17 @@ RLS is enabled and policies/grants are created by these migrations. Do not disab
 
 ### Storage
 
-The migrations do **not** create any Supabase Storage bucket, `storage.objects` policy, public URL, or signed-URL endpoint. `004_chapchap_feed_records.sql` creates the Postgres table `public.chapchap_blobs`; `008_chapchap_blob_owner_rls.sql` makes its rows owner-only, validates that the inserted path is under the authenticated owner ID, and gives authenticated users no update/delete grants. The application uploads through the ChapChap engine's PostgREST path and includes the authenticated profile ID as `owner_id`; the database independently checks it against `auth.uid()`. There is no blob download/read function in the app, so uploaded blobs are private and currently have no supported cross-user post-attachment read flow. Do not expose these bytes through public or long-lived signed URLs. This is a table-RLS audit, not a live Supabase or CDN/storage audit.
+The migrations do **not** create any Supabase Storage bucket, `storage.objects` policy, public URL, or signed-URL endpoint. `004_chapchap_feed_records.sql` creates the Postgres table `public.chapchap_blobs`; migrations 008 and 025 enforce owner-only read/insert/delete access. Authenticated users still cannot update blobs. Post deletion uses `chapchap_delete_unreferenced_blob`, which retains a blob while any post, avatar, or banner references it. Do not expose these bytes through public or long-lived signed URLs. This is a table-RLS audit, not a live Supabase or CDN/storage audit.
 
 ## 5. Run database tests
 
-The SQL tests are under `supabase/tests/`. They use PGlite and are isolated tests, not a live Supabase integration test. The repository's `package.json` does not declare `@electric-sql/pglite`, and this checkout has no Supabase CLI command/script. The tests import PGlite by default or accept an externally supplied module path via `PGLITE_MODULE`. Run them only when that package is available to Node:
+The SQL tests are under `supabase/tests/`. They use PGlite and are isolated tests, not a live Supabase integration test. `@electric-sql/pglite` is declared as a development dependency. Run the complete disposable database suite and migration verification with:
 
 ```sh
-node --test supabase/tests/*.test.mjs
+pnpm supabase:verify
 ```
 
-`supabase/tests/rls.sql` contains transactional RLS checks; `run-rls.test.mjs` provisions simulated roles/auth function, applies migrations 001, 004, 006, 007, and 008 in PGlite, and runs those checks. `004_report-authorization.test.mjs` exercises anonymous, student, school teacher, moderator, and role-escalation contexts. `005_blob-storage-rls.test.mjs` exercises owner, same-school, different-school, forged-path, anonymous, and delete access against actual PostgreSQL table RLS. `006_guest_access.test.mjs` applies migrations 001-011 and exercises guest redemption, cross-network isolation, private-surface isolation (notifications, reports, blobs, preferences), blocked writes, expiry, and that members are unaffected. `007_code_attempts.test.mjs` proves the guessing limit: four failures answer `not accepted` and the fifth answers with the lockout, the right code is refused during the lockout, the lockout expires with the 15-minute window, a success clears the count, other sessions are unaffected, and the failures table and its helpers cannot be read or called by clients. These are real database-policy tests, but not live Supabase Auth/PostgREST integration tests; they do not validate a deployed project's grants, API configuration, or operations. Never point test runs at production credentials.
+`supabase/tests/rls.sql` contains transactional RLS checks; `run-rls.test.mjs` provisions simulated roles/auth function and runs those checks. `014_official_notices.test.mjs` covers student/teacher notice writes; `015_guest_school_scope.test.mjs` proves school A guests cannot see school B profiles/posts while network-only grants remain network-scoped; `016_blob_owner_cleanup.test.mjs` covers owner-only deletion and retention while any post/avatar/banner reference remains; `017_disable_shared_code.test.mjs` proves the old shared-code switch and grants are revoked while school-specific signup and guest redemption still work. The entire suite is disposable PGlite database coverage, not live Supabase Auth/PostgREST integration. It does not validate a deployed project's grants, API configuration, or operations. Never point test runs at production credentials.
 
 ## 6. Verify authentication
 

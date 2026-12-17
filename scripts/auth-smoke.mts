@@ -16,8 +16,7 @@
  * Optional:
  *   CHAPCHAP_SMOKE_EMAIL             an existing, confirmed account to sign in
  *   CHAPCHAP_SMOKE_PASSWORD          its password
- *   CHAPCHAP_SMOKE_SCHOOL_CODE       a real school access code for signup; when
- *                                    unset the universal code is used
+ *   CHAPCHAP_SMOKE_SCHOOL_CODE       a real school access code for signup (required unless signup is skipped)
  *   CHAPCHAP_SMOKE_SKIP_SIGNUP=1     skip the signup stage (read-only check)
  *
  * Usage:
@@ -28,7 +27,6 @@
  * Exits 0 only when every stage that ran passed.
  */
 
-const UNIVERSAL_ACCESS_CODE = '123abc'
 const SIGNUP_METADATA_VERSION = 'v1'
 
 type Json = Record<string, unknown>
@@ -322,8 +320,11 @@ async function stageSignUp(school: {id: string; name: string} | null) {
   const suffix = randomSuffix()
   const email = `chapchap-smoke+${suffix}@chapchap.test`
   const password = `smoke-${suffix}-Aa1`
-  const code = env('CHAPCHAP_SMOKE_SCHOOL_CODE') ?? UNIVERSAL_ACCESS_CODE
-  const usingUniversal = !env('CHAPCHAP_SMOKE_SCHOOL_CODE')
+  const code = env('CHAPCHAP_SMOKE_SCHOOL_CODE')
+  if (!code) {
+    fail('signup', 'set CHAPCHAP_SMOKE_SCHOOL_CODE to a school-specific code, or set CHAPCHAP_SMOKE_SKIP_SIGNUP=1')
+    return
+  }
 
   let response = await call('/auth/v1/signup', {
     method: 'POST',
@@ -341,20 +342,13 @@ async function stageSignUp(school: {id: string; name: string} | null) {
 
   if (response.status !== 200) {
     const detail = describe(response.status, response.body)
-    if (usingUniversal) {
-      fail(
-        'signup (universal access code)',
-        `${detail} — the universal code is only accepted once migration 012_chapchap_universal_access_code.sql is applied to this project`,
-      )
-    } else {
-      fail('signup', detail)
-    }
+    fail('signup', detail)
     return
   }
 
   const session = sessionFrom(response.json)
   if (session) {
-    pass('signup (universal access code)', `user created on ${school.name}`)
+    pass('signup (school access code)', `user created on ${school.name}`)
     await readOwnProfile(session, ' (new account)')
     // Now prove the account is usable, not just created.
     await exerciseSession(email, password, ' (new account)')
@@ -363,7 +357,7 @@ async function stageSignUp(school: {id: string; name: string} | null) {
     // trigger still must have created the profile, and that is what this stage
     // is really about, so report the configuration as the reason.
     pass(
-      'signup (universal access code)',
+      'signup (school access code)',
       'user created; email confirmation is on, so no session was returned (set mailer_autoconfirm to test the profile read)',
     )
   }

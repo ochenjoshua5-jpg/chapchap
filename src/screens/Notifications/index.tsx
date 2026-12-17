@@ -30,7 +30,8 @@ import {
   refreshGroupedNotifications,
 } from '#/state/queries/notifications/grouped'
 import {useUnreadNotificationsApi} from '#/state/queries/notifications/unread'
-import {useAppviewClient} from '#/state/session'
+import {useAppviewClient, useSession} from '#/state/session'
+import {GuestNotificationsView} from '#/screens/Notifications/GuestNotificationsView'
 import {useShellHeaderLayout} from '#/state/shell/shell-layout'
 import {FAB} from '#/view/com/util/fab/FAB'
 import {
@@ -51,12 +52,13 @@ import {
   nextSeenAt,
 } from '#/screens/Notifications/unread'
 import {atoms as a, useBreakpoints, useTheme, utils} from '#/alf'
-import {ButtonIcon} from '#/components/Button'
+import {Button, ButtonIcon, ButtonText} from '#/components/Button'
 import {useHeaderOffset} from '#/components/hooks/useHeaderOffset'
 import {EditBig_Stroke2_Corner2_Rounded as EditBigIcon} from '#/components/icons/EditBig'
 import {SettingsGear2_Stroke2_Corner0_Rounded as SettingsIcon} from '#/components/icons/SettingsGear2'
 import * as Layout from '#/components/Layout'
 import {Link} from '#/components/Link'
+import {Text} from '#/components/Typography'
 import {Loader} from '#/components/Loader'
 import {type Metrics, useAnalytics} from '#/analytics'
 import {IS_NATIVE, IS_WEB} from '#/env'
@@ -70,6 +72,9 @@ export function NotificationsScreen({}: Props) {
   const {t: l} = useLingui()
   const t = useTheme()
   const {openComposer} = useOpenComposer()
+  const {isGuest} = useSession()
+
+  if (isGuest) return <GuestNotificationsView />
 
   return (
     <Layout.Screen testID="notificationsScreen" noInsetTop={IS_NATIVE}>

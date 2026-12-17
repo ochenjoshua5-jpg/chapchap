@@ -1,5 +1,6 @@
 import {createContext, useContext, useMemo, useState} from 'react'
 
+import {parsePasswordRecoveryUrl} from '#/chapchap-engine/auth-client'
 import {useSession} from '#/state/session'
 import {useActiveLanding} from '#/state/shell/landing'
 import {IS_WEB} from '#/env'
@@ -11,6 +12,10 @@ type State = {
    * shown.
    */
   requestedAccountSwitchTo?: string
+  passwordRecovery?: {
+    accessToken?: string
+    hasLinkError: boolean
+  }
 }
 
 type Controls = {
@@ -29,9 +34,16 @@ type Controls = {
     requestedAccount?:
       (string & {}) | 'none' | 'new' | 'starterpack' | 'groupchat'
   }) => void
+  /** Open the password-recovery form with a parsed one-time callback. */
+  requestPasswordRecovery: (recovery: {
+    accessToken?: string
+    hasLinkError: boolean
+  }) => void
+  /** Clear an already-consumed recovery callback from application state. */
+  clearPasswordRecovery: () => void
   /**
    * Clears the requested account so that next time the logged out view is
-   * show, no account is pre-populated.
+   * shown, no account is pre-populated.
    */
   clearRequestedAccount: () => void
 }
@@ -39,12 +51,15 @@ type Controls = {
 const StateContext = createContext<State>({
   showLoggedOut: false,
   requestedAccountSwitchTo: undefined,
+  passwordRecovery: undefined,
 })
 StateContext.displayName = 'LoggedOutStateContext'
 
 const ControlsContext = createContext<Controls>({
   setShowLoggedOut: () => {},
   requestSwitchToAccount: () => {},
+  requestPasswordRecovery: () => {},
+  clearPasswordRecovery: () => {},
   clearRequestedAccount: () => {},
 })
 ControlsContext.displayName = 'LoggedOutControlsContext'
@@ -69,14 +84,24 @@ export function Provider({children}: React.PropsWithChildren<{}>) {
   const activeLanding = useActiveLanding()
   const {hasSession} = useSession()
 
-  const requestedAccount = getRequestedAccountFromLanding(
-    activeLanding,
-    hasSession,
-  )
+  const webRecoveryCallback =
+    IS_WEB && typeof window !== 'undefined'
+      ? parsePasswordRecoveryUrl(window.location.href)
+      : undefined
+  const passwordRecovery = webRecoveryCallback?.isRecovery
+    ? {
+        accessToken: webRecoveryCallback.accessToken,
+        hasLinkError: webRecoveryCallback.hasLinkError,
+      }
+    : undefined
+  const requestedAccount = passwordRecovery
+    ? 'password-recovery'
+    : getRequestedAccountFromLanding(activeLanding, hasSession)
 
   const [state, setState] = useState<State>({
     showLoggedOut: Boolean(requestedAccount),
     requestedAccountSwitchTo: requestedAccount,
+    passwordRecovery,
   })
 
   const controls = useMemo<Controls>(
@@ -92,12 +117,28 @@ export function Provider({children}: React.PropsWithChildren<{}>) {
           ...s,
           showLoggedOut: true,
           requestedAccountSwitchTo: requestedAccount,
+          passwordRecovery: undefined,
+        }))
+      },
+      requestPasswordRecovery(recovery) {
+        setState(s => ({
+          ...s,
+          showLoggedOut: true,
+          requestedAccountSwitchTo: 'password-recovery',
+          passwordRecovery: recovery,
+        }))
+      },
+      clearPasswordRecovery() {
+        setState(s => ({
+          ...s,
+          passwordRecovery: undefined,
         }))
       },
       clearRequestedAccount() {
         setState(s => ({
           ...s,
           requestedAccountSwitchTo: undefined,
+          passwordRecovery: undefined,
         }))
       },
     }),

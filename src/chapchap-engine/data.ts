@@ -28,7 +28,7 @@ import {
   mergeAppNotificationPreferences,
   mergeChatNotificationPreferences,
 } from './notification-preferences'
-import {SessionTokenError} from './http'
+import {SessionTokenError, userFacingError} from './http'
 
 type ProfileRow = {
   id: string
@@ -264,7 +264,8 @@ async function isExpiredTokenResponse(response: Response): Promise<boolean> {
     msg?: string
   } = {}
   try {
-    body = (await response.clone().json()) as typeof body
+    const text = await response.clone().text()
+    body = text ? (JSON.parse(text) as typeof body) : {}
   } catch {
     // A non-JSON body cannot identify an expiry; fall through to the text check
     // on an empty string, which never matches.
@@ -280,19 +281,46 @@ async function isExpiredTokenResponse(response: Response): Promise<boolean> {
   return /JWT expired|token is expired|invalid JWT/i.test(text)
 }
 
+const SUPABASE_FETCH_TIMEOUT_MS = 15_000
+
 async function supabaseFetch(
   c: ReturnType<typeof cfg>,
   path: string,
   init: RequestInit,
   accessToken?: string,
 ): Promise<Response> {
-  const run = (token?: string) => {
+  const run = async (token?: string) => {
     const headers = new Headers(init.headers)
     headers.set('apikey', c.anonKey)
     headers.set('Authorization', `Bearer ${token || c.anonKey}`)
     if (init.body && !headers.has('Content-Type'))
       headers.set('Content-Type', 'application/json')
-    return c.fetch(`${c.origin}${path}`, {...init, headers})
+
+    const controller = new AbortController()
+    let timedOut = false
+    const timeout = setTimeout(() => {
+      timedOut = true
+      controller.abort()
+    }, SUPABASE_FETCH_TIMEOUT_MS)
+    const parentSignal = init.signal
+    const abortFromParent = () => controller.abort()
+    if (parentSignal?.aborted) controller.abort()
+    else parentSignal?.addEventListener('abort', abortFromParent)
+    try {
+      return await c.fetch(`${c.origin}${path}`, {
+        ...init,
+        headers,
+        signal: controller.signal,
+      })
+    } catch (error) {
+      if (timedOut) {
+        throw userFacingError('This is taking too long. Try again.')
+      }
+      throw error
+    } finally {
+      clearTimeout(timeout)
+      parentSignal?.removeEventListener('abort', abortFromParent)
+    }
   }
   let response = await run(accessToken)
   if (
@@ -379,7 +407,8 @@ async function request<T>(
     })
   }
   if (res.status === 204) return undefined as T
-  return (await res.json()) as T
+  const text = await res.text()
+  return (text ? JSON.parse(text) : undefined) as T
 }
 
 /** Count rows with PostgREST's exact-count header without fetching the rows. */
@@ -424,7 +453,8 @@ async function requestCount(
   if (fallbackCount && fallbackCount[1] !== '*') {
     return Number(fallbackCount[1])
   }
-  const rows = (await fallback.json()) as unknown[]
+  const text = await fallback.text()
+  const rows = text ? (JSON.parse(text) as unknown[]) : []
   return rows?.length ?? 0
 }
 
@@ -506,35 +536,43 @@ async function viewerReactions(
   viewer: Viewer,
   accessToken: string,
   viewerDid: string,
+  postIds: readonly string[],
 ): Promise<PostViewContext> {
   const likesByPost = new Map<string, string>()
   const repostsByPost = new Map<string, string>()
-  if (!viewer.profile) return {viewerDid, likesByPost, repostsByPost}
-  const [likes, reposts] = await Promise.all([
-    request<LikeRow[]>(
-      c,
-      `/rest/v1/chapchap_post_likes?select=post_id&actor_id=eq.${encodeURIComponent(viewer.profile.id)}`,
-      {},
-      accessToken,
-    ),
-    request<RepostRow[]>(
-      c,
-      `/rest/v1/chapchap_post_reposts?select=post_id&actor_id=eq.${encodeURIComponent(viewer.profile.id)}`,
-      {},
-      accessToken,
-    ),
-  ])
-  for (const like of likes || []) {
-    likesByPost.set(
-      like.post_id,
-      `at://${viewerDid}/app.bsky.feed.like/${like.post_id}`,
-    )
+  if (!viewer.profile || !postIds.length) {
+    return {viewerDid, likesByPost, repostsByPost}
   }
-  for (const repost of reposts || []) {
-    repostsByPost.set(
-      repost.post_id,
-      `at://${viewerDid}/app.bsky.feed.repost/${repost.post_id}`,
-    )
+  const ids = Array.from(new Set(postIds.filter(Boolean)))
+  for (let offset = 0; offset < ids.length; offset += 100) {
+    const chunk = ids.slice(offset, offset + 100)
+    const postFilter = `in.(${chunk.map(encodeURIComponent).join(',')})`
+    const [likes, reposts] = await Promise.all([
+      request<LikeRow[]>(
+        c,
+        `/rest/v1/chapchap_post_likes?select=post_id&actor_id=eq.${encodeURIComponent(viewer.profile.id)}&post_id=${postFilter}`,
+        {},
+        accessToken,
+      ),
+      request<RepostRow[]>(
+        c,
+        `/rest/v1/chapchap_post_reposts?select=post_id&actor_id=eq.${encodeURIComponent(viewer.profile.id)}&post_id=${postFilter}`,
+        {},
+        accessToken,
+      ),
+    ])
+    for (const like of likes || []) {
+      likesByPost.set(
+        like.post_id,
+        `at://${viewerDid}/app.bsky.feed.like/${like.post_id}`,
+      )
+    }
+    for (const repost of reposts || []) {
+      repostsByPost.set(
+        repost.post_id,
+        `at://${viewerDid}/app.bsky.feed.repost/${repost.post_id}`,
+      )
+    }
   }
   return {viewerDid, likesByPost, repostsByPost}
 }
@@ -816,50 +854,42 @@ async function writeProfileRow(
   record: unknown,
 ): Promise<void> {
   const next = (record ?? {}) as ActorProfileRecord
-  const patch: Record<string, unknown> = {}
-
-  if ('displayName' in next) {
-    const displayName = (next.displayName ?? '').trim()
-    if (displayName.length > MAX_DISPLAY_NAME) {
-      throw new Error(
-        `Display name is too long (${MAX_DISPLAY_NAME} characters max)`,
-      )
-    }
-    patch.display_name = displayName
+  const displayName = (next.displayName ?? '').trim()
+  if (displayName.length > MAX_DISPLAY_NAME) {
+    throw new Error(
+      `Display name is too long (${MAX_DISPLAY_NAME} characters max)`,
+    )
   }
-  if ('description' in next) {
-    const description = next.description ?? ''
-    if (description.length > MAX_DESCRIPTION) {
-      throw new Error(`Bio is too long (${MAX_DESCRIPTION} characters max)`)
-    }
-    patch.description = description
+  const description = next.description ?? ''
+  if (description.length > MAX_DESCRIPTION) {
+    throw new Error(`Bio is too long (${MAX_DESCRIPTION} characters max)`)
   }
-  if ('avatar' in next) {
-    const digest = next.avatar ? blobRefDigest(next.avatar) : null
-    if (next.avatar && !digest) throw new Error('Invalid avatar')
-    if (digest) {
-      const path = await findBlobPath(c, accessToken, profile.id, digest)
-      // Claiming someone else's upload, or one that never landed, is a client
-      // error - not something to store and show as a broken avatar.
-      if (!path) throw new Error('Avatar upload not found')
-      patch.avatar_path = path
-    } else {
-      patch.avatar_path = null
-    }
-  }
-  if ('banner' in next) {
-    const digest = next.banner ? blobRefDigest(next.banner) : null
-    if (next.banner && !digest) throw new Error('Invalid banner')
-    if (digest) {
-      const path = await findBlobPath(c, accessToken, profile.id, digest)
-      if (!path) throw new Error('Banner upload not found')
-      patch.banner_path = path
-    } else {
-      patch.banner_path = null
-    }
+  const patch: Record<string, unknown> = {
+    display_name: displayName,
+    description,
   }
 
-  if (!Object.keys(patch).length) return
+  const avatarDigest = next.avatar ? blobRefDigest(next.avatar) : null
+  if (next.avatar && !avatarDigest) throw new Error('Invalid avatar')
+  if (avatarDigest) {
+    const path = await findBlobPath(c, accessToken, profile.id, avatarDigest)
+    // Claiming someone else's upload, or one that never landed, is a client
+    // error - not something to store and show as a broken avatar.
+    if (!path) throw new Error('Avatar upload not found')
+    patch.avatar_path = path
+  } else {
+    patch.avatar_path = null
+  }
+
+  const bannerDigest = next.banner ? blobRefDigest(next.banner) : null
+  if (next.banner && !bannerDigest) throw new Error('Invalid banner')
+  if (bannerDigest) {
+    const path = await findBlobPath(c, accessToken, profile.id, bannerDigest)
+    if (!path) throw new Error('Banner upload not found')
+    patch.banner_path = path
+  } else {
+    patch.banner_path = null
+  }
   await request(
     c,
     `/rest/v1/chapchap_profiles?id=eq.${encodeURIComponent(profile.id)}`,
@@ -920,10 +950,9 @@ async function profileImagesFor(
 /**
  * Fetch every profile (and school names) the viewer can read.
  *
- * Enrolled accounts are scoped by their own school's network. Guests have no
- * school to look up, so they read the whole catalog and let the migration-009
- * policies narrow the profiles to their grant's network - the client never
- * decides which network a guest may see.
+ * Enrolled accounts are scoped by their school's network. Guest scope comes
+ * from the grant RPC: school grants query only that campus, while network-only
+ * grants may query that network. RLS independently enforces the same boundary.
  */
 async function networkProfiles(
   c: ReturnType<typeof cfg>,
@@ -966,18 +995,44 @@ async function networkProfiles(
       viewer,
     }
   }
-  const allSchools = await request<{id: string; name: string}[]>(
+  const grantedSchool = await request<string | null>(
     c,
-    '/rest/v1/chapchap_schools?select=id%2Cname',
-    {},
+    '/rest/v1/rpc/chapchap_guest_school',
+    {method: 'POST', body: '{}'},
     accessToken,
   )
+  let scopedSchools: {id: string; name: string}[] = []
+  if (grantedSchool) {
+    scopedSchools = await request<{id: string; name: string}[]>(
+      c,
+      `/rest/v1/chapchap_schools?select=id%2Cname&id=eq.${encodeURIComponent(grantedSchool)}`,
+      {},
+      accessToken,
+    )
+  } else {
+    const grantedNetwork = await request<string | null>(
+      c,
+      '/rest/v1/rpc/chapchap_guest_network',
+      {method: 'POST', body: '{}'},
+      accessToken,
+    )
+    if (grantedNetwork) {
+      scopedSchools = await request<{id: string; name: string}[]>(
+        c,
+        `/rest/v1/chapchap_schools?select=id%2Cname&network_id=eq.${encodeURIComponent(grantedNetwork)}`,
+        {},
+        accessToken,
+      )
+    }
+  }
   const schools = Object.fromEntries(
-    (allSchools || []).map(s => [s.id, s.name]),
+    (scopedSchools || []).map(s => [s.id, s.name]),
   )
+  const schoolIds = Object.keys(schools)
+  if (!schoolIds.length) return {rows: [], schools, viewer}
   const rows = await request<ProfileRow[]>(
     c,
-    '/rest/v1/chapchap_profiles?select=*',
+    `/rest/v1/chapchap_profiles?select=*&school_id=in.(${schoolIds.map(encodeURIComponent).join(',')})`,
     {},
     accessToken,
   )
@@ -1554,6 +1609,23 @@ export function blobRefDigest(ref: unknown): string | null {
   }
 }
 
+/** Digests attached to a post's image embed. */
+function postBlobDigests(record: unknown): string[] {
+  const value = record as {
+    embed?: {images?: Array<{image?: unknown}>} | null
+  } | null
+  const images = value?.embed?.images
+  if (!Array.isArray(images)) return []
+  return [
+    ...new Set(
+      images.flatMap(image => {
+        const digest = blobRefDigest(image?.image)
+        return digest ? [digest] : []
+      }),
+    ),
+  ]
+}
+
 /**
  * Resolve blob rows to data URLs.
  *
@@ -1659,11 +1731,48 @@ async function postView(
     avatarsFor(c, accessToken, [author]),
     embedViewFor(c, accessToken, author.id, record),
   ])
+  return resolvedPostView(
+    row,
+    author,
+    ctx,
+    record,
+    avatarByAuthor.get(author.id),
+    embed,
+  )
+}
+
+function postRecordForView(row: PostRow): app.bsky.feed.post.Main {
   return {
+    ...((row.record ?? {
+      text: row.body,
+      createdAt: row.created_at,
+    }) as app.bsky.feed.post.Main),
+    $type: 'app.bsky.feed.post',
+  }
+}
+
+function resolvedPostView(
+  row: PostRow,
+  author: ProfileRow,
+  ctx: PostViewContext,
+  record: app.bsky.feed.post.Main,
+  avatar: app.bsky.actor.defs.ProfileViewBasic['avatar'],
+  embed: app.bsky.feed.defs.PostView['embed'],
+): Promise<app.bsky.feed.defs.PostView> {
+  const authorDid = didForUser(author.id)
+  const uri = `at://${authorDid}/app.bsky.feed.post/${row.id}`
+  const viewer: app.bsky.feed.defs.ViewerState = {
+    $type: 'app.bsky.feed.defs#viewerState' as const,
+    like: ctx.likesByPost.get(row.id) as AtUriString | undefined,
+    repost: ctx.repostsByPost.get(row.id) as AtUriString | undefined,
+    pinned: false,
+    bookmarked: false,
+  }
+  return cidFor(record).then(cid => ({
     $type: 'app.bsky.feed.defs#postView' as const,
     uri: uri as AtUriString,
-    cid: await cidFor(record),
-    author: profileViewBasic(author, authorDid, avatarByAuthor.get(author.id)),
+    cid,
+    author: profileViewBasic(author, authorDid, avatar),
     record,
     embed,
     viewer,
@@ -1671,7 +1780,85 @@ async function postView(
     likeCount: row.like_count,
     repostCount: row.repost_count,
     replyCount: row.reply_count,
-  }
+  }))
+}
+
+/** Hydrate a page with a constant number of author, avatar, and image reads. */
+async function postViewsFor(
+  c: ReturnType<typeof cfg>,
+  rows: PostRow[],
+  byAuthor: Map<string, ProfileRow>,
+  ctx: PostViewContext,
+  accessToken: string,
+): Promise<app.bsky.feed.defs.PostView[]> {
+  const visible = rows.flatMap(row => {
+    const author = byAuthor.get(row.author_id)
+    return author ? [{row, author, record: postRecordForView(row)}] : []
+  })
+  if (!visible.length) return []
+  const [avatars, imageUrls] = await Promise.all([
+    avatarsFor(
+      c,
+      accessToken,
+      visible.map(item => item.author),
+    ),
+    blobUrlsByDigest(
+      c,
+      accessToken,
+      visible.flatMap(({author, record}) => {
+        const embed = record.embed as {images?: {image?: unknown}[]} | undefined
+        return (embed?.images ?? []).flatMap(image => {
+          const digest = blobRefDigest(image.image)
+          return digest ? [{ownerId: author.id, digest}] : []
+        })
+      }),
+    ),
+  ])
+  return Promise.all(
+    visible.map(({row, author, record}) => {
+      const raw = record.embed as
+        | {
+            $type?: string
+            images?: {
+              image?: unknown
+              alt?: string
+              aspectRatio?: {width: number; height: number}
+            }[]
+          }
+        | undefined
+      let embed: app.bsky.feed.defs.PostView['embed']
+      if (raw?.$type === 'app.bsky.embed.images' && raw.images?.length) {
+        const images = raw.images.flatMap(image => {
+          const digest = blobRefDigest(image.image)
+          const url = digest
+            ? imageUrls.get(`${author.id}:${digest}`)
+            : undefined
+          return url
+            ? [
+                {
+                  $type: 'app.bsky.embed.images#viewImage' as const,
+                  thumb: url as app.bsky.embed.images.ViewImage['thumb'],
+                  fullsize: url as app.bsky.embed.images.ViewImage['fullsize'],
+                  alt: image.alt ?? '',
+                  ...(image.aspectRatio
+                    ? {aspectRatio: image.aspectRatio}
+                    : {}),
+                },
+              ]
+            : []
+        })
+        if (images.length) embed = {$type: 'app.bsky.embed.images#view', images}
+      }
+      return resolvedPostView(
+        row,
+        author,
+        ctx,
+        record,
+        avatars.get(author.id),
+        embed,
+      )
+    }),
+  )
 }
 
 /**
@@ -3213,6 +3400,79 @@ export function createChapchapData(
       return {}
     },
 
+    /**
+     * Save a moderation report to the ChapChap review queue.
+     *
+     * Profile DIDs are deterministic hashes of profile UUIDs, not reversible
+     * identifiers. Resolve them only against the viewer's already-authorized
+     * school network, then let report RLS independently enforce membership.
+     */
+    async createReport(
+      {
+        reason,
+        reasonType,
+        subject,
+      }: {
+        reason: string
+        reasonType?: string
+        subject: unknown
+      },
+      accessToken: string,
+    ) {
+      const reporter = await profileForUser(c, accessToken)
+      if (!reason.trim() && !reasonType?.trim()) {
+        throw new Error('A report reason is required')
+      }
+      if (!subject || typeof subject !== 'object') {
+        throw new Error('Invalid report subject')
+      }
+
+      const value = subject as {$type?: unknown; uri?: unknown; did?: unknown}
+      let postId: string | null = null
+      let subjectId: string | null = null
+
+      if (
+        value.$type === 'com.atproto.repo.strongRef' &&
+        typeof value.uri === 'string' &&
+        /^at:\/\/[^/]+\/app\.bsky\.feed\.post\/[0-9a-f-]+$/i.test(value.uri)
+      ) {
+        postId = postIdFromUri(value.uri)
+        if (!postId) throw new Error('Invalid report post reference')
+      } else if (
+        value.$type === 'com.atproto.admin.defs#repoRef' &&
+        typeof value.did === 'string' &&
+        value.did.startsWith('did:')
+      ) {
+        const {rows} = await networkProfiles(c, accessToken)
+        const profile = resolveActor(value.did, rows)
+        if (!profile) throw new Error('NotFound')
+        subjectId = profile.id
+      } else {
+        throw new Error('Unsupported report subject')
+      }
+
+      await request(
+        c,
+        '/rest/v1/chapchap_reports',
+        {
+          method: 'POST',
+          headers: {Prefer: 'return=minimal'},
+          body: JSON.stringify([
+            {
+              reporter_id: reporter.id,
+              post_id: postId,
+              subject_id: subjectId,
+              reason: reasonType
+                ? `${reasonType}${reason.trim() ? `: ${reason.trim()}` : ''}`
+                : reason.trim(),
+            },
+          ]),
+        },
+        accessToken,
+      )
+      return {}
+    },
+
     /** Get a detailed profile view of an actor (handle or did). */
     async getProfile(
       {actor}: {actor: string},
@@ -3521,31 +3781,37 @@ export function createChapchapData(
       {q, term, limit = 25}: {q?: string; term?: string; limit?: number},
       accessToken: string,
     ) {
-      const {rows, schools, viewer} = await networkProfiles(c, accessToken)
-      const query = (q ?? term ?? '').trim().toLowerCase()
+      const viewer = await viewerFor(c, accessToken)
       const mySchool = viewer.profile?.school_id
+      if (!viewer.profile || !mySchool) return {actors: [], cursor: undefined}
+      const query = (q ?? term ?? '').trim().replace(/[(),*%\\]/g, '')
+      const resultLimit = Math.min(Math.max(0, limit), 25)
+      const schoolRows = await request<{id: string; name: string}[]>(
+        c,
+        `/rest/v1/chapchap_schools?select=id%2Cname&id=eq.${encodeURIComponent(mySchool)}&limit=1`,
+        {},
+        accessToken,
+      )
+      const schools = Object.fromEntries(
+        (schoolRows || []).map(school => [school.id, school.name]),
+      )
+      const searchFilter = query
+        ? `&or=${encodeURIComponent(`(handle.ilike.*${query}*,display_name.ilike.*${query}*)`)}`
+        : ''
+      const rows = await request<ProfileRow[]>(
+        c,
+        `/rest/v1/chapchap_profiles?select=*&school_id=eq.${encodeURIComponent(mySchool)}${searchFilter}&limit=${resultLimit}`,
+        {},
+        accessToken,
+      )
       /*
-       * Never offer the viewer to themselves.
-       *
-       * The candidate list is "everyone in my school", which includes me. The
-       * result is rendered with a Follow button per row, so the viewer could
-       * follow themselves - and a self-follow row then appears in their own
-       * follower list. Filtering here rather than at the render site covers
-       * every caller.
+       * Never offer the viewer to themselves. The database returns only the
+       * matching school profiles, and this last local filter excludes self.
        */
-      const viewerId = viewer.profile?.id
-      const candidates = (
-        mySchool ? rows.filter(row => row.school_id === mySchool) : rows
-      ).filter(row => row.id !== viewerId)
-      const matched = (
-        query
-          ? candidates.filter(
-              row =>
-                row.handle.toLowerCase().includes(query) ||
-                (row.display_name || '').toLowerCase().includes(query),
-            )
-          : candidates
-      ).slice(0, limit)
+      const candidates = (rows || []).filter(
+        row => row.id !== viewer.profile?.id,
+      )
+      const matched = candidates.slice(0, resultLimit)
       const matchedIds = matched.map(row => row.id)
       const [avatars, followed, followedBy, declarations] = await Promise.all([
         avatarsFor(c, accessToken, matched),
@@ -3800,7 +4066,13 @@ export function createChapchapData(
           )
         : []
       const byAuthor = new Map((authors || []).map(row => [row.id, row]))
-      const ctx = await viewerReactions(c, viewer, accessToken, viewerDid)
+      const ctx = await viewerReactions(
+        c,
+        viewer,
+        accessToken,
+        viewerDid,
+        rows.map(row => row.id),
+      )
       const posts: app.bsky.feed.defs.PostView[] = []
       for (const row of rows) {
         const author = byAuthor.get(row.author_id)
@@ -4234,6 +4506,7 @@ export function createChapchapData(
         viewer,
         accessToken,
         viewerDid,
+        [...posts.keys()],
       )
       const postViews = new Map<string, app.bsky.feed.defs.PostView>()
       for (const post of posts.values()) {
@@ -4578,14 +4851,22 @@ export function createChapchapData(
       )
       const byId = new Map((rows || []).map(r => [r.id, r]))
       const authorIds = new Set((rows || []).map(r => r.author_id))
-      const authors = await request<ProfileRow[]>(
-        c,
-        `/rest/v1/chapchap_profiles?select=*&id=in.(${Array.from(authorIds).map(encodeURIComponent).join(',')})`,
-        {},
-        accessToken,
-      )
+      const authors = authorIds.size
+        ? await request<ProfileRow[]>(
+            c,
+            `/rest/v1/chapchap_profiles?select=*&id=in.(${Array.from(authorIds).map(encodeURIComponent).join(',')})`,
+            {},
+            accessToken,
+          )
+        : []
       const byAuthor = new Map((authors || []).map(a => [a.id, a]))
-      const ctx = await viewerReactions(c, viewer, accessToken, viewerDid)
+      const ctx = await viewerReactions(
+        c,
+        viewer,
+        accessToken,
+        viewerDid,
+        (rows || []).map(row => row.id),
+      )
       const posts: app.bsky.feed.defs.PostView[] = []
       for (const uri of uris) {
         const rkey = uri.split('/').pop()!
@@ -4622,80 +4903,53 @@ export function createChapchapData(
     ) {
       const viewer = await viewerFor(c, accessToken)
       const viewerDid = didForUser(viewer.userId)
-      /*
-       * Both audiences end up with the ids of the profiles they can read: an
-       * enrolled account from its school's network, a guest from whatever the
-       * migration-009 policies return. The in-list is only a convenience there;
-       * the database is what decides the network.
-       */
-      let authorIds: string[]
-      if (viewer.profile) {
-        const school = await request<{network_id: string}[]>(
-          c,
-          `/rest/v1/chapchap_schools?select=network_id&id=eq.${encodeURIComponent(viewer.profile.school_id)}&limit=1`,
-          {},
-          accessToken,
-        )
-        const networkId = school?.[0]?.network_id
-        if (!networkId)
-          return {
-            feed: [] as app.bsky.feed.defs.FeedViewPost[],
-            cursor: undefined,
-          }
-        const networkSchools = await request<{id: string}[]>(
-          c,
-          `/rest/v1/chapchap_schools?select=id&network_id=eq.${encodeURIComponent(networkId)}`,
-          {},
-          accessToken,
-        )
-        const schoolIds = (networkSchools || []).map(s => s.id)
-        const members = await request<{id: string}[]>(
-          c,
-          `/rest/v1/chapchap_profiles?select=id&school_id=in.(${schoolIds.map(encodeURIComponent).join(',')})`,
-          {},
-          accessToken,
-        )
-        authorIds = (members || []).map(p => p.id)
-      } else {
-        const visible = await request<{id: string}[]>(
-          c,
-          '/rest/v1/chapchap_profiles?select=id',
-          {},
-          accessToken,
-        )
-        authorIds = (visible || []).map(p => p.id)
-      }
-      // An expired or missing guest grant leaves nothing visible; skip the
-      // empty `in.()` filter, which PostgREST would reject.
-      if (!authorIds.length)
-        return {
-          feed: [] as app.bsky.feed.defs.FeedViewPost[],
-          cursor: undefined,
-        }
-      let query = `/rest/v1/chapchap_posts?select=*&author_id=in.(${authorIds.map(encodeURIComponent).join(',')})&order=created_at.desc&limit=${limit}`
-      if (since) query += `&created_at=gt.${encodeURIComponent(since)}`
-      else if (cursor) query += `&created_at=lt.${encodeURIComponent(cursor)}`
-      const rows = await request<PostRow[]>(c, query, {}, accessToken)
-      const nextCursor =
-        rows.length === limit
-          ? (rows[rows.length - 1]?.created_at ?? undefined)
-          : undefined
-      const byId = new Map((rows || []).map(r => [r.id, r]))
-      const authorIds2 = new Set((rows || []).map(r => r.author_id))
-      const authors = await request<ProfileRow[]>(
+      // Following is intentionally different from All Naalya: the database
+      // applies auth.uid() plus the viewer's follows under RLS, without an
+      // unbounded author-id list in the request URL. The tuple cursor keeps
+      // posts sharing a timestamp from being skipped between pages.
+      const cursorParts = cursor?.split('|')
+      const cursorCreatedAt = cursorParts?.[0]
+      const cursorId = cursorParts?.[1]
+      const pageLimit = Math.min(Math.max(limit, 1), 100)
+      const rows = await request<PostRow[]>(
         c,
-        `/rest/v1/chapchap_profiles?select=*&id=in.(${Array.from(authorIds2).map(encodeURIComponent).join(',')})`,
-        {},
+        '/rest/v1/rpc/chapchap_following_posts',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            p_limit: pageLimit,
+            p_cursor_created_at: cursorCreatedAt ?? null,
+            p_cursor_id: cursorId ?? null,
+            p_since_created_at: since ?? null,
+          }),
+        },
         accessToken,
       )
+      const nextRow =
+        rows.length === pageLimit ? rows[rows.length - 1] : undefined
+      const nextCursor = nextRow
+        ? `${nextRow.created_at}|${nextRow.id}`
+        : undefined
+      const authorIds2 = new Set((rows || []).map(r => r.author_id))
+      const authors = authorIds2.size
+        ? await request<ProfileRow[]>(
+            c,
+            `/rest/v1/chapchap_profiles?select=*&id=in.(${Array.from(authorIds2).map(encodeURIComponent).join(',')})`,
+            {},
+            accessToken,
+          )
+        : []
       const byAuthor = new Map((authors || []).map(a => [a.id, a]))
-      const ctx = await viewerReactions(c, viewer, accessToken, viewerDid)
-      const feed: app.bsky.feed.defs.FeedViewPost[] = []
-      for (const row of rows || []) {
-        const author = byAuthor.get(row.author_id)
-        if (!author) continue
-        feed.push({post: await postView(c, row, author, ctx, accessToken)})
-      }
+      const ctx = await viewerReactions(
+        c,
+        viewer,
+        accessToken,
+        viewerDid,
+        (rows || []).map(row => row.id),
+      )
+      const feed = (
+        await postViewsFor(c, rows || [], byAuthor, ctx, accessToken)
+      ).map(post => ({post}))
       return {feed, cursor: nextCursor, startCursor: feed[0]?.post.uri}
     },
 
@@ -4716,13 +4970,20 @@ export function createChapchapData(
         feed === feedUri('official-notices')
           ? 'announcements'
           : feed === feedUri('uneb-study-vault')
-            ? 'study-tips'
+            ? 'studytips'
             : undefined
       let query = `/rest/v1/chapchap_posts?select=*&order=created_at.desc&limit=${limit}`
-      if (isCampus)
-        query += `&author_id=eq.${encodeURIComponent(viewer.userId)}`
-      else if (!isNetwork && topic)
+      if (isCampus || isNetwork) {
+        const schoolId =
+          viewer.profile?.school_id ??
+          (await networkProfiles(c, accessToken)).rows[0]?.school_id
+        if (!schoolId) return {feed: [], cursor: undefined}
+        // PostgREST joins authors in the database instead of materializing a
+        // campus-sized `author_id=in.(...)` list in the request URL.
+        query = `/rest/v1/chapchap_posts?select=*,chapchap_profiles!inner(school_id)&chapchap_profiles.school_id=eq.${encodeURIComponent(schoolId)}&order=created_at.desc&limit=${limit}`
+      } else if (topic) {
         query += `&feed_topic=eq.${encodeURIComponent(topic)}`
+      }
       if (cursor) query += `&created_at=lt.${encodeURIComponent(cursor)}`
       const rows = await request<PostRow[]>(c, query, {}, accessToken)
       const nextCursor =
@@ -4731,20 +4992,25 @@ export function createChapchapData(
           : undefined
       const byId = new Map((rows || []).map(r => [r.id, r]))
       const authorIds = new Set((rows || []).map(r => r.author_id))
-      const authors = await request<ProfileRow[]>(
-        c,
-        `/rest/v1/chapchap_profiles?select=*&id=in.(${Array.from(authorIds).map(encodeURIComponent).join(',')})`,
-        {},
-        accessToken,
-      )
+      const authors = authorIds.size
+        ? await request<ProfileRow[]>(
+            c,
+            `/rest/v1/chapchap_profiles?select=*&id=in.(${Array.from(authorIds).map(encodeURIComponent).join(',')})`,
+            {},
+            accessToken,
+          )
+        : []
       const byAuthor = new Map((authors || []).map(a => [a.id, a]))
-      const ctx = await viewerReactions(c, viewer, accessToken, viewerDid)
-      const feedPosts: app.bsky.feed.defs.FeedViewPost[] = []
-      for (const row of rows || []) {
-        const author = byAuthor.get(row.author_id)
-        if (!author) continue
-        feedPosts.push({post: await postView(c, row, author, ctx, accessToken)})
-      }
+      const ctx = await viewerReactions(
+        c,
+        viewer,
+        accessToken,
+        viewerDid,
+        (rows || []).map(row => row.id),
+      )
+      const feedPosts = (
+        await postViewsFor(c, rows || [], byAuthor, ctx, accessToken)
+      ).map(post => ({post}))
       return {feed: feedPosts, cursor: nextCursor}
     },
 
@@ -4834,7 +5100,6 @@ export function createChapchapData(
           ? Math.min(Math.max(limit, 1) * 4, 200)
           : limit
       const fetchQuery = query.replace(`limit=${limit}`, `limit=${pageSize}`)
-      const ctx = await viewerReactions(c, viewer, accessToken, viewerDid)
       const feed: app.bsky.feed.defs.FeedViewPost[] = []
       let posts: PostRow[] | undefined
       let lastCreatedAt: string | undefined
@@ -4853,6 +5118,13 @@ export function createChapchapData(
         )
         const rows = posts || []
         if (!rows.length) break
+        const ctx = await viewerReactions(
+          c,
+          viewer,
+          accessToken,
+          viewerDid,
+          rows.map(row => row.id),
+        )
         lastCreatedAt = rows[rows.length - 1]?.created_at
         for (const row of rows) {
           if (wantsAuthorThreads) authorPostIds.add(row.id)
@@ -4964,7 +5236,13 @@ export function createChapchapData(
           )
         : []
       const byAuthor = new Map((authors || []).map(row => [row.id, row]))
-      const ctx = await viewerReactions(c, viewer, accessToken, viewerDid)
+      const ctx = await viewerReactions(
+        c,
+        viewer,
+        accessToken,
+        viewerDid,
+        postIds,
+      )
 
       const feed: app.bsky.feed.defs.FeedViewPost[] = []
       for (const like of ordered) {
@@ -5071,6 +5349,22 @@ export function createChapchapData(
         }
         const {rootId, parentId} = replyIds(fullRecord.reply)
         const quoteId = quotePostId(fullRecord.embed)
+        const requestedTopic = (
+          fullRecord as app.bsky.feed.post.Main & {
+            feed_topic?: unknown
+          }
+        ).feed_topic
+        const feedTopic =
+          requestedTopic === 'announcements' || requestedTopic === 'studytips'
+            ? requestedTopic
+            : 'general'
+        // `feed_topic` is an engine-owned column, not an AT Protocol post
+        // lexicon field. Strip the composer transport field before persisting
+        // or returning the record/CID to clients.
+        const storedRecord = {
+          ...fullRecord,
+        } as app.bsky.feed.post.Main & {feed_topic?: unknown}
+        delete storedRecord.feed_topic
 
         // Resolve reply/quote targets before insertion, so invalid references
         // cannot leave an orphan post behind.
@@ -5125,8 +5419,8 @@ export function createChapchapData(
                 author_id: profile.id,
                 body: fullRecord.text || '',
                 text: fullRecord.text || '',
-                record: fullRecord,
-                feed_topic: 'general',
+                record: storedRecord,
+                feed_topic: feedTopic,
                 root_id: rootId,
                 reply_to_id: parentId,
                 quote_id: quoteId,
@@ -5149,7 +5443,7 @@ export function createChapchapData(
             postId: id,
             kind: 'reply',
             notificationUri: uri,
-            record: fullRecord,
+            record: storedRecord,
             reasonSubject: `at://${didForUser(parentAuthorId)}/app.bsky.feed.post/${parentId}`,
           })
           alreadyNotified.add(parentAuthorId)
@@ -5161,7 +5455,7 @@ export function createChapchapData(
             postId: id,
             kind: 'quote',
             notificationUri: uri,
-            record: fullRecord,
+            record: storedRecord,
             reasonSubject: `at://${didForUser(quoteAuthorId)}/app.bsky.feed.post/${quoteId}`,
           })
           alreadyNotified.add(quoteAuthorId)
@@ -5196,7 +5490,7 @@ export function createChapchapData(
               postId: id,
               kind: 'mention',
               notificationUri: uri,
-              record: fullRecord,
+              record: storedRecord,
               reasonSubject: parentId
                 ? `at://${parentAuthorId ? didForUser(parentAuthorId) : authorDid}/app.bsky.feed.post/${parentId}`
                 : null,
@@ -5204,7 +5498,7 @@ export function createChapchapData(
             alreadyNotified.add(recipient.id)
           }
         }
-        return {uri, cid: await cidFor(fullRecord)}
+        return {uri, cid: await cidFor(storedRecord)}
       }
 
       if (collection === COLLECTIONS.like) {
@@ -5546,8 +5840,25 @@ export function createChapchapData(
         return {}
       }
       let path: string
+      let candidateBlobPaths: string[] = []
       if (collection === COLLECTIONS.post) {
         path = `/rest/v1/chapchap_posts?id=eq.${encodeURIComponent(rkey)}&author_id=eq.${encodeURIComponent(profile.id)}`
+        const posts = await request<{record: unknown}[]>(
+          c,
+          `/rest/v1/chapchap_posts?select=record&id=eq.${encodeURIComponent(rkey)}&author_id=eq.${encodeURIComponent(profile.id)}&limit=1`,
+          {},
+          accessToken,
+        )
+        const digests = postBlobDigests(posts?.[0]?.record)
+        for (const digest of digests) {
+          const blobPath = await findBlobPath(
+            c,
+            accessToken,
+            profile.id,
+            digest,
+          )
+          if (blobPath) candidateBlobPaths.push(blobPath)
+        }
       } else if (collection === COLLECTIONS.like) {
         path = `/rest/v1/chapchap_post_likes?actor_id=eq.${encodeURIComponent(profile.id)}&post_id=eq.${encodeURIComponent(rkey)}`
       } else if (collection === COLLECTIONS.repost) {
@@ -5558,6 +5869,23 @@ export function createChapchapData(
         throw new Error(`Unsupported collection: ${collection}`)
       }
       await request(c, path, {method: 'DELETE'}, accessToken)
+      for (const blobPath of candidateBlobPaths) {
+        try {
+          await request(
+            c,
+            '/rest/v1/rpc/chapchap_delete_unreferenced_blob',
+            {
+              method: 'POST',
+              body: JSON.stringify({p_path: blobPath}),
+            },
+            accessToken,
+          )
+        } catch {
+          // The post deletion already committed. Leave an orphan for a later
+          // cleanup rather than reporting a failed delete that cannot be undone.
+          logger.warn('ChapChap post blob cleanup skipped')
+        }
+      }
       return {}
     },
 

@@ -334,12 +334,7 @@ function DeleteAccountDialogInner({
                 <Span style={[a.font_semi_bold, t.atoms.text]}>
                   {currentHandle}
                 </Span>{' '}
-                and all associated data. Note that this will affect any other{' '}
-                <SimpleInlineLinkText
-                  to="https://chapchap.app/about/faq"
-                  label={_(msg`AT Protocol FAQ`)}>
-                  AT Protocol
-                </SimpleInlineLinkText>{' '}
+                and all associated data. Note that this will affect any other
                 services you use with this account.
               </Trans>
             </Prompt.DescriptionText>

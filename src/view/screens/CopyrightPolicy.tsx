@@ -27,11 +27,11 @@ export const CopyrightPolicyScreen = (_props: Props) => {
         <View style={[s.p20]}>
           <Text style={pal.text}>
             <Trans>
-              The Copyright Policy has been moved to{' '}
+              For copyright questions, contact{' '}
               <TextLink
                 style={pal.link}
                 href="/support"
-                text="chapchap.app/support"
+                text="ChapChap support"
               />
             </Trans>
           </Text>

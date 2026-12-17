@@ -1,28 +1,13 @@
-/**
- * URL helpers for the Invite Friends share sheet (APP-2142).
- *
- * Every action (QR payload, share sheet, clipboard) and the displayed label
- * all derive from the same canonical profile URL, so what the user reads
- * matches exactly what they copy/share. The displayed label simply drops the
- * `https://` scheme for readability.
- */
+import {getAppUrl} from '#/env/common'
 
 /**
- * The host that actually serves this app: `chapchapapp.vercel.app`, the
- * production alias of the `chapchap-web` Vercel project.
+ * URL helpers for the Invite Friends share sheet.
  *
- * This used to be `chapchap.app`, which is not ours - it belongs to an
- * unrelated product (a restaurant menu site), so every invite link pointed at
- * a stranger's website and 404'd on `/profile/{handle}`. The Vercel project
- * owns no custom domain at all; its only assigned domains are
- * `chapchapapp.vercel.app` and `chapchap-web.vercel.app`.
- *
- * `/profile/{handle}` is a real web route (`routes.ts` declares
- * `Profile: ['/profile/:name', ...]`, and `vercel.json` rewrites every path to
- * `index.html`), so the deep link lands on the invitee's profile screen.
+ * The QR payload, share sheet, clipboard value and displayed label all derive
+ * from one canonical in-app profile URL, so what the pupil sees is what they
+ * copy and share. The deployment origin is configured once through
+ * EXPO_PUBLIC_APP_BASE_URL.
  */
-export const CHAPCHAP_WEB_ORIGIN = 'https://chapchapapp.vercel.app'
-
 function stripLeadingAt(handle: string): string {
   return handle.startsWith('@') ? handle.slice(1) : handle
 }
@@ -31,14 +16,10 @@ function stripLeadingAt(handle: string): string {
 export function getInviteShareUrl(handle: string): string {
   const bare = stripLeadingAt(handle)
   if (!bare) return ''
-  return `${CHAPCHAP_WEB_ORIGIN}/profile/${bare}`
+  return getAppUrl(`/profile/${bare}`)
 }
 
-/**
- * Human-readable label shown in the "Invite link" field. This is the same
- * canonical URL as getInviteShareUrl with the `https://` scheme stripped, so
- * the displayed text always resolves and matches what Copy/Share use.
- */
+/** Human-readable version of the same canonical URL without the scheme. */
 export function getInviteDisplayUrl(handle: string): string {
-  return getInviteShareUrl(handle).replace(/^https:\/\//, '')
+  return getInviteShareUrl(handle).replace(/^https?:\/\//, '')
 }

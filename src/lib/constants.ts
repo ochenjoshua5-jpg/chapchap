@@ -3,6 +3,7 @@ import {type Service} from '@atproto/lex'
 
 import {getMissingSupabaseEnv} from '#/lib/supabaseConfig'
 import {CHAPCHAP_PROXY_DID, IS_DEV} from '#/env'
+import {getAppUrl} from '#/env/common'
 import {type app} from '#/lexicons'
 
 export const LOCAL_DEV_SERVICE =
@@ -16,11 +17,23 @@ if (IS_DEV && getMissingSupabaseEnv().length > 0) {
   )
 }
 export const CHAPCHAP_SERVICE = supabaseUrl ?? ''
+
+/** Whether a persisted service URL points at the configured Supabase project. */
+export function isChapChapServiceUrl(service?: string): boolean {
+  if (!service || !CHAPCHAP_SERVICE) return false
+  try {
+    return new URL(service).origin === new URL(CHAPCHAP_SERVICE).origin
+  } catch {
+    return false
+  }
+}
+
 export const SUPPORT_URL = '/support'
+export const STATUS_PAGE_URL = `${CHAPCHAP_SERVICE}/`
+export const APP_DOWNLOAD_URL = getAppUrl('/download')
 export const CHAT_SERVICE = CHAPCHAP_SERVICE
 export const EMBED_SERVICE = CHAPCHAP_SERVICE
 export const EMBED_SCRIPT = `${EMBED_SERVICE}/static/embed.js`
-export const BSKY_DOWNLOAD_URL = 'https://chapchap.app/download'
 export const STARTER_PACK_DEFAULT_SIZE = 150
 export const STARTER_PACK_MAX_SIZE = 500
 export const CARD_ASPECT_RATIO = 1200 / 630
@@ -95,8 +108,6 @@ const LINK_FAVICON_PROXY_URL = `${CHAPCHAP_SERVICE}/functions/v1/link-favicon?ur
 export function LINK_FAVICON_PROXY() {
   return LINK_FAVICON_PROXY_URL
 }
-
-export const STATUS_PAGE_URL = `${CHAPCHAP_SERVICE}/`
 
 // Hitslop constants
 export const createHitslop = (size: number): Insets => ({

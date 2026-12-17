@@ -309,7 +309,7 @@ export function StepInfo({
             </View>
 
             <View style={[a.gap_sm]}>
-              <Policies serviceDescription={state.serviceDescription} />
+              <Policies />
 
               {!isOverRegionMinAccessAge || !isOverAppMinAccessAge ? (
                 <Admonition.Outer type="error">

@@ -21,17 +21,9 @@ jest.mock('#/lib/notifications/notifications', () => ({
     return Promise.resolve()
   },
 }))
-/*
- * The logout and account-removal reducer cases fire a push-token side effect
- * whose first step, `createTemporaryClientsAndResume`, resumes real
- * `PasswordSession`s over the real network. Under jest that request outlives the
- * suite: it rejects after teardown, and the resulting `logger.error` reaches
- * for `nanoid` in an environment that no longer has it, failing whichever suite
- * happens to be running at that moment. Stubbing the module keeps the side
- * effect synchronous and offline.
- */
+/* Keep logout reducer tests offline; the helper itself only maps stored tokens. */
 jest.mock('../util', () => ({
-  createTemporaryClientsAndResume: () => Promise.resolve([]),
+  getPushTokenAccounts: () => [],
 }))
 
 // Reuse a bundle within each test: session events are scoped by bundle identity.

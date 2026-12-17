@@ -1,4 +1,6 @@
 import {createWidget, type WidgetEnvironment} from 'expo-widgets'
+
+import {APP_BASE_URL} from '#/env/common'
 import {
   Divider,
   HStack,
@@ -62,7 +64,7 @@ function TrendingTopicsWidget(
    * Explore, tagged for `trendingWidget:explore:click` (see links.ts). Small
    * widgets can't contain links, so this is their only tap target.
    */
-  const rootDestination = `https://chapchap.app/search?ref_src=widget&ref_size=${environment.widgetFamily}`
+  const rootDestination = `${APP_BASE_URL}/search?ref_src=widget&ref_size=${environment.widgetFamily}`
 
   function TopicRow({
     topic,
