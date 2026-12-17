@@ -159,6 +159,15 @@ describe('ChapChapSession stub XRPC handling', () => {
           {status: 200, headers: {'Content-Type': 'application/json'}},
         )
       }
+      if (
+        url.includes('/rest/v1/rpc/chapchap_guest_school') ||
+        url.includes('/rest/v1/rpc/chapchap_guest_network')
+      ) {
+        return new Response('null', {
+          status: 200,
+          headers: {'Content-Type': 'application/json'},
+        })
+      }
       if (url.includes('/rest/v1/chapchap_profiles')) {
         return new Response('[]', {
           status: 200,

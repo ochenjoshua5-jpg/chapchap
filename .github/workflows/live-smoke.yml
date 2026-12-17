@@ -71,6 +71,9 @@ jobs:
           SITE: ${{ github.event.inputs.site || 'https://chapchapapp.vercel.app' }}
           REPORT: ${{ runner.temp }}/live-report.md
           SHOTS: ${{ runner.temp }}/live-shots
+          CHAPCHAP_SMOKE_SCHOOL_ID: ${{ secrets.CHAPCHAP_SMOKE_SCHOOL_ID }}
+          CHAPCHAP_SMOKE_SCHOOL_CODE: ${{ secrets.CHAPCHAP_SMOKE_SCHOOL_CODE }}
+          CHAPCHAP_SMOKE_SCHOOL_LABEL: ${{ secrets.CHAPCHAP_SMOKE_SCHOOL_LABEL }}
         run: |
           mkdir -p "$SHOTS"
           cp scripts/guest-code-smoke.mjs /tmp/pw/smoke.mjs

@@ -19,8 +19,8 @@
  *   - migration 010's guest redeem: one grant row when the code is accepted, no
  *     rows when it is not, and `Too many attempts. Wait 15 minutes.` on the
  *     sixth failure of the same session inside 15 minutes;
- *   - migration 009's read scoping: a guest with a grant reads one school's
- *     post and profile, and a guest without one reads nothing.
+ *   - migration 024's read scoping: a school grant reads one campus, and a
+ *     guest without a grant reads nothing.
  *
  * It is not a Supabase implementation: no real hashing, no RLS, no migrations.
  * Database behaviour is proven separately in supabase/tests/.
@@ -66,8 +66,6 @@ const SCHOOLS = [
   },
 ]
 
-/* Migration 012: one universal code, accepted for every school. */
-const UNIVERSAL_CODE = '123abc'
 const normaliseCode = code =>
   typeof code === 'string' ? code.replace(/^\s+|\s+$/g, '').toLowerCase() : ''
 
@@ -236,11 +234,24 @@ const server = http.createServer((req, res) => {
     }
 
     if (url.pathname === '/rest/v1/chapchap_schools') {
-      return json(
-        res,
-        req,
-        SCHOOLS.map(({id, name, handle_suffix}) => ({id, name, handle_suffix})),
-      )
+      const id = url.searchParams.get('id') || ''
+      const schoolRows = SCHOOLS.filter(
+        school => !id.startsWith('eq.') || school.id === id.slice(3),
+      ).map(school => ({
+        id: school.id,
+        name: school.name,
+        handle_suffix: school.handle_suffix,
+        network_id: school.id,
+      }))
+      return json(res, req, schoolRows)
+    }
+
+    if (url.pathname === '/rest/v1/rpc/chapchap_guest_school') {
+      const school = schoolForGuest(userFromRequest(req))
+      return json(res, req, school?.id ?? null)
+    }
+    if (url.pathname === '/rest/v1/rpc/chapchap_guest_network') {
+      return json(res, req, null)
     }
 
     if (url.pathname === '/auth/v1/signup' && !body.email && !body.password) {
@@ -280,8 +291,7 @@ const server = http.createServer((req, res) => {
       }
       const school = SCHOOLS.find(s => s.id === body.p_school)
       const typed = normaliseCode(body.p_code)
-      const accepted =
-        Boolean(school) && (school.code === typed || typed === UNIVERSAL_CODE)
+      const accepted = Boolean(school) && school.code === typed
       if (!accepted) {
         // Migration 011 answers the fifth failure with the lockout itself.
         const locked = recordFailure(user.id)
@@ -307,7 +317,7 @@ const server = http.createServer((req, res) => {
     if (url.pathname === '/auth/v1/signup') {
       const school = SCHOOLS.find(s => s.id === body?.data?.chapchap_school_id)
       const typed = normaliseCode(body?.data?.chapchap_invite_code)
-      if (!school || (school.code !== typed && typed !== UNIVERSAL_CODE)) {
+      if (!school || school.code !== typed) {
         // What the Supabase signup trigger raises for a bad code.
         return json(
           res,

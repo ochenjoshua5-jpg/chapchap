@@ -2,7 +2,7 @@ name: Auth smoke test
 
 # Proves the Supabase side end to end against a real project: settings, school
 # catalog, sign-in, the user reading their own profile under RLS, token refresh,
-# sign-out, and a throwaway signup with the universal access code. Nothing in
+# sign-out, and a throwaway signup with an explicitly configured school code. Nothing in
 # the app can fix a backend where the signup trigger or RLS is missing - it just
 # shows "Account is not enrolled in a school" - so it is checked from a runner,
 # which can reach *.supabase.co.

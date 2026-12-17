@@ -198,7 +198,7 @@ describe('with Response.json missing (React Native)', () => {
         email: USER.email,
         password: USER.password,
         handle: 'student.naalyass.ug',
-        inviteCode: '123abc',
+        inviteCode: 'fixture-school-code',
       }),
     })
 
@@ -261,7 +261,7 @@ describe('with Response.json missing (React Native)', () => {
         email: USER.email,
         password: USER.password,
         handle: 'student.naalyass.ug',
-        inviteCode: '123abc',
+        inviteCode: 'fixture-school-code',
       },
       {
         service: 'https://project.supabase.co',
@@ -280,7 +280,7 @@ describe('with Response.json missing (React Native)', () => {
         email: USER.email,
         password: USER.password,
         handle: 'student.naalyass.ug',
-        inviteCode: '123abc',
+        inviteCode: 'fixture-school-code',
       },
       {
         service: 'https://project.supabase.co',

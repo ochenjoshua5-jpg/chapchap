@@ -4,7 +4,6 @@ import {
   ACCESS_CODE_EXPIRED_MESSAGE,
   ACCESS_CODE_LOCKED_MESSAGE,
   ACCESS_CODE_REJECTED_MESSAGE,
-  ACCESS_CODE_TRIAL_ONLY_MESSAGE,
   ACCESS_CODE_WRONG_SCHOOL_MESSAGE,
 } from '#/lib/accessCode'
 import {
@@ -355,80 +354,6 @@ describe('Supabase auth client', () => {
     ])
   })
 
-  it('opens a read-only trial session with the universal code before 012 is applied', async () => {
-    const guestUser = {
-      id: '33333333-3333-4333-8333-333333333333',
-      is_anonymous: true,
-    }
-    fetchMock
-      .mockResolvedValueOnce(
-        response({
-          access_token: validJwt,
-          refresh_token: 'guest-refresh',
-          user: guestUser,
-        }),
-      )
-      // A database that has not had migration 012 yet still refuses `123abc`.
-      .mockResolvedValueOnce(
-        response({code: 'P0001', message: 'Invalid school access code'}, 400),
-      )
-      // The anonymous session is still usable: the app opens read-only.
-      .mockResolvedValueOnce(response(guestUser))
-
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
-
-    await expect(
-      // Typed the way a student would: wrong case, stray spaces.
-      signInAsGuest({schoolId: 'school-1', code: '  123ABC  '}),
-    ).resolves.toMatchObject({handle: 'Guest', accessToken: validJwt})
-
-    expect(warn).toHaveBeenCalledWith(
-      '[chapchap] access code rejected',
-      expect.objectContaining({
-        reason: 'universal_code_trial_fallback',
-        universal: true,
-        schoolId: 'school-1',
-      }),
-    )
-    warn.mockRestore()
-  })
-
-  it('does not open the trial session for an explicitly expired universal code', async () => {
-    const guestUser = {
-      id: '33333333-3333-4333-8333-333333333333',
-      is_anonymous: true,
-    }
-    fetchMock
-      .mockResolvedValueOnce(
-        response({
-          access_token: validJwt,
-          refresh_token: 'guest-refresh',
-          user: guestUser,
-        }),
-      )
-      .mockResolvedValueOnce(
-        response([
-          {
-            granted: false,
-            locked: false,
-            failure_code: 'expired_code',
-          },
-        ]),
-      )
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
-
-    await expect(
-      signInAsGuest({schoolId: 'school-1', code: '123abc'}),
-    ).rejects.toThrow(ACCESS_CODE_EXPIRED_MESSAGE)
-    expect(fetchMock.mock.calls).toHaveLength(2)
-    expect(warn).toHaveBeenCalledWith(
-      '[chapchap] access code rejected',
-      expect.objectContaining({reason: 'expired_code'}),
-    )
-
-    warn.mockRestore()
-  })
-
   it('still refuses any other code when the backend rejects it', async () => {
     fetchMock
       .mockResolvedValueOnce(
@@ -447,40 +372,17 @@ describe('Supabase auth client', () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
 
     await expect(
-      signInAsGuest({schoolId: 'school-1', code: 'not-123abc'}),
+      signInAsGuest({schoolId: 'school-1', code: 'not-the-fixture-code'}),
     ).rejects.toThrow(ACCESS_CODE_REJECTED_MESSAGE)
 
     expect(warn).toHaveBeenCalledWith(
       '[chapchap] access code rejected',
-      expect.objectContaining({reason: 'wrong_code', universal: false}),
+      expect.objectContaining({reason: 'wrong_code', codeLength: 20}),
     )
     warn.mockRestore()
   })
 
-  it('explains the trial code on signup when the backend rejects it', async () => {
-    fetchMock.mockResolvedValueOnce(
-      response({code: 'P0001', message: 'Invalid school or access code'}, 400),
-    )
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
-
-    await expect(
-      signUp({
-        email: 'person@example.test',
-        password: 'secret',
-        schoolId: 'school-1',
-        username: 'person',
-        inviteCode: '123ABC',
-      }),
-    ).rejects.toThrow(ACCESS_CODE_TRIAL_ONLY_MESSAGE)
-
-    expect(warn).toHaveBeenCalledWith(
-      '[chapchap] access code rejected',
-      expect.objectContaining({reason: 'universal_code_trial_only'}),
-    )
-    warn.mockRestore()
-  })
-
-  it('does not downgrade an explicit wrong universal code to trial-only', async () => {
+  it('preserves a specific wrong-code signup rejection', async () => {
     fetchMock.mockResolvedValueOnce(
       response({code: 'CH001', message: 'CHAPCHAP_ACCESS_CODE_WRONG'}, 400),
     )
@@ -491,7 +393,7 @@ describe('Supabase auth client', () => {
         password: 'secret',
         schoolId: 'school-1',
         username: 'person',
-        inviteCode: '123ABC',
+        inviteCode: 'fixture-school-code',
       }),
     ).rejects.toMatchObject({
       code: 'AccessCodeWrong',
@@ -499,7 +401,7 @@ describe('Supabase auth client', () => {
     })
   })
 
-  it('does not downgrade an explicitly expired universal code to trial-only', async () => {
+  it('preserves a specific expired-code signup rejection', async () => {
     fetchMock.mockResolvedValueOnce(
       response({code: 'CH002', message: 'CHAPCHAP_ACCESS_CODE_EXPIRED'}, 400),
     )
@@ -510,7 +412,7 @@ describe('Supabase auth client', () => {
         password: 'secret',
         schoolId: 'school-1',
         username: 'person',
-        inviteCode: '123ABC',
+        inviteCode: 'fixture-school-code',
       }),
     ).rejects.toMatchObject({
       code: 'AccessCodeExpired',

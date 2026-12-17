@@ -2,9 +2,7 @@ import {
   ACCESS_CODE_EXPIRED_MESSAGE,
   ACCESS_CODE_LOCKED_MESSAGE,
   ACCESS_CODE_REJECTED_MESSAGE,
-  ACCESS_CODE_TRIAL_ONLY_MESSAGE,
   ACCESS_CODE_WRONG_SCHOOL_MESSAGE,
-  isUniversalAccessCode,
   normalizeAccessCode,
 } from '#/lib/accessCode'
 import {assertSupabaseConfig} from '#/lib/supabaseConfig'
@@ -45,14 +43,6 @@ class AuthClientFailure extends Error {
     this.name = 'AuthClientFailure'
     markUserFacing(this)
   }
-}
-
-function errorCodeOf(error: unknown): string | undefined {
-  return error instanceof Error &&
-    'code' in error &&
-    typeof error.code === 'string'
-    ? error.code
-    : undefined
 }
 
 function config() {
@@ -280,12 +270,10 @@ async function redeemGuestGrant(
       throw userFacingError(ACCESS_CODE_EXPIRED_MESSAGE)
     }
     if (answer.failure_code) {
-      // Migration 016 supplied a specific result; do not treat a disabled or
-      // revoked universal code as the pre-migration trial fallback.
+      // Migration 016 supplies a specific result; preserve it for the caller.
       throw userFacingError(ACCESS_CODE_REJECTED_MESSAGE)
     }
-    // Older RPCs returned a generic false row with no failure_code. Preserve
-    // the trial fallback only for that legacy response.
+    // Older RPCs returned a generic false row with no failure_code.
     throw new AuthClientFailure(
       'InvalidAccessCode',
       ACCESS_CODE_REJECTED_MESSAGE,
@@ -335,21 +323,6 @@ export async function signInAsGuest(params: {
       logRejectedAccessCode(params, 'expired_guest_token', error)
       throw error
     }
-    /*
-     * The universal trial code (`src/lib/accessCode.ts`) is accepted for every
-     * school by migration 012. On an older schema the rejection is generic, so
-     * a visitor could otherwise be locked out of the published read-only trial.
-     * Migration 016 supplies explicit outcomes; those never enter this fallback,
-     * so an expired or revoked code is not silently treated as a trial.
-     */
-    if (
-      isUniversalAccessCode(params.code) &&
-      errorCodeOf(error) === 'InvalidAccessCode'
-    ) {
-      logRejectedAccessCode(params, 'universal_code_trial_fallback', error)
-      forgetPendingGuest()
-      return sessionFromTokens(accessToken, refreshToken)
-    }
     logRejectedAccessCode(params, describeCodeRejection(error), error)
     throw error
   }
@@ -383,7 +356,6 @@ function logRejectedAccessCode(
     reason,
     schoolId: params.schoolId,
     codeLength: normalised.length,
-    universal: isUniversalAccessCode(params.code),
     detail: error instanceof Error ? error.message : String(error),
   })
 }
@@ -428,24 +400,6 @@ export async function signUp(params: {
       }),
     })
   } catch (error) {
-    /*
-     * The universal code enrolls at every school once migration 012 is applied
-     * (the signup trigger uses the same `chapchap_code_accepted` as the guest
-     * path). Older deployments answer a rejected universal code generically,
-     * so that legacy InvalidAccessCode result keeps the read-only trial copy.
-     * Migration 016's explicit wrong/expired/wrong-school outcomes bypass it.
-     */
-    if (
-      isUniversalAccessCode(params.inviteCode) &&
-      errorCodeOf(error) === 'InvalidAccessCode'
-    ) {
-      logRejectedAccessCode(
-        {schoolId: params.schoolId, code: params.inviteCode},
-        'universal_code_trial_only',
-        error,
-      )
-      throw userFacingError(ACCESS_CODE_TRIAL_ONLY_MESSAGE)
-    }
     throw error
   }
   if (!result.access_token || !result.refresh_token || !result.user?.id) {

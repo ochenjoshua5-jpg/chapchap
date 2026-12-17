@@ -950,10 +950,9 @@ async function profileImagesFor(
 /**
  * Fetch every profile (and school names) the viewer can read.
  *
- * Enrolled accounts are scoped by their own school's network. Guests have no
- * school to look up, so they read the whole catalog and let the migration-009
- * policies narrow the profiles to their grant's network - the client never
- * decides which network a guest may see.
+ * Enrolled accounts are scoped by their school's network. Guest scope comes
+ * from the grant RPC: school grants query only that campus, while network-only
+ * grants may query that network. RLS independently enforces the same boundary.
  */
 async function networkProfiles(
   c: ReturnType<typeof cfg>,
@@ -996,18 +995,44 @@ async function networkProfiles(
       viewer,
     }
   }
-  const allSchools = await request<{id: string; name: string}[]>(
+  const grantedSchool = await request<string | null>(
     c,
-    '/rest/v1/chapchap_schools?select=id%2Cname',
-    {},
+    '/rest/v1/rpc/chapchap_guest_school',
+    {method: 'POST', body: '{}'},
     accessToken,
   )
+  let scopedSchools: {id: string; name: string}[] = []
+  if (grantedSchool) {
+    scopedSchools = await request<{id: string; name: string}[]>(
+      c,
+      `/rest/v1/chapchap_schools?select=id%2Cname&id=eq.${encodeURIComponent(grantedSchool)}`,
+      {},
+      accessToken,
+    )
+  } else {
+    const grantedNetwork = await request<string | null>(
+      c,
+      '/rest/v1/rpc/chapchap_guest_network',
+      {method: 'POST', body: '{}'},
+      accessToken,
+    )
+    if (grantedNetwork) {
+      scopedSchools = await request<{id: string; name: string}[]>(
+        c,
+        `/rest/v1/chapchap_schools?select=id%2Cname&network_id=eq.${encodeURIComponent(grantedNetwork)}`,
+        {},
+        accessToken,
+      )
+    }
+  }
   const schools = Object.fromEntries(
-    (allSchools || []).map(s => [s.id, s.name]),
+    (scopedSchools || []).map(s => [s.id, s.name]),
   )
+  const schoolIds = Object.keys(schools)
+  if (!schoolIds.length) return {rows: [], schools, viewer}
   const rows = await request<ProfileRow[]>(
     c,
-    '/rest/v1/chapchap_profiles?select=*',
+    `/rest/v1/chapchap_profiles?select=*&school_id=in.(${schoolIds.map(encodeURIComponent).join(',')})`,
     {},
     accessToken,
   )
@@ -1582,6 +1607,23 @@ export function blobRefDigest(ref: unknown): string | null {
   } catch {
     return null
   }
+}
+
+/** Digests attached to a post's image embed. */
+function postBlobDigests(record: unknown): string[] {
+  const value = record as {
+    embed?: {images?: Array<{image?: unknown}>} | null
+  } | null
+  const images = value?.embed?.images
+  if (!Array.isArray(images)) return []
+  return [
+    ...new Set(
+      images.flatMap(image => {
+        const digest = blobRefDigest(image?.image)
+        return digest ? [digest] : []
+      }),
+    ),
+  ]
 }
 
 /**
@@ -4706,13 +4748,8 @@ export function createChapchapData(
         )
         authorIds = (members || []).map(p => p.id)
       } else {
-        const visible = await request<{id: string}[]>(
-          c,
-          '/rest/v1/chapchap_profiles?select=id',
-          {},
-          accessToken,
-        )
-        authorIds = (visible || []).map(p => p.id)
+        const {rows: visible} = await networkProfiles(c, accessToken)
+        authorIds = visible.map(p => p.id)
       }
       // An expired or missing guest grant leaves nothing visible; skip the
       // empty `in.()` filter, which PostgREST would reject.
@@ -5619,8 +5656,25 @@ export function createChapchapData(
         return {}
       }
       let path: string
+      let candidateBlobPaths: string[] = []
       if (collection === COLLECTIONS.post) {
         path = `/rest/v1/chapchap_posts?id=eq.${encodeURIComponent(rkey)}&author_id=eq.${encodeURIComponent(profile.id)}`
+        const posts = await request<{record: unknown}[]>(
+          c,
+          `/rest/v1/chapchap_posts?select=record&id=eq.${encodeURIComponent(rkey)}&author_id=eq.${encodeURIComponent(profile.id)}&limit=1`,
+          {},
+          accessToken,
+        )
+        const digests = postBlobDigests(posts?.[0]?.record)
+        for (const digest of digests) {
+          const blobPath = await findBlobPath(
+            c,
+            accessToken,
+            profile.id,
+            digest,
+          )
+          if (blobPath) candidateBlobPaths.push(blobPath)
+        }
       } else if (collection === COLLECTIONS.like) {
         path = `/rest/v1/chapchap_post_likes?actor_id=eq.${encodeURIComponent(profile.id)}&post_id=eq.${encodeURIComponent(rkey)}`
       } else if (collection === COLLECTIONS.repost) {
@@ -5631,6 +5685,23 @@ export function createChapchapData(
         throw new Error(`Unsupported collection: ${collection}`)
       }
       await request(c, path, {method: 'DELETE'}, accessToken)
+      for (const blobPath of candidateBlobPaths) {
+        try {
+          await request(
+            c,
+            '/rest/v1/rpc/chapchap_delete_unreferenced_blob',
+            {
+              method: 'POST',
+              body: JSON.stringify({p_path: blobPath}),
+            },
+            accessToken,
+          )
+        } catch {
+          // The post deletion already committed. Leave an orphan for a later
+          // cleanup rather than reporting a failed delete that cannot be undone.
+          logger.warn('ChapChap post blob cleanup skipped')
+        }
+      }
       return {}
     },
 

@@ -159,6 +159,12 @@ function makeFetch({
       return ok(profileCounts)
     }
     if (
+      path === '/rest/v1/rpc/chapchap_delete_unreferenced_blob' &&
+      method === 'POST'
+    ) {
+      return ok(true)
+    }
+    if (
       path.startsWith('/rest/v1/chapchap_chat_declarations') &&
       method === 'GET'
     ) {
@@ -361,9 +367,8 @@ function makeFetch({
 
 /**
  * A guest is an anonymous auth user with no profile row: the migration-009
- * policies, not the client, are what scope its reads, so this mock returns the
- * network's profiles for an unfiltered profiles read and nothing for the
- * guest's own profile id.
+ * policy and client both enforce the grant scope, so the mock returns only the
+ * granted school's profiles for the school-filtered request.
  */
 const GUEST_ID = '99999999-9999-4999-8999-999999999999'
 const ALICE_ID = '22222222-2222-4222-8222-222222222222'
@@ -415,9 +420,12 @@ function makeGuestFetch() {
     if (path === '/auth/v1/user' && method === 'GET') {
       return ok({id: GUEST_ID, is_anonymous: true})
     }
+    if (path === '/rest/v1/rpc/chapchap_guest_school' && method === 'POST') {
+      return ok(SCHOOL_ID)
+    }
     if (path.startsWith('/rest/v1/chapchap_profiles') && method === 'GET') {
-      // The guest reads the network through RLS; the enrolled profile of Alice
-      // is what a scoped read returns, and the guest's own id returns nothing.
+      // The guest's own profile id returns nothing; other reads are scoped to
+      // the school returned by the grant helper.
       const own = queryParam(input, 'id')
       if (own === `eq.${GUEST_ID}`) return ok([])
       return ok([profile])
@@ -1657,6 +1665,48 @@ describe('ChapChap Supabase data layer', () => {
     expect(m.captured).toHaveLength(0)
   })
 
+  it('cleans up a deleted post image through the reference-aware owner RPC', async () => {
+    const imageCid =
+      'bafkreibm6jg3ux5qumhcn2b3flc3tyu6dmlb4xa7u5bf44yegnrjhc4yeq'
+    const digest = blobRefDigest({$link: imageCid})
+    expect(digest).toBeTruthy()
+    const path = `${USER_ID}/${digest}.png`
+    const postId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'
+    const record = {
+      $type: 'app.bsky.feed.post',
+      text: 'image post',
+      embed: {
+        $type: 'app.bsky.embed.images',
+        images: [{image: {$type: 'blob', ref: {$link: imageCid}}}],
+      },
+    }
+    const m = makeFetch({
+      blobRows: [{path, owner_id: USER_ID}],
+      postRows: [{id: postId, author_id: USER_ID, body: 'image post', record}],
+    })
+    globalThis.fetch = m.fetch as any
+    const data = createChapchapData(URL, ANON)
+
+    await data.deleteRecord(
+      {collection: 'app.bsky.feed.post', rkey: postId},
+      TOKEN,
+    )
+
+    const postDeleteIndex = m.captured.findIndex(
+      c =>
+        c.path.startsWith('/rest/v1/chapchap_posts') && c.method === 'DELETE',
+    )
+    const cleanup = m.captured.find(
+      c => c.path === '/rest/v1/rpc/chapchap_delete_unreferenced_blob',
+    )
+    expect(postDeleteIndex).toBeGreaterThanOrEqual(0)
+    expect(cleanup?.method).toBe('POST')
+    expect(cleanup?.body).toEqual({p_path: path})
+    expect(m.captured.findIndex(c => c === cleanup)).toBeGreaterThan(
+      postDeleteIndex,
+    )
+  })
+
   describe('guest sessions', () => {
     it('reads the network timeline without a profile', async () => {
       const m = makeGuestFetch()
@@ -1673,6 +1723,20 @@ describe('ChapChap Supabase data layer', () => {
         'app.bsky.feed.defs#viewerState',
       )
       expect(tl.feed[0].post.viewer?.like).toBeUndefined()
+      const profileRead = m.captured.find(
+        c =>
+          c.path === '/rest/v1/chapchap_profiles' &&
+          queryParam(c.url, 'school_id')?.includes(SCHOOL_ID),
+      )
+      expect(profileRead).toBeTruthy()
+      expect(
+        m.captured.some(
+          c =>
+            c.path === '/rest/v1/chapchap_profiles' &&
+            queryParam(c.url, 'school_id') == null &&
+            queryParam(c.url, 'id') == null,
+        ),
+      ).toBe(false)
       // No like/repost lookup is made for an actor id the guest does not have.
       expect(m.captured.some(c => c.path.includes('chapchap_post_likes'))).toBe(
         false,

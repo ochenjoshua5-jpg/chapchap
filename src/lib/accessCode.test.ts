@@ -4,25 +4,22 @@ import {
   ACCESS_CODE_REJECTED_MESSAGE,
   ACCESS_CODE_WRONG_SCHOOL_MESSAGE,
   ACCESS_CODE_REQUIRED_MESSAGE,
-  ACCESS_CODE_TRIAL_ONLY_MESSAGE,
-  isUniversalAccessCode,
   normalizeAccessCode,
-  UNIVERSAL_ACCESS_CODE,
 } from './accessCode'
 
 describe('normalizeAccessCode', () => {
   it('trims surrounding spaces', () => {
-    expect(normalizeAccessCode('  123abc  ')).toBe('123abc')
-    expect(normalizeAccessCode('\t123abc\n')).toBe('123abc')
+    expect(normalizeAccessCode('  school7x  ')).toBe('school7x')
+    expect(normalizeAccessCode('\tschool7x\n')).toBe('school7x')
   })
 
   it('lowercases mixed-case codes', () => {
-    expect(normalizeAccessCode('123ABC')).toBe('123abc')
-    expect(normalizeAccessCode('AbC123')).toBe('abc123')
+    expect(normalizeAccessCode('SCHOOL7X')).toBe('school7x')
+    expect(normalizeAccessCode('AbC789')).toBe('abc789')
   })
 
   it('trims and lowercases together', () => {
-    expect(normalizeAccessCode('  AbC123 ')).toBe('abc123')
+    expect(normalizeAccessCode('  AbC789 ')).toBe('abc789')
   })
 
   it('returns an empty string for empty and whitespace-only input', () => {
@@ -31,7 +28,7 @@ describe('normalizeAccessCode', () => {
   })
 
   it('leaves an already-normalised code unchanged', () => {
-    expect(normalizeAccessCode('123abc')).toBe('123abc')
+    expect(normalizeAccessCode('school7x')).toBe('school7x')
   })
 
   it('does not touch characters inside the code', () => {
@@ -60,29 +57,5 @@ describe('access code copy', () => {
 
   it('never reuses the lockout line for a plain rejection', () => {
     expect(ACCESS_CODE_LOCKED_MESSAGE).not.toBe(ACCESS_CODE_REJECTED_MESSAGE)
-  })
-})
-
-describe('the universal access code', () => {
-  it('is 123abc', () => {
-    expect(UNIVERSAL_ACCESS_CODE).toBe('123abc')
-  })
-
-  it('is recognised after trimming and case-folding', () => {
-    for (const typed of ['123abc', '123ABC', ' 123abc ', '\t123AbC\n']) {
-      expect(isUniversalAccessCode(typed)).toBe(true)
-    }
-  })
-
-  it('does not match anything else', () => {
-    for (const typed of ['', '   ', '123ab', '123abcd', '123 abc', 'trial']) {
-      expect(isUniversalAccessCode(typed)).toBe(false)
-    }
-  })
-
-  it('keeps the trial-only wording for the signup path', () => {
-    expect(ACCESS_CODE_TRIAL_ONLY_MESSAGE).toBe(
-      'The trial code works for browsing. To create an account, use your school’s own access code.',
-    )
   })
 })
