@@ -5,6 +5,8 @@
  * before the link is routed. The widget layouts can't import this file, so
  * their Explore URL is written out by hand.
  */
+import {getAppUrl} from '#/env/common'
+
 const REF_SRC = 'widget'
 const PARAMS = {
   src: 'ref_src',
@@ -20,7 +22,7 @@ export function createWidgetTopicUrl(
   link: string,
   {rank, recId}: {rank: number; recId?: string},
 ): string {
-  const url = new URL(link, 'https://chapchap.app')
+  const url = new URL(getAppUrl(link))
   url.searchParams.set(PARAMS.src, REF_SRC)
   url.searchParams.set(PARAMS.rank, String(rank))
   if (recId) {

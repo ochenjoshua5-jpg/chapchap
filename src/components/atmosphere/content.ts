@@ -25,7 +25,7 @@ export function getAssociatedProfile(
 }
 
 /** The most images a gallery card shows from one gallery. */
-const MAX_GALLERY_IMAGES = 10
+export const MAX_GALLERY_IMAGES = 4
 
 /**
  * Valid, supported images in server order, capped at ten. Unsupported union

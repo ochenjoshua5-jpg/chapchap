@@ -31,8 +31,11 @@ import {
   useSessionApi,
 } from '#/state/session'
 import {useOnboardingDispatch} from '#/state/shell'
-import {useLoggedOutViewControls} from '#/state/shell/logged-out'
-import {useCloseAllActiveElements} from '#/state/util'
+import {
+  AddAccountRow,
+  GuestCreateAccountRow,
+  SettingsSignOutRow,
+} from './components/SettingsActions'
 import {UserAvatar} from '#/view/com/util/UserAvatar'
 import * as SettingsList from '#/screens/Settings/components/SettingsList'
 import {atoms as a, tokens, useBreakpoints, useTheme} from '#/alf'
@@ -57,7 +60,6 @@ import {PaintRoller_Stroke2_Corner2_Rounded as PaintRollerIcon} from '#/componen
 import {
   Person_Stroke2_Corner2_Rounded as PersonIcon,
   PersonGroup_Stroke2_Corner2_Rounded as PersonGroupIcon,
-  PersonPlus_Stroke2_Corner2_Rounded as PersonPlusIcon,
   PersonX_Stroke2_Corner0_Rounded as PersonXIcon,
 } from '#/components/icons/Person'
 import {Window_Stroke2_Corner2_Rounded as WindowIcon} from '#/components/icons/Window'
@@ -81,10 +83,8 @@ export function SettingsScreen({}: Props) {
   const ax = useAnalytics()
   const {t: l} = useLingui()
   const reducedMotion = useReducedMotion()
-  const {logoutEveryAccount} = useSessionApi()
-  const {accounts, currentAccount} = useSession()
+  const {accounts, currentAccount, isGuest} = useSession()
   const switchAccountControl = useDialogControl()
-  const signOutPromptControl = Prompt.usePromptControl()
   const {data: profile} = useProfileQuery({did: currentAccount?.did})
   const {data: otherProfiles} = useProfilesQuery({
     handles: accounts
@@ -170,20 +170,24 @@ export function SettingsScreen({}: Props) {
                         }
                       />
                     ))}
-                  <AddAccountRow />
+                  {isGuest ? <GuestCreateAccountRow /> : <AddAccountRow />}
                 </>
               )}
             </>
+          ) : isGuest ? (
+            <GuestCreateAccountRow />
           ) : (
             <AddAccountRow />
           )}
           <SettingsList.Divider />
-          <SettingsList.LinkItem to="/settings/account" label={l`Account`}>
-            <SettingsList.ItemIcon icon={PersonIcon} />
-            <SettingsList.ItemText>
-              <Trans>Account</Trans>
-            </SettingsList.ItemText>
-          </SettingsList.LinkItem>
+          {!isGuest && (
+            <SettingsList.LinkItem to="/settings/account" label={l`Account`}>
+              <SettingsList.ItemIcon icon={PersonIcon} />
+              <SettingsList.ItemText>
+                <Trans>Account</Trans>
+              </SettingsList.ItemText>
+            </SettingsList.LinkItem>
+          )}
           <SettingsList.LinkItem
             to="/settings/privacy-and-security"
             label={l`Privacy and security`}>
@@ -267,14 +271,7 @@ export function SettingsScreen({}: Props) {
             </SettingsList.ItemText>
           </SettingsList.LinkItem>
           <SettingsList.Divider />
-          <SettingsList.PressableItem
-            destructive
-            onPress={() => signOutPromptControl.open()}
-            label={l`Sign out`}>
-            <SettingsList.ItemText>
-              <Trans>Sign out</Trans>
-            </SettingsList.ItemText>
-          </SettingsList.PressableItem>
+          <SettingsSignOutRow isGuest={isGuest} />
           {IS_INTERNAL && (
             <>
               <SettingsList.Divider />
@@ -298,16 +295,6 @@ export function SettingsScreen({}: Props) {
           )}
         </SettingsList.Container>
       </Layout.Content>
-
-      <Prompt.Basic
-        control={signOutPromptControl}
-        title={l`Sign out?`}
-        description={l`You will be signed out of all your accounts.`}
-        onConfirm={() => logoutEveryAccount('Settings')}
-        confirmButtonCta={l`Sign out`}
-        cancelButtonCta={l`Cancel`}
-        confirmButtonColor="negative"
-      />
 
       <SwitchAccountDialog control={switchAccountControl} />
     </Layout.Screen>
@@ -557,28 +544,6 @@ function DevOptions() {
       </View>
       <SettingsList.Divider />
     </>
-  )
-}
-
-function AddAccountRow() {
-  const {t: l} = useLingui()
-  const {setShowLoggedOut} = useLoggedOutViewControls()
-  const closeEverything = useCloseAllActiveElements()
-
-  const onAddAnotherAccount = () => {
-    setShowLoggedOut(true)
-    closeEverything()
-  }
-
-  return (
-    <SettingsList.PressableItem
-      onPress={onAddAnotherAccount}
-      label={l`Add another account`}>
-      <SettingsList.ItemIcon icon={PersonPlusIcon} />
-      <SettingsList.ItemText>
-        <Trans>Add another account</Trans>
-      </SettingsList.ItemText>
-    </SettingsList.PressableItem>
   )
 }
 

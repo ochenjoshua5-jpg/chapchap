@@ -7,11 +7,18 @@ import {
   ACCESS_CODE_WRONG_SCHOOL_MESSAGE,
 } from '#/lib/accessCode'
 import {
+  deleteMyAccount,
   forgetPendingGuest,
+  parsePasswordRecoveryUrl,
+  registerChapChapPushToken,
+  removePasswordRecoveryUrlParams,
   signIn,
   signInAsGuest,
   signOut,
   signUp,
+  requestPasswordReset,
+  unregisterChapChapPushToken,
+  updatePassword,
 } from './auth-client'
 
 const validJwt = `eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.${Buffer.from(
@@ -47,6 +54,140 @@ describe('Supabase auth client', () => {
     // The anonymous user a guest guesses codes with lives at module scope, so
     // one test's pending guest must not leak into the next.
     forgetPendingGuest()
+  })
+
+  it('detects Supabase recovery tokens and expired recovery links', () => {
+    expect(
+      parsePasswordRecoveryUrl(
+        'https://app.example.test/#access_token=recovery-token&type=recovery',
+      ),
+    ).toEqual({
+      isRecovery: true,
+      accessToken: 'recovery-token',
+      hasLinkError: false,
+    })
+    expect(
+      parsePasswordRecoveryUrl(
+        'https://app.example.test/#error=access_denied&error_code=otp_expired&error_description=Email+link+expired',
+      ),
+    ).toEqual({isRecovery: true, accessToken: undefined, hasLinkError: true})
+    expect(
+      parsePasswordRecoveryUrl('https://app.example.test/#access_token=other'),
+    ).toEqual({
+      isRecovery: false,
+      accessToken: 'other',
+      hasLinkError: false,
+    })
+    expect(
+      parsePasswordRecoveryUrl('https://app.example.test/#error=access_denied'),
+    ).toEqual({isRecovery: true, accessToken: undefined, hasLinkError: true})
+    expect(
+      parsePasswordRecoveryUrl(
+        'chapchap:///intent/password-recovery#access_token=native-token&type=recovery',
+      ),
+    ).toEqual({
+      isRecovery: true,
+      accessToken: 'native-token',
+      hasLinkError: false,
+    })
+  })
+
+  it('removes sensitive recovery URL parameters while preserving unrelated URL state', () => {
+    expect(
+      removePasswordRecoveryUrlParams(
+        'https://chapchap.example/reset?tab=login&access_token=query-token#access_token=hash-token&type=recovery&theme=dark',
+      ),
+    ).toBe('/reset?tab=login#theme=dark')
+  })
+
+  it('preserves the recovery endpoint and sends the app redirect target', async () => {
+    fetchMock.mockResolvedValueOnce(response({}))
+    await requestPasswordReset(
+      'person@example.test',
+      'https://chapchap.example/',
+    )
+    const recoveryUrl = new URL(String(fetchMock.mock.calls[0]?.[0]))
+    expect(recoveryUrl.pathname).toBe('/auth/v1/recover')
+    expect(recoveryUrl.searchParams.get('redirect_to')).toBe(
+      'https://chapchap.example/',
+    )
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({
+      email: 'person@example.test',
+    })
+  })
+
+  it('updates a password with the recovery access token', async () => {
+    fetchMock.mockResolvedValueOnce(response({id: 'user'}))
+    await updatePassword('recovery-token', 'new-password')
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe(
+      'https://test.supabase.co/auth/v1/user',
+    )
+    expect(fetchMock.mock.calls[0]?.[1]?.method).toBe('PUT')
+    expect(
+      new Headers(fetchMock.mock.calls[0]?.[1]?.headers).get('authorization'),
+    ).toBe('Bearer recovery-token')
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({
+      password: 'new-password',
+    })
+  })
+
+  it('registers a device token with the ChapChap RPC using the current access token', async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, {status: 204}))
+    await registerChapChapPushToken(validJwt, {
+      token: 'expo-device-token',
+      platform: 'android',
+      appId: 'ochenjoshua.company.chapchap',
+      serviceDid: 'did:web:chapchap.app',
+      ageRestricted: true,
+    })
+
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe(
+      'https://test.supabase.co/rest/v1/rpc/chapchap_register_push_token',
+    )
+    expect(
+      new Headers(fetchMock.mock.calls[0]?.[1]?.headers).get('authorization'),
+    ).toBe(`Bearer ${validJwt}`)
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({
+      p_token: 'expo-device-token',
+      p_platform: 'android',
+      p_app_id: 'ochenjoshua.company.chapchap',
+      p_service_did: 'did:web:chapchap.app',
+      p_age_restricted: true,
+    })
+  })
+
+  it('revokes a device token with the ChapChap RPC using the current access token', async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, {status: 204}))
+    await unregisterChapChapPushToken(validJwt, {
+      token: 'expo-device-token',
+      platform: 'ios',
+      appId: 'ochenjoshua.company.chapchap',
+      serviceDid: 'did:web:chapchap.app',
+    })
+
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe(
+      'https://test.supabase.co/rest/v1/rpc/chapchap_unregister_push_token',
+    )
+    expect(
+      new Headers(fetchMock.mock.calls[0]?.[1]?.headers).get('authorization'),
+    ).toBe(`Bearer ${validJwt}`)
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({
+      p_token: 'expo-device-token',
+      p_platform: 'ios',
+      p_app_id: 'ochenjoshua.company.chapchap',
+      p_service_did: 'did:web:chapchap.app',
+    })
+  })
+
+  it('calls the account-deletion RPC using the current access token', async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, {status: 204}))
+    await expect(deleteMyAccount(validJwt)).resolves.toBeUndefined()
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe(
+      'https://test.supabase.co/rest/v1/rpc/chapchap_delete_my_account',
+    )
+    expect(
+      new Headers(fetchMock.mock.calls[0]?.[1]?.headers).get('authorization'),
+    ).toBe(`Bearer ${validJwt}`)
   })
 
   it('signs in and loads the ChapChap profile', async () => {

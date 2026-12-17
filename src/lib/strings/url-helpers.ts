@@ -2,32 +2,15 @@ import {type AtIdentifierString, AtUri} from '@atproto/syntax'
 import {parse} from 'psl'
 import TLDs from 'tlds'
 
+import {APP_BASE_URL, getAppUrl} from '#/env/common'
 import {CHAPCHAP_SERVICE} from '#/lib/constants'
 import {isInvalidHandle} from '#/lib/strings/handles'
 import {startUriToStarterPackUri} from '#/lib/strings/starter-pack'
 import {logger} from '#/logger'
 
-export const BSKY_APP_HOST = 'https://chapchap.app'
-/*
- * Hosts the app treats as "ours" when deciding whether text that looks like a
- * URL is trying to impersonate another app. Only the deployment's own domain
- * belongs here - the upstream Bluesky hosts this list used to carry are not
- * destinations this app serves.
- */
-const BSKY_TRUSTED_HOSTS = [
-  'chapchap\\.app',
-  ...(__DEV__ ? ['localhost:19006', 'localhost:8100'] : []),
-]
-
-/*
- * This will allow any BSKY_TRUSTED_HOSTS value by itself or with a subdomain.
- * It will also allow relative paths like /profile as well as #.
- */
-const TRUSTED_REGEX = new RegExp(
-  `^(http(s)?://(([\\w-]+\\.)?${BSKY_TRUSTED_HOSTS.join(
-    '|([\\w-]+\\.)?',
-  )})|/|#)`,
-)
+export const BSKY_APP_HOST = APP_BASE_URL
+const APP_BASE_ORIGIN = new URL(APP_BASE_URL).origin
+const DEV_TRUSTED_HOSTS = new Set(['localhost:19006', 'localhost:8100'])
 
 export function canParseUrl(url: string | URL, base?: string | URL): boolean {
   try {
@@ -91,16 +74,12 @@ export function toShortUrl(url: string): string {
 }
 
 export function toShareUrl(url: string): string {
-  if (!url.startsWith('https')) {
-    const urlp = new URL('https://chapchap.app')
-    urlp.pathname = url
-    url = urlp.toString()
-  }
-  return url
+  if (/^https?:\/\//i.test(url)) return url
+  return new URL(url.replace(/^\/+/, ''), `${APP_BASE_URL}/`).toString()
 }
 
 export function toBskyAppUrl(url: string): string {
-  return new URL(url, BSKY_APP_HOST).toString()
+  return new URL(url, `${APP_BASE_URL}/`).toString()
 }
 
 /**
@@ -118,37 +97,53 @@ export function isBlueskyHostedUrl(url: string): boolean {
 }
 
 export function isTrustedUrl(url: string): boolean {
-  return TRUSTED_REGEX.test(url)
-}
-
-export function isBskyAppUrl(url: string): boolean {
+  if (url.startsWith('#') || isRelativeUrl(url)) return true
   try {
     const parsed = new URL(url)
     return (
-      parsed.protocol === 'https:' &&
-      (parsed.hostname === 'chapchap.app' ||
-        parsed.hostname.endsWith('.chapchap.app'))
+      parsed.origin === APP_BASE_ORIGIN ||
+      (__DEV__ &&
+        parsed.protocol === 'http:' &&
+        DEV_TRUSTED_HOSTS.has(parsed.host))
     )
   } catch {
     return false
   }
 }
 
+export function isBskyAppUrl(url: string): boolean {
+  try {
+    return new URL(url).origin === APP_BASE_ORIGIN
+  } catch {
+    return false
+  }
+}
+
 export function isRelativeUrl(url: string): boolean {
-  return /^\/[^/]/.test(url)
+  return /^\/(?!\/)/.test(url)
 }
 
 export function isBskyRSSUrl(url: string): boolean {
-  return (
-    (url.startsWith('https://chapchap.app/') || isRelativeUrl(url)) &&
-    /\/rss\/?$/.test(url)
-  )
+  return (isBskyAppUrl(url) || isRelativeUrl(url)) && /\/rss\/?$/.test(url)
 }
 
 export function isExternalUrl(url: string): boolean {
-  const external = !isBskyAppUrl(url) && url.startsWith('http')
+  const external = !isBskyAppUrl(url) && /^https?:\/\//i.test(url)
   const rss = isBskyRSSUrl(url)
   return external || rss
+}
+
+export function isAppDownloadUrl(url: string): boolean {
+  if (url === '/download' || url.startsWith('/download?')) return true
+  try {
+    const parsed = new URL(url)
+    return (
+      parsed.origin === APP_BASE_ORIGIN &&
+      (parsed.pathname === '/download' || parsed.pathname === '/download/')
+    )
+  } catch {
+    return false
+  }
 }
 
 export function isBskyPostUrl(url: string): boolean {
@@ -234,13 +229,6 @@ export function getChatInviteCodeFromUrl(url: string): string | undefined {
 
 export function isBskyChatInviteUrl(url: string): boolean {
   return getChatInviteCodeFromUrl(url) !== undefined
-}
-
-export function isBskyDownloadUrl(url: string): boolean {
-  if (isExternalUrl(url)) {
-    return false
-  }
-  return url === '/download' || url.startsWith('/download?')
 }
 
 export function convertBskyAppUrlIfNeeded(url: string): string {
@@ -392,34 +380,23 @@ export function splitApexDomain(hostname: string): [string, string] {
 }
 
 export function createBskyAppAbsoluteUrl(path: string): string {
-  const sanitizedPath = path.replace(BSKY_APP_HOST, '').replace(/^\/+/, '')
-  return `${BSKY_APP_HOST.replace(/\/$/, '')}/${sanitizedPath}`
+  if (/^https?:\/\//i.test(path) && !isBskyAppUrl(path)) return path
+  return toBskyAppUrl(path)
 }
 
+/**
+ * ChapChap does not operate a redirect proxy. Open external web links directly
+ * instead of sending them to an unrelated app domain.
+ */
 export function createProxiedUrl(url: string): string {
-  let u
-  try {
-    u = new URL(url)
-  } catch {
-    return url
-  }
-
-  if (u?.protocol !== 'http:' && u?.protocol !== 'https:') {
-    return url
-  }
-
-  return `https://chapchap.app/redirect?u=${encodeURIComponent(url)}`
+  return url
 }
 
 export function isShortLink(url: string): boolean {
   try {
     const parsed = new URL(url)
     const parts = parsed.pathname.split('/').filter(Boolean)
-    return (
-      parsed.protocol === 'https:' &&
-      parsed.hostname === 'chapchap.app' &&
-      parts.length === 1
-    )
+    return isBskyAppUrl(url) && parts.length === 1
   } catch {
     return false
   }

@@ -125,6 +125,14 @@ export function AboutSettingsScreen({}: Props) {
             </SettingsList.ItemText>
           </SettingsList.LinkItem>
           <SettingsList.LinkItem
+            to="/support/community-guidelines"
+            label={_(msg`Community Guidelines`)}>
+            <SettingsList.ItemIcon icon={NewspaperIcon} />
+            <SettingsList.ItemText>
+              <Trans>Community Guidelines</Trans>
+            </SettingsList.ItemText>
+          </SettingsList.LinkItem>
+          <SettingsList.LinkItem
             to={STATUS_PAGE_URL}
             label={_(msg`Status Page`)}>
             <SettingsList.ItemIcon icon={GlobeIcon} />

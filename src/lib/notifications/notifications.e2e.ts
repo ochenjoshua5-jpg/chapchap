@@ -1,6 +1,6 @@
 import {useCallback} from 'react'
 
-import type {TemporaryPushClient} from './notifications'
+import type {PushTokenAccount} from './notifications'
 
 export function useNotificationsRegistration() {}
 
@@ -18,4 +18,4 @@ export async function decrementBadgeCount(_by: number) {}
 
 export async function resetBadgeCount() {}
 
-export async function unregisterPushToken(_clients: TemporaryPushClient[]) {}
+export async function unregisterPushToken(_accounts: PushTokenAccount[]) {}

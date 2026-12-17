@@ -1,5 +1,6 @@
 import {AtUri} from '@atproto/syntax'
 
+import {getAppUrl} from '#/env/common'
 import {isInvalidHandle} from '#/lib/strings/handles'
 import {type app} from '#/lexicons'
 
@@ -51,9 +52,9 @@ export function makeStarterPackLink(
   rkey?: string,
 ) {
   if (typeof starterPackOrName === 'string') {
-    return `https://chapchap.app/start/${starterPackOrName}/${rkey}`
+    return getAppUrl(`/start/${starterPackOrName}/${rkey}`)
   } else {
     const uriRkey = new AtUri(starterPackOrName.uri).rkey
-    return `https://chapchap.app/start/${starterPackOrName.creator.handle}/${uriRkey}`
+    return getAppUrl(`/start/${starterPackOrName.creator.handle}/${uriRkey}`)
   }
 }

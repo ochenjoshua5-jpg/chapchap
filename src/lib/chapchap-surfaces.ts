@@ -34,6 +34,16 @@ export type ChapchapSurface =
   | 'replySettings'
   /** Following-feed visibility controls this build does not honor. */
   | 'followingFeedPreferences'
+  /** Quote-post visibility preferences are unsupported in this build. */
+  | 'followingFeedQuotePosts'
+  /** Experimental saved-feed merging is unsupported in this build. */
+  | 'followingFeedMerge'
+  /** Search over posts is not implemented; people search remains available. */
+  | 'postSearch'
+  /** Account and thread mute actions have no local backend implementation. */
+  | 'muteActions'
+  /** Pinning, custom pronouns, and profile-link editing are not persisted here. */
+  | 'profileExtras'
 
 /** True while the app is limited to the core loop (the default). */
 export const CHAPCHAP_CORE_ONLY = CHAPCHAP_DEFERRED_FEATURES_OFF
@@ -54,6 +64,11 @@ const NOT_READY: ReadonlySet<ChapchapSurface> = new Set<ChapchapSurface>([
   'atmosphere',
   'replySettings',
   'followingFeedPreferences',
+  'followingFeedQuotePosts',
+  'followingFeedMerge',
+  'postSearch',
+  'muteActions',
+  'profileExtras',
 ])
 
 /**

@@ -16,7 +16,7 @@
  *
  * Run against a dev or preview deployment:
  *
- *   PW_BASE_URL=https://chapchap-web.vercel.app npx playwright test \
+ *   PW_BASE_URL=$EXPO_PUBLIC_APP_BASE_URL npx playwright test \
  *     --config e2e/playwright.config.ts signed-out.e2e.spec.ts
  */
 import {test, expect, type Page} from '@playwright/test'

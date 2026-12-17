@@ -1,5 +1,6 @@
 import {describe, expect, it} from '@jest/globals'
 
+import {APP_BASE_URL} from '#/env/common'
 import {
   createWidgetTopicUrl,
   parseWidgetExploreClick,
@@ -15,13 +16,13 @@ describe('createWidgetTopicUrl', () => {
         recId: '123',
       }),
     ).toBe(
-      'https://chapchap.app/profile/trending.bsky.app/feed/abc?ref_src=widget&ref_rank=2&ref_rec_id=123',
+      `${APP_BASE_URL}/profile/trending.bsky.app/feed/abc?ref_src=widget&ref_rank=2&ref_rec_id=123`,
     )
   })
 
   it('keeps an existing query and omits a missing recId', () => {
     expect(createWidgetTopicUrl('/search?q=bluesky', {rank: 1})).toBe(
-      'https://chapchap.app/search?q=bluesky&ref_src=widget&ref_rank=1',
+      `${APP_BASE_URL}/search?q=bluesky&ref_src=widget&ref_rank=1`,
     )
   })
 })

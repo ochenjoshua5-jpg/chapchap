@@ -1,5 +1,12 @@
 import {describe, expect, it} from '@jest/globals'
 
+import {APP_BASE_URL} from '../../../src/env/common'
+
+const appBase = new URL(APP_BASE_URL)
+const nonCanonicalProtocolAppOrigin = `${
+  appBase.protocol === 'https:' ? 'http:' : 'https:'
+}//${appBase.host}`
+
 import {
   getChatInviteCodeFromUrl,
   isPossiblyAUrl,
@@ -33,52 +40,26 @@ describe('linkRequiresWarning', () => {
     ['http://site.pages', 'http://site.pages.dev', true],
     ['http://site.pages.dev', 'site.pages', true],
     ['http://site.pages', 'site.pages.dev', true],
-    // this deployment's own domain is trusted, so its links need no warning
+    // Only this deployment's configured origin is trusted.
+    [`${APP_BASE_URL}/profile/bob.test/post/3kbeuduu7m22v`, 'my post', false],
+    [`${APP_BASE_URL}/`, 'chapchap', false],
     [
-      'http://chapchap.app/profile/bob.test/post/3kbeuduu7m22v',
-      'my post',
+      `${APP_BASE_URL}/profile/bob.test/post/3kbeuduu7m22v`,
+      `${APP_BASE_URL}/profile/bob.test/post/3kbeuduu7m22v`,
       false,
     ],
     [
-      'https://chapchap.app/profile/bob.test/post/3kbeuduu7m22v',
-      'my post',
-      false,
-    ],
-    ['http://chapchap.app/', 'chapchap', false],
-    ['https://chapchap.app/', 'chapchap', false],
-    [
-      'http://chapchap.app/profile/bob.test/post/3kbeuduu7m22v',
-      'http://chapchap.app/profile/bob.test/post/3kbeuduu7m22v',
-      false,
-    ],
-    [
-      'https://chapchap.app/profile/bob.test/post/3kbeuduu7m22v',
-      'http://chapchap.app/profile/bob.test/post/3kbeuduu7m22v',
-      false,
-    ],
-    [
-      'http://chapchap.app/',
-      'http://chapchap.app/profile/bob.test/post/3kbeuduu7m22v',
-      false,
-    ],
-    [
-      'https://chapchap.app/',
-      'http://chapchap.app/profile/bob.test/post/3kbeuduu7m22v',
+      `${APP_BASE_URL}/`,
+      `${APP_BASE_URL}/profile/bob.test/post/3kbeuduu7m22v`,
       false,
     ],
     // a trusted link whose text claims a different domain still warns
     [
-      'http://chapchap.app/profile/bob.test/post/3kbeuduu7m22v',
+      `${APP_BASE_URL}/profile/bob.test/post/3kbeuduu7m22v`,
       'https://google.com',
       true,
     ],
-    [
-      'https://chapchap.app/profile/bob.test/post/3kbeuduu7m22v',
-      'https://google.com',
-      true,
-    ],
-    ['http://chapchap.app/', 'https://google.com', true],
-    ['https://chapchap.app/', 'https://google.com', true],
+    [`${APP_BASE_URL}/`, 'https://google.com', true],
 
     // case insensitive
     ['https://Example.com', 'example.com', false],
@@ -87,10 +68,11 @@ describe('linkRequiresWarning', () => {
     // bad uri inputs, default to true
     ['', '', true],
     ['example.com', 'example.com', true],
+    ['/', 'Home', false],
     ['/profile', 'Username', false],
     ['#', 'Show More', false],
-    ['https://docs.chapchap.app', 'https://docs.chapchap.app', false],
-    ['https://chapchap.app/compose/intent?text=test', 'Compose a post', false],
+    ['https://docs.example.com', 'https://docs.example.com', false],
+    [`${APP_BASE_URL}/compose/intent?text=test`, 'Compose a post', false],
     // an external host is never treated as internal content
     ['https://bsky.app/compose/intent?text=test', 'Compose a post', true],
   ]
@@ -172,13 +154,12 @@ describe('isTrustedUrl', () => {
     ['/profile', true],
     ['/profile/', true],
     ['/profile/bob.test', true],
-    ['https://chapchap.app', true],
-    ['https://chapchap.app/', true],
-    ['https://chapchap.app/profile/bob.test', true],
-    ['https://www.chapchap.app', true],
-    ['https://www.chapchap.app/', true],
-    ['http://chapchap.app', true],
-    ['http://www.chapchap.app', true],
+    [APP_BASE_URL, true],
+    [`${APP_BASE_URL}/`, true],
+    [`${APP_BASE_URL}/profile/bob.test`, true],
+    [`https://www.${new URL(APP_BASE_URL).host}`, false],
+    [`https://www.${new URL(APP_BASE_URL).host}/`, false],
+    [`http://www.${new URL(APP_BASE_URL).host}`, false],
     ['https://google.com', false],
     ['https://docs.google.com', false],
     ['https://google.com/#', false],
@@ -198,31 +179,31 @@ describe('getChatInviteCodeFromUrl', () => {
   type Case = [string, string | undefined]
 
   const cases: Case[] = [
-    ['https://chapchap.app/chat/abcdefg', 'abcdefg'],
-    ['https://chapchap.app/chat/abcdefghij', 'abcdefghij'],
-    // http is not recognized as a chapchap.app url
-    ['http://chapchap.app/chat/abcdefg', undefined],
-    ['https://chapchap.app/chat/abcdefg?utm=foo', 'abcdefg'],
-    ['https://chapchap.app/chat/abcdefg#section', 'abcdefg'],
+    [`${APP_BASE_URL}/chat/abcdefg`, 'abcdefg'],
+    [`${APP_BASE_URL}/chat/abcdefghij`, 'abcdefghij'],
+    // The configured origin does not trust the same host with another scheme.
+    [`${nonCanonicalProtocolAppOrigin}/chat/abcdefg`, undefined],
+    [`${APP_BASE_URL}/chat/abcdefg?utm=foo`, 'abcdefg'],
+    [`${APP_BASE_URL}/chat/abcdefg#section`, 'abcdefg'],
     ['/chat/abcdefg', 'abcdefg'],
     ['/chat/abcdefg?utm=foo', 'abcdefg'],
     ['/chat/abcdefg#section', 'abcdefg'],
 
     // too short
-    ['https://chapchap.app/chat/abcdef', undefined],
+    [`${APP_BASE_URL}/chat/abcdef`, undefined],
     ['/chat/abcdef', undefined],
     // too long
-    ['https://chapchap.app/chat/abcdefghijk', undefined],
+    [`${APP_BASE_URL}/chat/abcdefghijk`, undefined],
     ['/chat/abcdefghijk', undefined],
     // invalid characters
-    ['https://chapchap.app/chat/abc-def', undefined],
+    [`${APP_BASE_URL}/chat/abc-def`, undefined],
     ['/chat/abc def', undefined],
     // trailing path
-    ['https://chapchap.app/chat/abcdefg/extra', undefined],
+    [`${APP_BASE_URL}/chat/abcdefg/extra`, undefined],
     ['/chat/abcdefg/extra', undefined],
     // wrong path
-    ['https://chapchap.app/profile/abcdefg', undefined],
-    ['https://chapchap.app/chat', undefined],
+    [`${APP_BASE_URL}/profile/abcdefg`, undefined],
+    [`${APP_BASE_URL}/chat`, undefined],
     // wrong host
     ['https://example.com/chat/abcdefg', undefined],
     // not a url, not a path

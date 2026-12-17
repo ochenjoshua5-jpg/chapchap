@@ -2,56 +2,50 @@ import {useState} from 'react'
 import {View} from 'react-native'
 import {Trans, useLingui} from '@lingui/react/macro'
 
-import {createServiceClient} from '#/lib/lexClient'
-import {cleanError, isNetworkError} from '#/lib/strings/errors'
-import {checkAndFormatResetCode} from '#/lib/strings/password'
+import {updatePassword} from '#/chapchap-engine/auth-client'
+import {isNetworkError} from '#/lib/strings/errors'
 import {logger} from '#/logger'
 import {useTheme} from '#/alf'
 import {AuthScreen, PrimaryButton} from '#/components/auth'
-import {TokenField} from '#/components/dialogs/EmailDialog/components/TokenField'
 import {PasswordField} from '#/components/forms/PasswordField'
 import * as TextField from '#/components/forms/TextField'
 import {Text} from '#/components/Typography'
 import {useAnalytics} from '#/analytics'
-import {com} from '#/lexicons'
 
-export const SetNewPasswordForm = ({
+export function SetNewPasswordForm({
   error,
-  serviceUrl,
+  recoveryToken,
   setError,
-  onPressBack: _onPressBack,
+  onRequestAnotherLink,
   onPasswordSet,
 }: {
   error: string
-  serviceUrl: string
-  setError: (v: string) => void
-  onPressBack: () => void
+  recoveryToken?: string
+  setError: (value: string) => void
+  onRequestAnotherLink: () => void
   onPasswordSet: () => void
-}) => {
+}) {
   const {t: l} = useLingui()
   const t = useTheme()
   const ax = useAnalytics()
 
-  const [isProcessing, setIsProcessing] = useState<boolean>(false)
-  const [resetCode, setResetCode] = useState<string>('')
-  const [password, setPassword] = useState<string>('')
+  const [isProcessing, setIsProcessing] = useState(false)
+  const [password, setPassword] = useState('')
 
   const onPressNext = async () => {
-    // Check that the code is correct. We do this again just incase the user enters the code after their pw and we
-    // don't get to call onBlur first
-    const formattedCode = checkAndFormatResetCode(resetCode)
-
-    if (!formattedCode) {
+    if (!recoveryToken) {
       setError(
-        l`You have entered an invalid code. It should look like XXXXX-XXXXX.`,
+        l`This password reset link is invalid or expired. Request a new one.`,
       )
       ax.metric('signin:passwordResetFailure', {})
       return
     }
-
-    // TODO Better password strength check
     if (!password) {
       setError(l`Please enter a password.`)
+      return
+    }
+    if (password.length < 8) {
+      setError(l`Use at least 8 characters.`)
       return
     }
 
@@ -59,56 +53,66 @@ export const SetNewPasswordForm = ({
     setIsProcessing(true)
 
     try {
-      /*
-       * Pre-auth request against a user-chosen host, so it goes through a
-       * one-off service client rather than a session-scoped one.
-       */
-      const client = createServiceClient(serviceUrl)
-      await client.call(com.atproto.server.resetPassword, {
-        token: formattedCode,
-        password,
-      })
-      onPasswordSet()
+      await updatePassword(recoveryToken, password)
       ax.metric('signin:passwordResetSuccess', {})
+      onPasswordSet()
     } catch (err) {
       logger.warn('Failed to set new password', {error: err})
       ax.metric('signin:passwordResetFailure', {})
       setIsProcessing(false)
       if (isNetworkError(err)) {
         setError(
-          l`Unable to contact your service. Please check your Internet connection.`,
+          l`Unable to contact ChapChap. Please check your Internet connection.`,
         )
+      } else if (
+        err instanceof Error &&
+        'code' in err &&
+        err.code === 'WeakPassword'
+      ) {
+        setError(err.message)
       } else {
-        setError(cleanError(err))
+        setError(
+          l`This password reset link is invalid or expired. Request a new one.`,
+        )
       }
     }
+  }
+
+  if (!recoveryToken) {
+    return (
+      <AuthScreen
+        testID="setNewPasswordForm"
+        centerContent
+        title={<Trans>Set new password</Trans>}
+        subtitle={
+          <Trans>
+            This password reset link is invalid or expired. Request a new one.
+          </Trans>
+        }>
+        {error ? (
+          <Text
+            accessibilityRole="alert"
+            style={[
+              {fontSize: 13, lineHeight: 18, color: t.palette.negative_500},
+            ]}>
+            {error}
+          </Text>
+        ) : null}
+        <PrimaryButton
+          testID="requestAnotherPasswordResetLinkButton"
+          label={l`Request another reset link`}
+          onPress={onRequestAnotherLink}>
+          <Trans>Request another reset link</Trans>
+        </PrimaryButton>
+      </AuthScreen>
+    )
   }
 
   return (
     <AuthScreen
       testID="setNewPasswordForm"
       title={<Trans>Set new password</Trans>}
-      subtitle={
-        <Trans>
-          You will receive an email with a "reset code." Enter that code here,
-          then enter your new password.
-        </Trans>
-      }>
-      <View>
-        <TextField.LabelText>
-          <Trans>Reset code</Trans>
-        </TextField.LabelText>
-        <View style={{marginTop: 8}}>
-          <TokenField
-            testID="resetCodeInput"
-            autoFocus={true}
-            editable={!isProcessing}
-            value={resetCode}
-            onChangeText={setResetCode}
-            onFocus={() => setError('')}
-          />
-        </View>
-      </View>
+      subtitle={<Trans>Enter a new password for your account.</Trans>}>
       <View>
         <TextField.LabelText>
           <Trans>New password</Trans>
@@ -140,11 +144,11 @@ export const SetNewPasswordForm = ({
       ) : null}
       <PrimaryButton
         testID="setNewPasswordNextButton"
-        label={l`Next`}
+        label={l`Update password`}
         loading={isProcessing}
         disabled={isProcessing}
         onPress={() => void onPressNext()}>
-        <Trans>Next</Trans>
+        <Trans>Update password</Trans>
       </PrimaryButton>
     </AuthScreen>
   )

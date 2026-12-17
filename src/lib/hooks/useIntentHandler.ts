@@ -4,6 +4,7 @@ import * as Linking from 'expo-linking'
 import * as WebBrowser from 'expo-web-browser'
 import {Referrer} from '@bsky.app/expo-bluesky-swiss-army'
 
+import {parsePasswordRecoveryUrl} from '#/chapchap-engine/auth-client'
 import {useOpenComposer} from '#/lib/hooks/useOpenComposer'
 import {parseLinkingUrl} from '#/lib/parseLinkingUrl'
 import {CHAT_INVITE_CODE_REGEX, parsePostAtUri} from '#/lib/strings/url-helpers'
@@ -22,7 +23,12 @@ import {
 } from '#/features/trendingWidget/links'
 import {useApplyPullRequestOTAUpdate} from './useOTAUpdates'
 
-type IntentType = 'compose' | 'verify-email' | 'age-assurance' | 'apply-ota'
+type IntentType =
+  | 'compose'
+  | 'verify-email'
+  | 'age-assurance'
+  | 'apply-ota'
+  | 'password-recovery'
 
 const VALID_IMAGE_REGEX = /^[\w.:\-_/]+\|\d+(\.\d+)?\|\d+(\.\d+)?$/
 
@@ -35,6 +41,7 @@ export function useIntentHandler() {
   const composeIntent = useComposeIntent()
   const verifyEmailIntent = useVerifyEmailIntent()
   const groupChatJoinIntent = useGroupChatJoinIntent()
+  const {requestPasswordRecovery} = useLoggedOutViewControls()
   const {currentAccount} = useSession()
   const {tryApplyUpdate} = useApplyPullRequestOTAUpdate()
 
@@ -45,15 +52,30 @@ export function useIntentHandler() {
         await WebBrowser.dismissBrowser().catch(() => {})
       }
 
+      const urlp = parseLinkingUrl(url)
+      const recoveryCallback = parsePasswordRecoveryUrl(url)
+      const hashParams = new URLSearchParams(urlp.hash.replace(/^#/, ''))
+      const hasAuthTokens = [
+        'access_token',
+        'refresh_token',
+        'provider_token',
+        'provider_refresh_token',
+      ].some(key => urlp.searchParams.has(key) || hashParams.has(key))
+      // Recovery credentials must never be forwarded to analytics in the
+      // referrer event's `to` or `referrer` fields.
+      const hasSensitiveCallback = recoveryCallback.isRecovery || hasAuthTokens
       const referrerInfo = await Referrer.getReferrerInfo()
-      if (referrerInfo && referrerInfo.hostname !== 'bsky.app') {
+      if (
+        referrerInfo &&
+        referrerInfo.hostname !== 'bsky.app' &&
+        !hasSensitiveCallback
+      ) {
         ax.metric('deepLink:referrerReceived', {
           to: url,
-          referrer: referrerInfo?.referrer,
-          hostname: referrerInfo?.hostname,
+          referrer: referrerInfo.referrer,
+          hostname: referrerInfo.hostname,
         })
       }
-      const urlp = parseLinkingUrl(url)
       const widgetTopicClick = parseWidgetTopicClick(urlp)
       if (widgetTopicClick) {
         ax.metric('trendingTopic:click', {
@@ -118,6 +140,16 @@ export function useIntentHandler() {
           tryApplyUpdate(channel, appVersion)
           return
         }
+        case 'password-recovery': {
+          const recovery = parsePasswordRecoveryUrl(url)
+          if (recovery.isRecovery) {
+            requestPasswordRecovery({
+              accessToken: recovery.accessToken,
+              hasLinkError: recovery.hasLinkError,
+            })
+          }
+          return
+        }
         default: {
           return
         }
@@ -148,6 +180,7 @@ export function useIntentHandler() {
     composeIntent,
     verifyEmailIntent,
     groupChatJoinIntent,
+    requestPasswordRecovery,
     currentAccount,
     tryApplyUpdate,
   ])

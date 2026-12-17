@@ -1,5 +1,6 @@
 import {AtUri} from '@atproto/syntax'
 
+import {getAppUrl} from '#/env/common'
 import type * as bsky from '#/types/bsky'
 
 export function createStarterPackLinkFromAndroidReferrer(
@@ -12,7 +13,8 @@ export function createStarterPackLinkFromAndroidReferrer(
     const utmSource = url.searchParams.get('utm_source')
 
     if (!utmContent) return null
-    if (utmSource !== 'bluesky') return null
+    // Keep accepting referrals emitted by earlier ChapChap builds.
+    if (utmSource !== 'chapchap' && utmSource !== 'bluesky') return null
 
     // This should be a string like `starterpack_haileyok.com_rkey`
     const contentParts = utmContent.split('_')
@@ -66,7 +68,7 @@ export function createStarterPackGooglePlayUri(
   rkey: string,
 ): string | null {
   if (!name || !rkey) return null
-  return `https://play.google.com/store/apps/details?id=ochenjoshua.company.chapchap&referrer=utm_source%3Dbluesky%26utm_medium%3Dstarterpack%26utm_content%3Dstarterpack_${name}_${rkey}`
+  return `https://play.google.com/store/apps/details?id=ochenjoshua.company.chapchap&referrer=utm_source%3Dchapchap%26utm_medium%3Dstarterpack%26utm_content%3Dstarterpack_${name}_${rkey}`
 }
 
 export function httpStarterPackUriToAtUri(httpUri?: string): string | null {
@@ -85,10 +87,10 @@ export function getStarterPackOgCard(
   rkey?: string,
 ) {
   if (typeof didOrStarterPack === 'string') {
-    return `https://chapchap.app/start/${didOrStarterPack}/${rkey}`
+    return getAppUrl(`/start/${didOrStarterPack}/${rkey}`)
   } else {
     const rkey = new AtUri(didOrStarterPack.uri).rkey
-    return `https://chapchap.app/start/${didOrStarterPack.creator.did}/${rkey}`
+    return getAppUrl(`/start/${didOrStarterPack.creator.did}/${rkey}`)
   }
 }
 

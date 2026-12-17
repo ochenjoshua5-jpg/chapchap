@@ -9,6 +9,7 @@ import {
   normalizeAccessCode,
 } from '#/lib/accessCode'
 import {assertSupabaseConfig} from '#/lib/supabaseConfig'
+import {isValidSchoolUsername, normalizeSchoolUsername} from '#/lib/username'
 import {NETWORK_DID} from './feeds'
 import {jsonResponse, markUserFacing} from './http'
 import {GUEST_HANDLE} from './guest'
@@ -142,6 +143,12 @@ export function describeAuthFailure(
     return {
       code: 'AccountExists',
       message: 'An account with this email already exists. Try signing in.',
+    }
+  }
+  if (has(/invalid school handle/)) {
+    return {
+      code: 'InvalidUsername',
+      message: 'Choose a valid username for your school.',
     }
   }
   if (
@@ -376,6 +383,18 @@ export function createAuthRouter(config: AuthConfig) {
               'A school handle, email and password are required',
             )
           }
+          const usernamePart =
+            typeof body.handle === 'string'
+              ? normalizeSchoolUsername(
+                  body.handle.slice(0, -school.handle_suffix.length),
+                )
+              : ''
+          if (!isValidSchoolUsername(usernamePart)) {
+            throw new AuthError(
+              'InvalidUsername',
+              'Choose a valid username for your school.',
+            )
+          }
           // The code is sent unchanged to the signup trigger; only the server checks it.
           const result = await request<AuthResult>('/auth/v1/signup', {
             method: 'POST',
@@ -385,10 +404,7 @@ export function createAuthRouter(config: AuthConfig) {
               data: {
                 chapchap_signup: 'v1',
                 chapchap_school_id: school.id,
-                chapchap_username: body.handle.slice(
-                  0,
-                  -school.handle_suffix.length,
-                ),
+                chapchap_username: usernamePart,
                 // Normalised once, at the wire boundary: the trigger compares
                 // against sha256(lowercase code).
                 chapchap_invite_code: normalizeAccessCode(

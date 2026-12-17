@@ -28,6 +28,7 @@ import {
 } from '@react-navigation/native'
 import {useQueryClient} from '@tanstack/react-query'
 
+import {getAppUrl} from '#/env/common'
 import {HITSLOP_10, HITSLOP_20} from '#/lib/constants'
 import {useNonReactiveCallback} from '#/lib/hooks/useNonReactiveCallback'
 import {useViewportZoomLock} from '#/lib/hooks/useViewportZoomLock'
@@ -537,7 +538,7 @@ export function SearchScreenShell({
   )
 
   const onShareSearch = useCallback(() => {
-    const url = new URL('https://chapchap.app')
+    const url = new URL(getAppUrl())
     url.pathname = '/search'
     if (query) url.searchParams.set('q', query)
     for (const [key, value] of Object.entries(definedFilterParams(filters))) {

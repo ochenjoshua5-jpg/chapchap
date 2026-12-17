@@ -14,7 +14,6 @@ import * as Dialog from '#/components/Dialog'
 import * as SegmentedControl from '#/components/forms/SegmentedControl'
 import * as TextField from '#/components/forms/TextField'
 import {Globe_Stroke2_Corner0_Rounded as Globe} from '#/components/icons/Globe'
-import {InlineLinkText} from '#/components/Link'
 import {Text} from '#/components/Typography'
 import {useAnalytics} from '#/analytics'
 
@@ -215,12 +214,7 @@ function DialogInner({
                 ChapChap is an open network where you can choose your hosting
                 provider. If you're a developer, you can host your own server.
               </Trans>
-            )}{' '}
-            <InlineLinkText
-              label={_(msg`Learn more about self hosting your PDS.`)}
-              to="https://chapchap.app/guides/self-hosting">
-              <Trans>Learn more.</Trans>
-            </InlineLinkText>
+            )}
           </Text>
         </View>
 

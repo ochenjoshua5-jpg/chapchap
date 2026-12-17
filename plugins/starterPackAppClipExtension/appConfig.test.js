@@ -3,6 +3,7 @@ const {IOSConfig} = require('expo/config-plugins')
 const createAppConfig = require('../../app.config')
 
 const originalBuildEnvironment = process.env.EXPO_PUBLIC_ENV
+const originalAppBaseUrl = process.env.EXPO_PUBLIC_APP_BASE_URL
 
 afterEach(() => {
   if (originalBuildEnvironment === undefined) {
@@ -10,6 +11,19 @@ afterEach(() => {
   } else {
     process.env.EXPO_PUBLIC_ENV = originalBuildEnvironment
   }
+  if (originalAppBaseUrl === undefined) {
+    delete process.env.EXPO_PUBLIC_APP_BASE_URL
+  } else {
+    process.env.EXPO_PUBLIC_APP_BASE_URL = originalAppBaseUrl
+  }
+})
+
+it('normalizes the configured app origin for the native app and App Clip', () => {
+  process.env.EXPO_PUBLIC_APP_BASE_URL = 'https://school.example/app/path'
+
+  const config = createAppConfig({name: 'ChapChap', slug: 'chapchap'}).expo
+
+  expect(config.ios.infoPlist.ChapChapAppBaseURL).toBe('https://school.example')
 })
 
 it.each([

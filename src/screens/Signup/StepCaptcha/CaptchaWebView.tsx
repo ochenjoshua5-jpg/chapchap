@@ -2,10 +2,12 @@ import {useRef} from 'react'
 import {WebView, type WebViewNavigation} from 'react-native-webview'
 import {type ShouldStartLoadRequest} from 'react-native-webview/lib/WebViewTypes'
 
+import {APP_BASE_URL} from '#/env/common'
 import {type CaptchaWebViewProps} from './CaptchaWebView.shared'
 
+const APP_REDIRECT_HOST = new URL(APP_BASE_URL).host
 const ALLOWED_HOSTS = [
-  'chapchap.app',
+  APP_REDIRECT_HOST,
   'js.hcaptcha.com',
   'newassets.hcaptcha.com',
   'api2.hcaptcha.com',
@@ -26,7 +28,7 @@ export function CaptchaWebView({
   onError,
   onBlockedLoad,
 }: CaptchaWebViewProps) {
-  const redirectHost = 'chapchap.app'
+  const redirectHost = APP_REDIRECT_HOST
 
   const wasSuccessful = useRef(false)
 

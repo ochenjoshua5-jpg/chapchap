@@ -10,26 +10,13 @@ import {AgeAssuranceAccountCard} from '#/components/ageAssurance/AgeAssuranceAcc
 import {isBotAccount} from '#/components/BotBadge'
 import {useDialogControl} from '#/components/Dialog'
 import {BirthDateSettingsDialog} from '#/components/dialogs/BirthDateSettings'
-import {
-  EmailDialogScreenID,
-  useEmailDialogControl,
-} from '#/components/dialogs/EmailDialog'
-import {At_Stroke2_Corner2_Rounded as AtIcon} from '#/components/icons/At'
 import {BirthdayCake_Stroke2_Corner2_Rounded as BirthdayCakeIcon} from '#/components/icons/BirthdayCake'
 import {Bot_Stroke2_Corner0_Rounded as RobotIcon} from '#/components/icons/Bot'
-import {Car_Stroke2_Corner2_Rounded as CarIcon} from '#/components/icons/Car'
 import {Envelope_Stroke2_Corner2_Rounded as EnvelopeIcon} from '#/components/icons/Envelope'
-import {Freeze_Stroke2_Corner2_Rounded as FreezeIcon} from '#/components/icons/Freeze'
-import {Lock_Stroke2_Corner2_Rounded as LockIcon} from '#/components/icons/Lock'
-import {PencilLine_Stroke2_Corner2_Rounded as PencilIcon} from '#/components/icons/Pencil'
 import {ShieldCheck_Stroke2_Corner0_Rounded as ShieldIcon} from '#/components/icons/Shield'
 import {Trash_Stroke2_Corner2_Rounded} from '#/components/icons/Trash'
 import * as Layout from '#/components/Layout'
-import {ChangeHandleDialog} from './components/ChangeHandleDialog'
-import {ChangePasswordDialog} from './components/ChangePasswordDialog'
-import {DeactivateAccountDialog} from './components/DeactivateAccountDialog'
-import {DeleteAccountDialog} from './components/DeleteAccountDialog'
-import {ExportCarDialog} from './components/ExportCarDialog'
+import {DeleteChapChapAccountDialog} from './components/DeleteChapChapAccountDialog'
 
 type Props = NativeStackScreenProps<CommonNavigatorParams, 'AccountSettings'>
 export function AccountSettingsScreen({}: Props) {
@@ -37,12 +24,7 @@ export function AccountSettingsScreen({}: Props) {
   const {t: l} = useLingui()
   const {currentAccount} = useSession()
   const {data: profile} = useProfileQuery({did: currentAccount?.did})
-  const emailDialogControl = useEmailDialogControl()
   const birthdayControl = useDialogControl()
-  const changeHandleControl = useDialogControl()
-  const changePasswordControl = useDialogControl()
-  const exportCarControl = useDialogControl()
-  const deactivateAccountControl = useDialogControl()
   const deleteAccountControl = useDialogControl()
 
   return (
@@ -79,66 +61,7 @@ export function AccountSettingsScreen({}: Props) {
               </>
             )}
           </SettingsList.Item>
-          {currentAccount && !currentAccount.emailConfirmed && (
-            <SettingsList.PressableItem
-              label={l`Verify your email`}
-              onPress={() =>
-                emailDialogControl.open({
-                  id: EmailDialogScreenID.Verify,
-                })
-              }
-              style={[
-                a.my_xs,
-                a.mx_lg,
-                a.rounded_md,
-                {backgroundColor: t.palette.primary_50},
-              ]}
-              hoverStyle={[{backgroundColor: t.palette.primary_100}]}
-              contentContainerStyle={[a.rounded_md, a.px_lg]}>
-              <SettingsList.ItemIcon
-                icon={ShieldIcon}
-                color={t.palette.primary_500}
-              />
-              <SettingsList.ItemText
-                style={[{color: t.palette.primary_500}, a.font_semi_bold]}>
-                <Trans>Verify your email</Trans>
-              </SettingsList.ItemText>
-              <SettingsList.Chevron color={t.palette.primary_500} />
-            </SettingsList.PressableItem>
-          )}
-          <SettingsList.PressableItem
-            label={l`Update email`}
-            onPress={() =>
-              emailDialogControl.open({
-                id: EmailDialogScreenID.Update,
-              })
-            }>
-            <SettingsList.ItemIcon icon={PencilIcon} />
-            <SettingsList.ItemText>
-              <Trans>Update email</Trans>
-            </SettingsList.ItemText>
-            <SettingsList.Chevron />
-          </SettingsList.PressableItem>
           <SettingsList.Divider />
-          <SettingsList.PressableItem
-            label={l`Password`}
-            onPress={() => changePasswordControl.open()}>
-            <SettingsList.ItemIcon icon={LockIcon} />
-            <SettingsList.ItemText>
-              <Trans>Password</Trans>
-            </SettingsList.ItemText>
-            <SettingsList.Chevron />
-          </SettingsList.PressableItem>
-          <SettingsList.PressableItem
-            label={l`Handle`}
-            accessibilityHint={l`Opens change handle dialog`}
-            onPress={() => changeHandleControl.open()}>
-            <SettingsList.ItemIcon icon={AtIcon} />
-            <SettingsList.ItemText>
-              <Trans>Handle</Trans>
-            </SettingsList.ItemText>
-            <SettingsList.Chevron />
-          </SettingsList.PressableItem>
           <SettingsList.Item>
             <SettingsList.ItemIcon icon={BirthdayCakeIcon} />
             <SettingsList.ItemText>
@@ -165,25 +88,6 @@ export function AccountSettingsScreen({}: Props) {
           </SettingsList.LinkItem>
           <SettingsList.Divider />
           <SettingsList.PressableItem
-            label={l`Export my data`}
-            onPress={() => exportCarControl.open()}>
-            <SettingsList.ItemIcon icon={CarIcon} />
-            <SettingsList.ItemText>
-              <Trans>Export my data</Trans>
-            </SettingsList.ItemText>
-            <SettingsList.Chevron />
-          </SettingsList.PressableItem>
-          <SettingsList.PressableItem
-            label={l`Deactivate account`}
-            onPress={() => deactivateAccountControl.open()}
-            destructive>
-            <SettingsList.ItemIcon icon={FreezeIcon} />
-            <SettingsList.ItemText>
-              <Trans>Deactivate account</Trans>
-            </SettingsList.ItemText>
-            <SettingsList.Chevron />
-          </SettingsList.PressableItem>
-          <SettingsList.PressableItem
             label={l`Delete account`}
             onPress={() => deleteAccountControl.open()}
             destructive>
@@ -196,14 +100,7 @@ export function AccountSettingsScreen({}: Props) {
         </SettingsList.Container>
       </Layout.Content>
       <BirthDateSettingsDialog control={birthdayControl} />
-      <ChangeHandleDialog control={changeHandleControl} />
-      <ChangePasswordDialog control={changePasswordControl} />
-      <ExportCarDialog control={exportCarControl} />
-      <DeactivateAccountDialog control={deactivateAccountControl} />
-      <DeleteAccountDialog
-        control={deleteAccountControl}
-        deactivateDialogControl={deactivateAccountControl}
-      />
+      <DeleteChapChapAccountDialog control={deleteAccountControl} />
     </Layout.Screen>
   )
 }

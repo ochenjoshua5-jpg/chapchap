@@ -30,16 +30,13 @@ describe('retired backend URL guard', () => {
   })
 
   it('restricts session backend hosts to the configured Supabase host and ChapChap', () => {
-    expect([...getAllowedBackendHosts()].sort()).toEqual([
-      'chapchap.app',
-      'test.supabase.co',
-    ])
+    expect([...getAllowedBackendHosts()].sort()).toEqual(['test.supabase.co'])
     expect(() =>
       assertAllowedSessionBackendUrl('https://test.supabase.co/rest/v1/posts'),
     ).not.toThrow()
     expect(() =>
       assertAllowedSessionBackendUrl('https://chapchap.app/xrpc/example'),
-    ).not.toThrow()
+    ).toThrow('Blocked non-ChapChap backend request')
     expect(() =>
       assertAllowedSessionBackendUrl('https://example.com/xrpc/example'),
     ).toThrow('Blocked non-ChapChap backend request')

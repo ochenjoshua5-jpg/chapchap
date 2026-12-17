@@ -3,6 +3,7 @@ import {
   type LinkingOptions,
 } from '@react-navigation/native'
 
+import {APP_BASE_URL} from '#/env/common'
 import {buildStateObject, getCurrentRoute} from '#/lib/routes/helpers'
 import {
   type RootNavigatorParams,
@@ -30,7 +31,7 @@ const NATIVE_LINK_ACTION_CONFIG = {
 export const LINKING = {
   // TODO figure out what we are going to use
   // note: `bluesky://` is what is used in app.config.js
-  prefixes: ['bsky://', 'bluesky://', 'https://chapchap.app'],
+  prefixes: ['chapchap://', 'bsky://', 'bluesky://', APP_BASE_URL],
 
   getPathFromState(state: State) {
     // find the current node in the navigation tree

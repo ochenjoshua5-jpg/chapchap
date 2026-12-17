@@ -2,47 +2,42 @@ import {useCallback, useEffect} from 'react'
 import {Platform} from 'react-native'
 import * as Notifications from 'expo-notifications'
 import {getBadgeCountAsync, setBadgeCountAsync} from 'expo-notifications'
-import {type Client} from '@atproto/lex'
 import BackgroundNotificationHandler from '@bsky.app/expo-background-notification-handler'
 import debounce from 'lodash.debounce'
 
 import {
-  NOTIF_SERVICE,
+  isChapChapServiceUrl,
   PUBLIC_APPVIEW_DID,
   PUBLIC_STAGING_APPVIEW_DID,
 } from '#/lib/constants'
+import {
+  registerChapChapPushToken,
+  unregisterChapChapPushToken,
+} from '#/chapchap-engine/auth-client'
 import {logger as notyLogger} from '#/lib/notifications/util'
 import {isNetworkError} from '#/lib/strings/errors'
-import {type SessionAccount, usePdsClient, useSession} from '#/state/session'
+import {type SessionAccount, useSession} from '#/state/session'
 import {useAgeAssurance} from '#/ageAssurance'
 import {useAnalytics} from '#/analytics'
 import {IS_DEV, IS_NATIVE} from '#/env'
 import {app} from '#/lexicons'
 
-/**
- * A resumed single-use account client paired with the account's service origin
- * and handle. Produced by `createTemporaryClientsAndResume` (session util) and
- * consumed by {@link unregisterPushToken}, which needs the service host to pick
- * the appview DID and the handle for a debug log line without reaching into the
- * session internals.
- */
-export type TemporaryPushClient = {
-  client: Client
+/** A saved ChapChap account and access token used only for token revocation. */
+export type PushTokenAccount = {
+  accessToken: string
   service: string
   handle: string
 }
 
 /**
  * @private
- * Registers the device's push notification token with the Bluesky server.
+ * Registers the device's push notification token with ChapChap's private RPC.
  */
 async function _registerPushToken({
-  client,
   currentAccount,
   token,
   extra = {},
 }: {
-  client: Client
   currentAccount: SessionAccount
   token: Notifications.DevicePushToken
   extra?: {
@@ -50,7 +45,14 @@ async function _registerPushToken({
   }
 }) {
   try {
-    const payload: app.bsky.notification.registerPush.$InputBody = {
+    if (
+      !currentAccount.accessJwt ||
+      !isChapChapServiceUrl(currentAccount.service)
+    ) {
+      return
+    }
+
+    const payload = {
       serviceDid: currentAccount.service?.includes('staging')
         ? PUBLIC_STAGING_APPVIEW_DID
         : PUBLIC_APPVIEW_DID,
@@ -62,9 +64,7 @@ async function _registerPushToken({
 
     notyLogger.debug(`registerPushToken: registering`, {...payload})
 
-    await client.call(app.bsky.notification.registerPush, payload, {
-      service: NOTIF_SERVICE,
-    })
+    await registerChapChapPushToken(currentAccount.accessJwt, payload)
 
     notyLogger.debug(`registerPushToken: success`)
   } catch (error) {
@@ -81,15 +81,14 @@ async function _registerPushToken({
 const _registerPushTokenDebounced = debounce(_registerPushToken, 100)
 
 /**
- * Hook to register the device's push notification token with the Bluesky. If
- * the user is not logged in, this will do nothing.
+ * Hook to register the device's push notification token with ChapChap. If
+ * the user is not logged in or is using a guest session, this does nothing.
  *
  * Use this instead of using `_registerPushToken` or
  * `_registerPushTokenDebounced` directly.
  */
 export function useRegisterPushToken() {
-  const client = usePdsClient()
-  const {currentAccount} = useSession()
+  const {currentAccount, isGuest} = useSession()
 
   return useCallback(
     ({
@@ -99,9 +98,15 @@ export function useRegisterPushToken() {
       token: Notifications.DevicePushToken
       isAgeRestricted: boolean
     }) => {
-      if (!currentAccount) return
+      if (
+        !currentAccount ||
+        isGuest ||
+        !currentAccount.accessJwt ||
+        !isChapChapServiceUrl(currentAccount.service)
+      ) {
+        return
+      }
       return _registerPushTokenDebounced({
-        client,
         currentAccount,
         token,
         extra: {
@@ -109,7 +114,7 @@ export function useRegisterPushToken() {
         },
       })
     },
-    [client, currentAccount],
+    [currentAccount, isGuest],
   )
 }
 
@@ -129,9 +134,9 @@ async function getPushToken() {
 }
 
 /**
- * Hook to get the device push token and register it with the Bluesky server.
+ * Hook to get the device push token and register it with ChapChap.
  * Should only be called after a user has logged-in, since registration is an
- * authed endpoint.
+ * authenticated RPC.
  *
  * N.B. A previous regression in `expo-notifications` caused
  * `addPushTokenListener` to not fire on Android after calling
@@ -188,14 +193,14 @@ export function useGetAndRegisterPushToken() {
 }
 
 /**
- * Hook to register the device's push notification token with the Bluesky
- * server, as well as listen for push token updates, should they occurr.
+ * Hook to register the device's push notification token with ChapChap, and
+ * listen for push token updates.
  *
  * Registered via the shell, which wraps the navigation stack, meaning if we
  * have a current account, this handling will be registered and ready to go.
  */
 export function useNotificationsRegistration() {
-  const {currentAccount} = useSession()
+  const {currentAccount, isGuest} = useSession()
   const registerPushToken = useRegisterPushToken()
   const getAndRegisterPushToken = useGetAndRegisterPushToken()
   const aa = useAgeAssurance()
@@ -205,7 +210,13 @@ export function useNotificationsRegistration() {
      * We want this to init right away _after_ we have a logged in user, and
      * _after_ we've loaded their age assurance state.
      */
-    if (!currentAccount) return
+    if (
+      !currentAccount ||
+      isGuest ||
+      !isChapChapServiceUrl(currentAccount.service)
+    ) {
+      return
+    }
 
     notyLogger.debug(`useNotificationsRegistration`)
 
@@ -217,7 +228,7 @@ export function useNotificationsRegistration() {
     getAndRegisterPushToken()
 
     /**
-     * Register the push token with the Bluesky server, whenever it changes.
+     * Register the push token with ChapChap whenever it changes.
      * This is also fired any time `getDevicePushTokenAsync` is called.
      *
      * Since this is registered immediately after `getAndRegisterPushToken`, it
@@ -240,7 +251,7 @@ export function useNotificationsRegistration() {
     return () => {
       subscription.remove()
     }
-  }, [currentAccount, getAndRegisterPushToken, registerPushToken, aa])
+  }, [currentAccount, isGuest, getAndRegisterPushToken, registerPushToken, aa])
 }
 
 /**
@@ -318,7 +329,7 @@ export function useRequestNotificationsPermission() {
          * Right after login, `currentAccount` in this scope will be undefined,
          * but calling `getPushToken` will result in `addPushTokenListener`
          * listeners being called, which will handle the registration with the
-         * Bluesky server.
+         * ChapChap RPC.
          */
         getPushToken()
       }
@@ -344,27 +355,21 @@ export async function resetBadgeCount() {
   await setBadgeCountAsync(0)
 }
 
-export async function unregisterPushToken(clients: TemporaryPushClient[]) {
-  if (!IS_NATIVE) return
+export async function unregisterPushToken(accounts: PushTokenAccount[]) {
+  if (!IS_NATIVE || accounts.length === 0) return
 
   try {
     const token = await getPushToken()
     if (token) {
-      for (const {client, service, handle} of clients) {
-        await client.call(
-          app.bsky.notification.unregisterPush,
-          {
-            serviceDid: service.includes('staging')
-              ? PUBLIC_STAGING_APPVIEW_DID
-              : PUBLIC_APPVIEW_DID,
-            platform: Platform.OS,
-            token: token.data,
-            appId: 'ochenjoshua.company.chapchap',
-          },
-          {
-            service: NOTIF_SERVICE,
-          },
-        )
+      for (const {accessToken, service, handle} of accounts) {
+        await unregisterChapChapPushToken(accessToken, {
+          serviceDid: service.includes('staging')
+            ? PUBLIC_STAGING_APPVIEW_DID
+            : PUBLIC_APPVIEW_DID,
+          platform: Platform.OS,
+          token: token.data,
+          appId: 'ochenjoshua.company.chapchap',
+        })
         notyLogger.debug(`Push token unregistered for ${handle}`)
       }
     } else {

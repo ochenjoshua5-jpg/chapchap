@@ -22,7 +22,7 @@ describe.each([
     url.searchParams.set('t', timestamp)
 
     expect(parseEmbedPlayerFromUrl(url.href)?.playerUri).toBe(
-      `https://chapchap.app/iframe/youtube.html?videoId=videoId&start=${seconds}`,
+      `https://www.youtube-nocookie.com/embed/videoId?start=${seconds}`,
     )
   })
 
@@ -33,10 +33,22 @@ describe.each([
       if (timestamp !== null) url.searchParams.set('t', timestamp)
 
       expect(parseEmbedPlayerFromUrl(url.href)?.playerUri).toBe(
-        'https://chapchap.app/iframe/youtube.html?videoId=videoId&start=0',
+        'https://www.youtube-nocookie.com/embed/videoId?start=0',
       )
     },
   )
+})
+
+describe('Tenor media URLs', () => {
+  it('keeps playback on Tenor media instead of the unowned app domain', () => {
+    const result = parseEmbedPlayerFromUrl(
+      'https://media.tenor.com/AAAACtest123/clouds.gif?hh=280&ww=498',
+    )
+
+    expect(result?.playerUri).toBe(
+      'https://media.tenor.com/AAAAMtest123/clouds.gif',
+    )
+  })
 })
 
 describe.each(['staging.freemix.fm', 'app.freemix.fm'])(

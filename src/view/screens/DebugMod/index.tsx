@@ -15,6 +15,9 @@ import {RichText} from '@bsky/sdk/richtext'
 import {msg} from '@lingui/core/macro'
 import {useLingui} from '@lingui/react'
 
+import {type UriString} from '@atproto/lex'
+
+import {getAppUrl} from '#/env/common'
 import {useGlobalLabelStrings} from '#/lib/moderation/useGlobalLabelStrings'
 import {
   type CommonNavigatorParams,
@@ -133,10 +136,9 @@ export const DebugModScreen = ({}: NativeStackScreenProps<
       }),
     })
     mockedProfile.did = did
-    mockedProfile.avatar = 'https://chapchap.app/about/images/favicon-32x32.png'
+    mockedProfile.avatar = getAppUrl('/favicon.png') as UriString
     // @ts-expect-error ProfileViewBasic is close enough -esb
-    mockedProfile.banner =
-      'https://chapchap.app/about/images/social-card-default-gradient.png'
+    mockedProfile.banner = getAppUrl('/apple-touch-icon.png')
     return mockedProfile
   }, [scenario, target, label, isSelfLabel, did, isFollowing, currentAccount])
 

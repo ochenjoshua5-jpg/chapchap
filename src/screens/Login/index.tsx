@@ -3,19 +3,23 @@ import {KeyboardAvoidingView} from 'react-native-keyboard-controller'
 import Animated, {FadeIn, LayoutAnimationConfig} from 'react-native-reanimated'
 import {useLingui} from '@lingui/react/macro'
 
+import {
+  parsePasswordRecoveryUrl,
+  removePasswordRecoveryUrlParams,
+} from '#/chapchap-engine/auth-client'
 import {CHAPCHAP_SERVICE} from '#/lib/constants'
 import {logger} from '#/logger'
 import {useServiceQuery} from '#/state/queries/service'
 import {type SessionAccount, useSession} from '#/state/session'
 import {useLoggedOutView} from '#/state/shell/logged-out'
 import {LoggedOutLayout} from '#/view/com/util/layouts/LoggedOutLayout'
-import {ForgotPasswordForm} from '#/screens/Login/ForgotPasswordForm'
 import {LoginForm} from '#/screens/Login/LoginForm'
 import {PasswordUpdatedForm} from '#/screens/Login/PasswordUpdatedForm'
 import {SetNewPasswordForm} from '#/screens/Login/SetNewPasswordForm'
 import {atoms as a, native} from '#/alf'
 import {ScreenTransition} from '#/components/ScreenTransition'
 import {useAnalytics} from '#/analytics'
+import {IS_WEB} from '#/env'
 import {ChooseAccountForm} from './ChooseAccountForm'
 import * as AuthLayout from './components/AuthLayout'
 import {AuthLayoutNavigationContext} from './components/AuthLayout/context'
@@ -23,7 +27,6 @@ import {AuthLayoutNavigationContext} from './components/AuthLayout/context'
 enum Forms {
   Login,
   ChooseAccount,
-  ForgotPassword,
   SetNewPassword,
   PasswordUpdated,
 }
@@ -31,7 +34,6 @@ enum Forms {
 const OrderedForms = [
   Forms.ChooseAccount,
   Forms.Login,
-  Forms.ForgotPassword,
   Forms.SetNewPassword,
   Forms.PasswordUpdated,
 ] as const
@@ -40,6 +42,8 @@ export const Login = ({
   onPressBack,
   onPressCreateAccount,
   initialMode = 'signin',
+  initialRecovery,
+  onRecoveryHandled,
 }: {
   onPressBack: () => void
   onPressCreateAccount: () => void
@@ -48,6 +52,8 @@ export const Login = ({
    * on its guest side ("Explore with school code" uses that).
    */
   initialMode?: 'signin' | 'signup' | 'guest'
+  initialRecovery?: {accessToken?: string; hasLinkError: boolean}
+  onRecoveryHandled?: () => void
 }) => {
   const {t: l} = useLingui()
   const failedAttemptCountRef = useRef(0)
@@ -60,18 +66,26 @@ export const Login = ({
   )
 
   const [error, setError] = useState('')
+  const [recoveryToken, setRecoveryToken] = useState(
+    initialRecovery?.accessToken,
+  )
   const [serviceUrl, setServiceUrl] = useState(
     requestedAccount?.service || CHAPCHAP_SERVICE,
   )
   const [initialHandle, setInitialHandle] = useState(
     requestedAccount?.handle || '',
   )
+  const [initialEmail, setInitialEmail] = useState(
+    requestedAccount?.email || '',
+  )
   const [currentForm, setCurrentForm] = useState<Forms>(
-    requestedAccount
-      ? Forms.Login
-      : accounts.length
-        ? Forms.ChooseAccount
-        : Forms.Login,
+    initialRecovery
+      ? Forms.SetNewPassword
+      : requestedAccount
+        ? Forms.Login
+        : accounts.length
+          ? Forms.ChooseAccount
+          : Forms.Login,
   )
   const [screenTransitionDirection, setScreenTransitionDirection] = useState<
     'Forward' | 'Backward'
@@ -94,6 +108,7 @@ export const Login = ({
       setServiceUrl(account.service)
     }
     setInitialHandle(account?.handle || '')
+    setInitialEmail(account?.email || '')
     gotoForm(Forms.Login)
   }
 
@@ -119,11 +134,6 @@ export const Login = ({
     }
   }, [serviceError, serviceUrl, l, ax])
 
-  const onPressForgotPassword = () => {
-    gotoForm(Forms.ForgotPassword)
-    ax.metric('signin:forgotPasswordPressed', {})
-  }
-
   const handlePressBack = () => {
     onPressBack()
     setScreenTransitionDirection('Backward')
@@ -131,6 +141,36 @@ export const Login = ({
       failedAttemptsCount: failedAttemptCountRef.current,
     })
   }
+
+  useEffect(() => {
+    const callback =
+      IS_WEB && typeof window !== 'undefined'
+        ? parsePasswordRecoveryUrl(window.location.href)
+        : initialRecovery
+          ? {
+              isRecovery: true,
+              accessToken: initialRecovery.accessToken,
+              hasLinkError: initialRecovery.hasLinkError,
+            }
+          : undefined
+    if (!callback?.isRecovery) return
+
+    setRecoveryToken(callback.accessToken)
+    setError(
+      callback.accessToken && !callback.hasLinkError
+        ? ''
+        : l`This password reset link is invalid or expired. Request a new one.`,
+    )
+    setCurrentForm(Forms.SetNewPassword)
+    if (IS_WEB && typeof window !== 'undefined') {
+      window.history.replaceState(
+        null,
+        '',
+        removePasswordRecoveryUrlParams(window.location.href),
+      )
+    }
+    onRecoveryHandled?.()
+  }, [l, initialRecovery, onRecoveryHandled])
 
   const onAttemptSuccess = () => {
     ax.metric('signin:success', {
@@ -187,12 +227,12 @@ export const Login = ({
           serviceUrl={serviceUrl}
           serviceDescription={serviceDescription}
           initialHandle={initialHandle}
+          initialEmail={initialEmail}
           setError={setError}
           onAttemptFailed={onAttemptFailed}
           onAttemptSuccess={onAttemptSuccess}
           setServiceUrl={setServiceUrl}
           onPressBack={goBack}
-          onPressForgotPassword={onPressForgotPassword}
           onPressRetryConnect={() => void refetchService()}
           onPressCreateAccount={onPressCreateAccount}
           onAuthModeChange={setLoginMode}
@@ -210,33 +250,24 @@ export const Login = ({
         />
       )
       break
-    case Forms.ForgotPassword:
-      title = l`Forgot Password`
-      description = l`Let's get your password reset!`
-      goBack = () => gotoForm(Forms.Login)
-      content = (
-        <ForgotPasswordForm
-          error={error}
-          serviceUrl={serviceUrl}
-          serviceDescription={serviceDescription}
-          setError={setError}
-          setServiceUrl={setServiceUrl}
-          onPressBack={goBack}
-          onEmailSent={() => gotoForm(Forms.SetNewPassword)}
-        />
-      )
-      break
     case Forms.SetNewPassword:
-      title = l`Forgot Password`
-      description = l`Let's get your password reset!`
-      goBack = () => gotoForm(Forms.ForgotPassword)
+      title = l`Set new password`
+      description = l`Choose a new password for your account.`
+      goBack = () => {
+        setRecoveryToken(undefined)
+        setLoginMode('reset')
+        gotoForm(Forms.Login)
+      }
       content = (
         <SetNewPasswordForm
           error={error}
-          serviceUrl={serviceUrl}
+          recoveryToken={recoveryToken}
           setError={setError}
-          onPressBack={goBack}
-          onPasswordSet={() => gotoForm(Forms.PasswordUpdated)}
+          onRequestAnotherLink={goBack}
+          onPasswordSet={() => {
+            setRecoveryToken(undefined)
+            gotoForm(Forms.PasswordUpdated)
+          }}
         />
       )
       break

@@ -1,5 +1,6 @@
 import {View} from 'react-native'
 
+import {getAppUrl} from '#/env/common'
 import {atoms as a} from '#/alf'
 import {RichText} from '#/components/RichText'
 import {Text} from '#/components/Typography'
@@ -38,13 +39,13 @@ export function Typography() {
       <RichText
         // TODO: This only supports already resolved facets.
         // Resolving them on read is bad anyway.
-        value={`This is rich text. It can have mentions like @bsky.app or links like https://chapchap.app`}
+        value={`This is rich text. It can have mentions like @learner.school.ug or links like ${getAppUrl('/')}`}
       />
       <RichText
         selectable
         // TODO: This only supports already resolved facets.
         // Resolving them on read is bad anyway.
-        value={`This is rich text. It can have mentions like @bsky.app or links like https://chapchap.app`}
+        value={`This is rich text. It can have mentions like @learner.school.ug or links like ${getAppUrl('/')}`}
         style={[a.text_xl]}
       />
     </View>

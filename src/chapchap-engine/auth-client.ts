@@ -440,12 +440,155 @@ export async function getSession(
  * the account exists, and neither should this screen — that would turn the form
  * into an account oracle.
  */
-export async function requestPasswordReset(email: string): Promise<void> {
-  await request('/auth/v1/recover', {
+export async function requestPasswordReset(
+  email: string,
+  redirectTo?: string,
+): Promise<void> {
+  const query = redirectTo
+    ? `?${new URLSearchParams({redirect_to: redirectTo})}`
+    : ''
+  await request(`/auth/v1/recover${query}`, {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({email}),
   })
+}
+
+export type ChapChapPushTokenParams = {
+  token: string
+  platform: string
+  appId: string
+  serviceDid: string
+  ageRestricted?: boolean
+}
+
+/** Register a device token in the authenticated user's private Supabase row. */
+export async function registerChapChapPushToken(
+  accessToken: string,
+  params: ChapChapPushTokenParams,
+): Promise<void> {
+  await request(
+    '/rest/v1/rpc/chapchap_register_push_token',
+    {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        p_token: params.token,
+        p_platform: params.platform,
+        p_app_id: params.appId,
+        p_service_did: params.serviceDid,
+        p_age_restricted: params.ageRestricted ?? false,
+      }),
+    },
+    accessToken,
+  )
+}
+
+/** Revoke a device token before logging out or removing its account. */
+export async function unregisterChapChapPushToken(
+  accessToken: string,
+  params: Omit<ChapChapPushTokenParams, 'ageRestricted'>,
+): Promise<void> {
+  await request(
+    '/rest/v1/rpc/chapchap_unregister_push_token',
+    {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        p_token: params.token,
+        p_platform: params.platform,
+        p_app_id: params.appId,
+        p_service_did: params.serviceDid,
+      }),
+    },
+    accessToken,
+  )
+}
+
+/** Read Supabase's recovery callback values from the URL query or fragment. */
+export function parsePasswordRecoveryUrl(href: string): {
+  isRecovery: boolean
+  accessToken?: string
+  hasLinkError: boolean
+} {
+  const url = new URL(href)
+  const hash = new URLSearchParams(url.hash.replace(/^#/, ''))
+  const type = hash.get('type') ?? url.searchParams.get('type')
+  const accessToken =
+    hash.get('access_token') ??
+    url.searchParams.get('access_token') ??
+    undefined
+  const error = hash.get('error') ?? url.searchParams.get('error')
+  const errorCode = hash.get('error_code') ?? url.searchParams.get('error_code')
+  const errorDescription =
+    hash.get('error_description') ?? url.searchParams.get('error_description')
+  const hasLinkError = Boolean(error || errorCode || errorDescription)
+  return {
+    isRecovery:
+      type === 'recovery' ||
+      (hasLinkError &&
+        /access_denied|expired|invalid|otp/i.test(
+          `${error} ${errorCode} ${errorDescription}`,
+        )),
+    accessToken,
+    hasLinkError,
+  }
+}
+
+/** Remove recovery credentials and callback status from a URL after use. */
+export function removePasswordRecoveryUrlParams(href: string): string {
+  const url = new URL(href)
+  const recoveryKeys = [
+    'access_token',
+    'refresh_token',
+    'expires_in',
+    'expires_at',
+    'token_type',
+    'provider_token',
+    'provider_refresh_token',
+    'type',
+    'error',
+    'error_code',
+    'error_description',
+  ]
+  for (const key of recoveryKeys) {
+    url.searchParams.delete(key)
+  }
+  const hashParams = new URLSearchParams(url.hash.replace(/^#/, ''))
+  for (const key of recoveryKeys) {
+    hashParams.delete(key)
+  }
+  const remainingHash = hashParams.toString()
+  url.hash = remainingHash ? `#${remainingHash}` : ''
+  return `${url.pathname}${url.search}${url.hash}`
+}
+
+/** Set a new password using Supabase's one-time recovery access token. */
+export async function updatePassword(
+  accessToken: string,
+  password: string,
+): Promise<void> {
+  await request(
+    '/auth/v1/user',
+    {
+      method: 'PUT',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({password}),
+    },
+    accessToken,
+  )
+}
+
+export async function deleteMyAccount(accessToken: string): Promise<void> {
+  await request(
+    '/rest/v1/rpc/chapchap_delete_my_account',
+    {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: '{}',
+    },
+    accessToken,
+  )
 }
 
 export async function signOut(accessToken: string): Promise<void> {

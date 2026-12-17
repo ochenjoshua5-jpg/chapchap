@@ -100,6 +100,7 @@ describe('App Clip orientations', () => {
       NSAppClipRequestEphemeralUserNotification: false,
       NSAppClipRequestLocationConfirmation: false,
     })
+    expect(clip.ChapChapAppBaseURL).toBe(parent.ChapChapAppBaseURL)
   })
 
   it.each([

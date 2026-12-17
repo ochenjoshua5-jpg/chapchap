@@ -1,5 +1,6 @@
 import {afterEach, beforeEach, expect, jest, test} from '@jest/globals'
 
+import {APP_BASE_URL} from '#/env/common'
 import {type LinkResolvers, resolveLink} from '#/lib/api/resolve'
 import {type ComposerImage, type ImageMeta} from '#/state/gallery'
 
@@ -222,9 +223,9 @@ test.each(['https://images.example/photo.jpg', 'not a URL'])(
 )
 
 test.each([
-  'https://chapchap.app',
-  'https://CHAPCHAP.APP/profile/example.test',
-  'https://www.chapchap.app/profile/example.test',
+  APP_BASE_URL,
+  `${APP_BASE_URL}/profile/example.test`,
+  `${new URL(APP_BASE_URL).protocol}//${new URL(APP_BASE_URL).host.toUpperCase()}/profile/example.test`,
 ])(
   'first-party metadata for %s does not call the external resolver',
   async uri => {

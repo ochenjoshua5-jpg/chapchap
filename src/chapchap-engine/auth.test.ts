@@ -103,6 +103,25 @@ describe('Supabase auth router', () => {
         body: body ? JSON.stringify(body) : undefined,
         headers: token ? {authorization: `Bearer ${token}`} : {},
       })
+    const invalidUsername = await call('com.atproto.server.createAccount', {
+      handle: 'qa_audit.naalyass.ug',
+      email: 'qa_audit@example.test',
+      password: 'pass',
+      inviteCode: 'valid',
+    })
+    expect(invalidUsername.status).toBe(400)
+    await expect(invalidUsername.json()).resolves.toMatchObject({
+      error: 'InvalidUsername',
+      message: 'Choose a valid username for your school.',
+    })
+    const validHyphenated = await call('com.atproto.server.createAccount', {
+      handle: 'qa-audit.naalyass.ug',
+      email: 'qa-audit@example.test',
+      password: 'pass',
+      inviteCode: 'valid',
+    })
+    expect(validHyphenated.ok).toBe(true)
+
     const bad = await call('com.atproto.server.createAccount', {
       handle: 'alice.naalyass.ug',
       email: 'alice@example.test',
@@ -396,6 +415,24 @@ describe('describeAuthFailure', () => {
     expect(duplicateEmail.code).toBe('AccountExists')
     expect(duplicateUsername.code).toBe('UsernameTaken')
     expect(duplicateUsername.message).not.toContain('email already exists')
+  })
+
+  it('classifies invalid school handles as username errors before access-code errors', () => {
+    expect(
+      describeAuthFailure(400, {
+        code: 'P0001',
+        message: 'Invalid school handle',
+      }),
+    ).toEqual({
+      code: 'InvalidUsername',
+      message: 'Choose a valid username for your school.',
+    })
+    expect(
+      describeAuthFailure(400, {
+        code: 'P0001',
+        message: 'Invalid school or access code',
+      }).code,
+    ).toBe('InvalidAccessCode')
   })
 
   it('maps the code-guessing lockout to its own line', () => {

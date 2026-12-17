@@ -1,9 +1,10 @@
 import {Fragment, useCallback} from 'react'
-import {Linking, View} from 'react-native'
+import {View} from 'react-native'
 import {LABELS} from '@bsky/sdk/moderation'
 import {plural} from '@lingui/core/macro'
 import {Trans, useLingui} from '@lingui/react/macro'
 
+import {getAppUrl} from '#/env/common'
 import {UNREAD_NOTIFICATION_CAP} from '#/lib/constants'
 import {getLabelingServiceTitle, isAppLabeler} from '#/lib/moderation'
 import {
@@ -463,16 +464,11 @@ export function ModerationScreenInner({
                 <View style={[a.pb_lg, a.px_lg]}>
                   <Text>
                     <Trans>
-                      Adult content can only be enabled via the Web at{' '}
+                      Adult content can only be enabled via the web app at{' '}
                       <InlineLinkText
-                        label={l`The Bluesky web application`}
-                        to=""
-                        onPress={evt => {
-                          evt.preventDefault()
-                          void Linking.openURL('https://chapchap.app/')
-                          return false
-                        }}>
-                        bsky.app
+                        label={l`Open ChapChap content settings`}
+                        to={getAppUrl('/settings/content-and-media')}>
+                        ChapChap
                       </InlineLinkText>
                       .
                     </Trans>

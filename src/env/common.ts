@@ -2,6 +2,61 @@ import {type DidString} from '@atproto/syntax'
 
 import packageJson from '#/../package.json'
 
+const DEFAULT_APP_BASE_URL = 'https://chapchapapp.vercel.app'
+const CONTACT_EMAIL_PLACEHOLDER = 'CONTACT_EMAIL_NOT_CONFIGURED'
+
+/**
+ * Canonical web origin used for user-facing links and share URLs. Set
+ * EXPO_PUBLIC_APP_BASE_URL when deploying the app under a different domain.
+ */
+export const APP_BASE_URL = normalizeAppBaseUrl(
+  process.env.EXPO_PUBLIC_APP_BASE_URL,
+)
+
+/**
+ * Public contact address shown in the draft legal pages and support screen.
+ * Until the school configures EXPO_PUBLIC_CONTACT_EMAIL, the app displays an
+ * explicit placeholder rather than inventing contact details.
+ */
+const configuredContactEmail = process.env.EXPO_PUBLIC_CONTACT_EMAIL?.trim()
+export const CONTACT_EMAIL = configuredContactEmail || CONTACT_EMAIL_PLACEHOLDER
+export const CONTACT_EMAIL_IS_PLACEHOLDER = isPlaceholderContactEmail(
+  configuredContactEmail,
+)
+
+/** Build an absolute link to an app route using the configured base URL. */
+export function getAppUrl(path = '/') {
+  // Keep caller input on this origin, even if it accidentally contains a URL.
+  const route = `/${path.replace(/^\/+/, '')}`
+  return new URL(route, `${APP_BASE_URL}/`).toString()
+}
+
+/**
+ * Resolve the deployment origin safely. A bad/empty client setting falls back
+ * to the known default instead of producing malformed share links.
+ */
+export function normalizeAppBaseUrl(value?: string): string {
+  if (!value?.trim()) return DEFAULT_APP_BASE_URL
+  try {
+    const parsed = new URL(value.trim())
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return DEFAULT_APP_BASE_URL
+    }
+    if (parsed.username || parsed.password) return DEFAULT_APP_BASE_URL
+    return parsed.origin
+  } catch {
+    return DEFAULT_APP_BASE_URL
+  }
+}
+
+/** Treat common example/config strings as unconfigured contact placeholders. */
+export function isPlaceholderContactEmail(value?: string): boolean {
+  return (
+    !value?.trim() ||
+    /(?:placeholder|replace|example\.(?:com|net|org))/i.test(value)
+  )
+}
+
 /**
  * The semver version of the app, as defined in `package.json.`
  *

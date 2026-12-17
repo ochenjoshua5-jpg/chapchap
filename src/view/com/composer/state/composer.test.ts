@@ -1,3 +1,4 @@
+import {APP_BASE_URL} from '#/env/common'
 import {composerReducer, createComposerState} from './composer'
 
 jest.mock('#/state/gallery', () => ({
@@ -83,7 +84,7 @@ describe('createComposerState', () => {
 
     expect(state.thread.posts[0].embed.quote).toEqual({
       type: 'link',
-      uri: 'https://chapchap.app/profile/did:plc:alice/post/3kquote',
+      uri: `${APP_BASE_URL}/profile/did:plc:alice/post/3kquote`,
     })
   })
 
@@ -97,7 +98,7 @@ describe('createComposerState', () => {
     })
 
     expect(state.thread.posts[0].embed.quote?.uri).toBe(
-      'https://chapchap.app/profile/did:plc:alice/post/3kquote',
+      `${APP_BASE_URL}/profile/did:plc:alice/post/3kquote`,
     )
   })
 })

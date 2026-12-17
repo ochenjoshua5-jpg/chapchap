@@ -1,5 +1,6 @@
-import {type TemporaryPushClient} from '#/lib/notifications/notifications'
 import * as persisted from '#/state/persisted'
+import {GUEST_HANDLE, isChapChapServiceUrl} from '#/lib/constants'
+import {type PushTokenAccount} from '#/lib/notifications/notifications'
 import {type SessionAccount} from './types'
 
 export {isSessionExpired, isSignupQueued} from './session-data'
@@ -10,26 +11,27 @@ export function readLastActiveAccount() {
 }
 
 /**
- * Resume a single-use session per stored account, for the push-token revocation
- * sent just before logout.
- *
- * The sessions carry no lifecycle hooks - no `onUpdated`, no `onDeleted` - so a
- * rotation one of them performs can neither persist over nor race the live
- * session's tokens. That isolation is load-bearing: each exists only long enough
- * to authenticate one `unregisterPush` call.
- *
- * PDS routing is left to the session rather than pinned from the stored
- * `pdsUrl`, because `resume` refreshes (and fills in a missing didDoc from
- * `getSession`) before the client issues anything, so the request already goes
- * to the didDoc PDS.
- *
- * `resume` rejects only when a session is definitively dead; a transient network
- * failure resolves with the stored tokens, which are the same ones the old agent
- * path would have sent. Definitively dead sessions drop out of the settled list.
+ * Capture valid ChapChap access tokens before logout so the device token can be
+ * revoked without resuming or rotating the account's refresh token. Guest and
+ * non-ChapChap sessions have no row in the ChapChap push-token table.
  */
-export async function createTemporaryClientsAndResume(
-  _accounts: SessionAccount[],
-): Promise<TemporaryPushClient[]> {
-  // Push-token revocation is not implemented in the ChapChap Supabase backend.
-  return []
+export function getPushTokenAccounts(
+  accounts: SessionAccount[],
+): PushTokenAccount[] {
+  return accounts.flatMap(account => {
+    if (
+      !account.accessJwt ||
+      account.handle === GUEST_HANDLE ||
+      !isChapChapServiceUrl(account.service)
+    ) {
+      return []
+    }
+    return [
+      {
+        accessToken: account.accessJwt,
+        service: account.service,
+        handle: account.handle,
+      },
+    ]
+  })
 }

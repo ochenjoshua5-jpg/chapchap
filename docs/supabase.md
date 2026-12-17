@@ -85,7 +85,7 @@ It checks, in this order:
 | **Allow anonymous sign-ins** | **on** | "Continue as guest" creates an anonymous Supabase session (`009_chapchap_guest_access.sql`). With it off, guests get `Anonymous sign-ins are disabled` |
 | **Allow new users to sign up** | on | required for both of the above |
 | **Site URL** | `https://chapchapapp.vercel.app` | only used for redirects, which the native app does not use |
-| **Redirect URLs** | `https://chapchapapp.vercel.app/**`, `chapchap://**`, `http://localhost:8081/**` | password-reset links open the app; without a match the link 404s |
+| **Redirect URLs** | `https://chapchapapp.vercel.app/**`, `https://chapchap-web.vercel.app/**`, `chapchap:///intent/password-recovery`, `http://localhost:8081/**` | web reset returns to the app origin that requested it; native reset uses the explicit ChapChap intent callback |
 | **JWT expiry** | 3600 s (default) | the client refreshes on launch and on 401 |
 | **Refresh token rotation** | on | every refresh issues a new refresh token; the smoke test asserts the access token changes |
 

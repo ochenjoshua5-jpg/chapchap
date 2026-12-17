@@ -36,6 +36,7 @@ import {useWebScrollRestoration} from '#/lib/hooks/useWebScrollRestoration'
 import {moderationPushDestination} from '#/lib/notifications/moderation'
 import {useCallOnce} from '#/lib/once'
 import {getCurrentRoute, getTabState, TabState} from '#/lib/routes/helpers'
+import {ALLOW_LOGGED_OUT_ROUTE} from '#/lib/routes/permissions'
 import {getNavigationActionFromPath, LINKING} from '#/lib/routes/linking'
 import {
   getCommonNavigationAction,
@@ -455,22 +456,28 @@ function commonScreens(Stack: typeof Flat, unreadCountLabel?: string) {
       <Stack.Screen
         name="Support"
         getComponent={() => SupportScreen}
-        options={{title: title(msg`Support`)}}
+        options={{title: title(msg`Support`), ...ALLOW_LOGGED_OUT_ROUTE}}
       />
       <Stack.Screen
         name="PrivacyPolicy"
         getComponent={() => PrivacyPolicyScreen}
-        options={{title: title(msg`Privacy Policy`)}}
+        options={{title: title(msg`Privacy Policy`), ...ALLOW_LOGGED_OUT_ROUTE}}
       />
       <Stack.Screen
         name="TermsOfService"
         getComponent={() => TermsOfServiceScreen}
-        options={{title: title(msg`Terms of Service`)}}
+        options={{
+          title: title(msg`Terms of Service`),
+          ...ALLOW_LOGGED_OUT_ROUTE,
+        }}
       />
       <Stack.Screen
         name="CommunityGuidelines"
         getComponent={() => CommunityGuidelinesScreen}
-        options={{title: title(msg`Community Guidelines`)}}
+        options={{
+          title: title(msg`Community Guidelines`),
+          ...ALLOW_LOGGED_OUT_ROUTE,
+        }}
       />
       <Stack.Screen
         name="CopyrightPolicy"
