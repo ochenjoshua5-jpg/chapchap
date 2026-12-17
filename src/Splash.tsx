@@ -231,6 +231,7 @@ export function Splash(props: React.PropsWithChildren<Props>) {
           <Image
             source={require('../assets/chapchap/mark.png')}
             accessibilityLabel="ChapChap"
+            accessibilityHint="ChapChap app logo"
             accessibilityIgnoresInvertColors
             contentFit="contain"
             style={{width: 1000, height: 1000 * (295 / 327)}}

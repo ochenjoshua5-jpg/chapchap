@@ -12,19 +12,37 @@ import {
 import {type Client} from '@atproto/lex'
 import {type SessionData} from '@atproto/lex-password-session'
 
+import {openGuestAccountSheet} from '#/lib/guestAccountSheet'
+import {clearPersistedQueryStorage} from '#/lib/persisted-query-storage'
 import * as persisted from '#/state/persisted'
+import {
+  type SessionApiContext,
+  type SessionStateContext,
+} from '#/state/session/types'
+import {useOnboardingDispatch} from '#/state/shell/onboarding'
 import {useCloseAllActiveElements} from '#/state/util'
 import {useGlobalDialogsControlContext} from '#/components/dialogs/Context'
+import {
+  clearAgeAssuranceServerDataForAll,
+  clearAgeAssuranceServerDataForDid,
+} from '#/ageAssurance/data'
 import {AnalyticsContext, useAnalyticsBase, utils} from '#/analytics'
-import {IS_WEB} from '#/env'
 import {GUEST_HANDLE} from '#/chapchap-engine/guest'
 import {SessionTokenError} from '#/chapchap-engine/http'
-import {openGuestAccountSheet} from '#/lib/guestAccountSheet'
+import {IS_WEB} from '#/env'
 import {com} from '#/lexicons'
 import {emitSessionDropped} from '../events'
 import {getPublicAppviewClient} from './clients'
 import {createSessionBundleAndCreateAccount} from './create-account'
 import {pickExpiryRescueCandidate} from './expiry-rescue'
+import {
+  addSessionDebugLog,
+  getBundleId,
+  redactAccount,
+  redactPersistedSession,
+  redactSessionData,
+  redactState,
+} from './logging'
 import {type Action, getInitialState, reducer, type State} from './reducer'
 import {
   type AtpSessionEvent,
@@ -37,27 +55,9 @@ import {
   type SessionBundle,
   sessionDataToSessionAccount,
 } from './session-core'
-export {isSignupQueued} from './session-data'
-import {
-  addSessionDebugLog,
-  getBundleId,
-  redactAccount,
-  redactPersistedSession,
-  redactSessionData,
-  redactState,
-} from './logging'
-export type {SessionAccount} from '#/state/session/types'
 
-import {clearPersistedQueryStorage} from '#/lib/persisted-query-storage'
-import {
-  type SessionApiContext,
-  type SessionStateContext,
-} from '#/state/session/types'
-import {useOnboardingDispatch} from '#/state/shell/onboarding'
-import {
-  clearAgeAssuranceServerDataForAll,
-  clearAgeAssuranceServerDataForDid,
-} from '#/ageAssurance/data'
+export type {SessionAccount} from '#/state/session/types'
+export {isSignupQueued} from './session-data'
 
 const StateContext = createContext<SessionStateContext>({
   accounts: [],

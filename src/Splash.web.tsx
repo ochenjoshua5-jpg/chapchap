@@ -84,6 +84,7 @@ export function Splash({
           <Image
             source={require('../assets/chapchap/mark.png')}
             accessibilityLabel="ChapChap"
+            accessibilityHint="ChapChap app logo"
             accessibilityIgnoresInvertColors
             contentFit="contain"
             style={[a.relative, {width: size, height: size * ratio, top: -50}]}
