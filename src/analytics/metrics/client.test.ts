@@ -109,7 +109,7 @@ describe('MetricsClient', () => {
     expect(fetchRequests[0].body.events).toHaveLength(6)
   })
 
-  it('retries failed events once on 500 response', async () => {
+  it('retries failed events after backoff on a 500 response', async () => {
     let requestCount = 0
 
     fetchMock.mockImplementation(async (_url, options: {body: string}) => {
@@ -139,9 +139,13 @@ describe('MetricsClient', () => {
     expect(requestCount).toBe(1)
     expect(fetchRequests).toHaveLength(0)
 
-    // Simulate app coming to foreground to trigger retry
+    // Foregrounding does not bypass the retry backoff.
     appStateCallback('active')
     await jest.advanceTimersByTimeAsync(0)
+    expect(requestCount).toBe(1)
+
+    // The first retry window is 30 seconds after the failed request.
+    await jest.advanceTimersByTimeAsync(30_000)
 
     expect(requestCount).toBe(2)
     expect(fetchRequests).toHaveLength(1)
@@ -149,12 +153,58 @@ describe('MetricsClient', () => {
     expect(fetchRequests[0].body.events[0].event).toBe('click')
   })
 
-  it('does not retry more than once', async () => {
+  it('serializes flushes and bounds events queued during a slow request', async () => {
+    let resolveFirst!: (response: {ok: boolean; status: number}) => void
+    fetchMock.mockImplementationOnce(async (_url, options: {body: string}) => {
+      fetchRequests.push({body: JSON.parse(options.body)})
+      return await new Promise<{ok: boolean; status: number}>(resolve => {
+        resolveFirst = resolve
+      })
+    })
+
+    const client = new MetricsClient<TestEvents>()
+    client.maxBatchSize = 2
+    client.track('click', {button: 'in-flight'})
+    client.flush()
+
+    client.track('click', {button: 'oldest-pending'})
+    client.track('click', {button: 'newer-pending'})
+    client.track('click', {button: 'newest-pending'})
+    client.flush()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    resolveFirst({ok: true, status: 200})
+    await jest.advanceTimersByTimeAsync(0)
+
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(fetchRequests[1].body.events.map(event => event.payload)).toEqual([
+      {button: 'newer-pending'},
+      {button: 'newest-pending'},
+    ])
+  })
+
+  it('does not retry permanent client errors', async () => {
+    fetchMock.mockImplementation(async () => ({
+      ok: false,
+      status: 400,
+      text: async () => 'Invalid event payload',
+    }))
+
+    const client = new MetricsClient<TestEvents>()
+    client.track('click', {button: 'bad-payload'})
+
+    await jest.advanceTimersByTimeAsync(10_000)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    await jest.advanceTimersByTimeAsync(60_000)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('retains failed metrics and retries only after bounded backoff', async () => {
     let requestCount = 0
 
     fetchMock.mockImplementation(async () => {
       requestCount++
-      // Always fail with network-like error
       return {
         ok: false,
         status: 500,
@@ -165,22 +215,33 @@ describe('MetricsClient', () => {
     const client = new MetricsClient<TestEvents>()
     client.track('click', {button: 'submit'})
 
-    // First flush fails
     await jest.advanceTimersByTimeAsync(10_000)
-
     expect(requestCount).toBe(1)
 
-    // Retry also fails
     appStateCallback('active')
     await jest.advanceTimersByTimeAsync(0)
+    expect(requestCount).toBe(1)
 
+    // First backoff is 30 seconds, so the interval retries at t=40s.
+    await jest.advanceTimersByTimeAsync(30_000)
     expect(requestCount).toBe(2)
 
-    // Another foreground event should not retry again (events are dropped)
     appStateCallback('active')
     await jest.advanceTimersByTimeAsync(0)
+    expect(requestCount).toBe(2)
 
-    expect(requestCount).toBe(2) // No additional requests
+    fetchMock.mockImplementation(async (_url, options: {body: string}) => {
+      requestCount++
+      const body = JSON.parse(options.body)
+      fetchRequests.push({body})
+      return {ok: true, status: 200}
+    })
+    // The next bounded interval is 60 seconds; the original event is retained.
+    await jest.advanceTimersByTimeAsync(60_000)
+    expect(requestCount).toBe(3)
+    expect(fetchRequests.at(-1)?.body.events).toEqual([
+      expect.objectContaining({event: 'click'}),
+    ])
   })
 
   it('backs off instead of retrying every flush when the endpoint is unreachable', async () => {
@@ -243,8 +304,8 @@ describe('MetricsClient', () => {
       return Promise.resolve({ok: true, status: 200})
     })
 
-    appStateCallback('active')
-    await jest.advanceTimersByTimeAsync(0)
+    // A retry waits for the initial 30-second backoff to expire.
+    await jest.advanceTimersByTimeAsync(30_000)
 
     // The oldest event was dropped rather than buffered indefinitely.
     expect(retried).toHaveLength(5)
@@ -286,7 +347,7 @@ describe('MetricsClient', () => {
     },
   )
 
-  it('flushes background duration even after an inactive flush', () => {
+  it('flushes background duration even after an inactive flush', async () => {
     const client = new MetricsClient<TestEvents>()
     client.track('view', {screen: 'discover'})
     onAppStateChange(state => {
@@ -300,11 +361,11 @@ describe('MetricsClient', () => {
     })
 
     appStateCallback('inactive')
-    jest.runAllTicks()
+    await jest.advanceTimersByTimeAsync(0)
     expect(fetchRequests).toHaveLength(1)
 
     appStateCallback('background')
-    jest.runAllTicks()
+    await jest.advanceTimersByTimeAsync(0)
     expect(fetchRequests).toHaveLength(2)
     expect(fetchRequests[1].body.events).toEqual([
       expect.objectContaining({event: 'atmosphere:tab:duration'}),
@@ -349,6 +410,68 @@ describe('MetricsClient', () => {
       expect(fetchMock).not.toHaveBeenCalled()
       client.flush()
       expect(sendBeacon).toHaveBeenCalledTimes(1)
+    } finally {
+      if (descriptor) {
+        Object.defineProperty(globalThis, 'navigator', descriptor)
+      } else {
+        Reflect.deleteProperty(globalThis, 'navigator')
+      }
+    }
+  })
+
+  it('falls back to fetch when sendBeacon throws', async () => {
+    jest.replaceProperty(env, 'IS_WEB', true)
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+    const sendBeacon = jest.fn<boolean, [string, Blob]>(() => {
+      throw new Error('Beacon unavailable')
+    })
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      value: {sendBeacon},
+    })
+
+    try {
+      const client = new MetricsClient<TestEvents>()
+      client.track('view', {screen: 'discover'})
+
+      appStateCallback('background')
+      await jest.advanceTimersByTimeAsync(0)
+
+      expect(sendBeacon).toHaveBeenCalledTimes(1)
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      expect(fetchRequests[0].body.events).toEqual([
+        expect.objectContaining({event: 'view'}),
+      ])
+    } finally {
+      if (descriptor) {
+        Object.defineProperty(globalThis, 'navigator', descriptor)
+      } else {
+        Reflect.deleteProperty(globalThis, 'navigator')
+      }
+    }
+  })
+
+  it('falls back to fetch when sendBeacon refuses the batch', async () => {
+    jest.replaceProperty(env, 'IS_WEB', true)
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+    const sendBeacon = jest.fn<boolean, [string, Blob]>(() => false)
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      value: {sendBeacon},
+    })
+
+    try {
+      const client = new MetricsClient<TestEvents>()
+      client.track('view', {screen: 'discover'})
+
+      appStateCallback('background')
+      await jest.advanceTimersByTimeAsync(0)
+
+      expect(sendBeacon).toHaveBeenCalledTimes(1)
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      expect(fetchRequests[0].body.events).toEqual([
+        expect.objectContaining({event: 'view'}),
+      ])
     } finally {
       if (descriptor) {
         Object.defineProperty(globalThis, 'navigator', descriptor)

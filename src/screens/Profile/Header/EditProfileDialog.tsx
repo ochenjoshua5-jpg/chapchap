@@ -50,6 +50,13 @@ import {type app} from '#/lexicons'
 import {PRONOUN_SUGGESTIONS, PronounsDialog} from './PronounsDialog'
 import {describePronounsChange} from './pronounSuggestions'
 
+/** Synchronous save state shared with the dialog's dismissal handlers. */
+type ProfileSaveControl = {
+  isSaving: boolean
+  canCancel: boolean
+  cancel?: () => void
+}
+
 export function EditProfileDialog({
   profile,
   control,
@@ -62,14 +69,32 @@ export function EditProfileDialog({
   const {_} = useLingui()
   const cancelControl = Dialog.useDialogControl()
   const [dirty, setDirty] = useState(false)
+  const profileSaveControlRef = useRef<ProfileSaveControl>({
+    isSaving: false,
+    canCancel: false,
+  })
 
   const onPressCancel = useCallback(() => {
+    const save = profileSaveControlRef.current
+    if (save.isSaving) {
+      if (save.canCancel) save.cancel?.()
+      return
+    }
     if (dirty) {
       cancelControl.open()
     } else {
       control.close()
     }
   }, [dirty, control, cancelControl])
+
+  const onConfirmDiscard = useCallback(() => {
+    const save = profileSaveControlRef.current
+    if (save.isSaving) {
+      if (save.canCancel) save.cancel?.()
+      return
+    }
+    control.close()
+  }, [control])
 
   return (
     <Dialog.Outer
@@ -79,13 +104,7 @@ export function EditProfileDialog({
         fullHeight: true,
       }}
       webOptions={{
-        onBackgroundPress: () => {
-          if (dirty) {
-            cancelControl.open()
-          } else {
-            control.close()
-          }
-        },
+        onBackgroundPress: onPressCancel,
       }}
       testID="editProfileModal">
       <DialogInner
@@ -93,13 +112,14 @@ export function EditProfileDialog({
         onUpdate={onUpdate}
         setDirty={setDirty}
         onPressCancel={onPressCancel}
+        profileSaveControlRef={profileSaveControlRef}
       />
 
       <Prompt.Basic
         control={cancelControl}
         title={_(msg`Discard changes?`)}
         description={_(msg`Are you sure you want to discard your changes?`)}
-        onConfirm={() => control.close()}
+        onConfirm={onConfirmDiscard}
         confirmButtonCta={_(msg`Discard`)}
         confirmButtonColor="negative"
       />
@@ -112,11 +132,13 @@ function DialogInner({
   onUpdate,
   setDirty,
   onPressCancel,
+  profileSaveControlRef,
 }: {
   profile: app.bsky.actor.defs.ProfileViewDetailed
   onUpdate?: () => void
   setDirty: (dirty: boolean) => void
   onPressCancel: () => void
+  profileSaveControlRef: {current: ProfileSaveControl}
 }) {
   const {_, i18n} = useLingui()
   const t = useTheme()
@@ -133,6 +155,7 @@ function DialogInner({
     mutateAsync: updateProfileMutation,
     error: updateProfileError,
     isError: isUpdateProfileError,
+    reset: resetUpdateProfileMutation,
   } = useProfileUpdateMutation()
   /*
    * Covers the whole save, not just the profile mutation: links are written
@@ -141,6 +164,25 @@ function DialogInner({
    */
   const [isSaving, setIsSaving] = useState(false)
   const isSavingRef = useRef(false)
+  const profileUploadAbortControllerRef = useRef<AbortController | undefined>(
+    undefined,
+  )
+  const [uploadStage, setUploadStage] = useState('')
+  const [canCancelProfileSave, setCanCancelProfileSave] = useState(false)
+  const canCancelProfileSaveRef = useRef(false)
+  const setCanCancelProfileSaveSafely = useCallback(
+    (canCancel: boolean) => {
+      canCancelProfileSaveRef.current = canCancel
+      profileSaveControlRef.current.canCancel = canCancel
+      setCanCancelProfileSave(canCancel)
+    },
+    [profileSaveControlRef],
+  )
+  const cancelProfileSaveUpload = useCallback(() => {
+    if (!canCancelProfileSaveRef.current) return
+    setCanCancelProfileSaveSafely(false)
+    profileUploadAbortControllerRef.current?.abort()
+  }, [setCanCancelProfileSaveSafely])
   const [imageError, setImageError] = useState('')
   const initialDisplayName = profile.displayName || ''
   const [displayName, setDisplayName] = useState(initialDisplayName)
@@ -244,26 +286,45 @@ function DialogInner({
   const onPressSave = useCallback(async () => {
     if (isSavingRef.current) return
     isSavingRef.current = true
+    profileSaveControlRef.current.isSaving = true
+    profileSaveControlRef.current.cancel = cancelProfileSaveUpload
     setIsSaving(true)
+    setCanCancelProfileSaveSafely(false)
+    setUploadStage('')
     setImageError('')
+    const uploadAbortController = new AbortController()
+    profileUploadAbortControllerRef.current = uploadAbortController
+    let written: Awaited<ReturnType<typeof writeProfileLinks>> | undefined
     try {
       const nextLinks = linksDirty ? editedLinks : undefined
-      // the profile can only point at link records that already exist
-      const written = nextLinks
-        ? await writeProfileLinks(profile.did, nextLinks, storedLinks ?? [])
-        : undefined
       await updateProfileMutation({
         profile,
         updates: {
           displayName: displayName.trimEnd(),
           description: description.trimEnd(),
           ...(pronouns !== initialPronouns && {pronouns: pronouns.trim()}),
-          ...(written && {
-            links: written.refs.length ? written.refs : undefined,
-          }),
         },
+        prepareUpdates: nextLinks
+          ? async () => {
+              // Create link records only after cancellable image uploads finish.
+              const linkWrites = await writeProfileLinks(
+                profile.did,
+                nextLinks,
+                storedLinks ?? [],
+              )
+              written = linkWrites
+              return {
+                links: linkWrites.refs.length ? linkWrites.refs : undefined,
+              }
+            }
+          : undefined,
         newUserAvatar,
         newUserBanner,
+        signal: uploadAbortController.signal,
+        onStateChange: (stage, canCancel) => {
+          setUploadStage(stage)
+          setCanCancelProfileSaveSafely(!!canCancel)
+        },
       })
       const pronounsChange = describePronounsChange(
         initialPronouns,
@@ -274,24 +335,53 @@ function DialogInner({
         ax.metric('profile:pronouns:save', pronounsChange)
       }
       if (nextLinks && written) {
+        const linkWrites = written
         logProfileLinkChanges(
           ax,
           storedLinks ?? [],
-          nextLinks.map((link, i) => ({...link, uri: written.refs[i].uri})),
+          nextLinks.map((link, i) => ({
+            ...link,
+            uri: linkWrites.refs[i].uri,
+          })),
         )
-        setOwnProfileLinksCache(profile.did, nextLinks, written.refs)
-        await written.deleteRemoved()
+        setOwnProfileLinksCache(profile.did, nextLinks, linkWrites.refs)
+        await linkWrites.deleteRemoved()
       }
       control.close(() => onUpdate?.())
       Toast.show(_(msg({message: 'Profile updated', context: 'toast'})))
     } catch (e: any) {
-      logger.error('Failed to update user profile', {message: String(e)})
+      if (written) {
+        try {
+          await written.cleanupUnreferenced()
+        } catch (cleanupError) {
+          logger.error('Failed to clean up profile link records', {
+            safeMessage: cleanupError,
+          })
+        }
+      }
+      if (uploadAbortController.signal.aborted) {
+        resetUpdateProfileMutation()
+        setImageError(
+          _(msg`Image upload cancelled. Your profile was not saved.`),
+        )
+      } else {
+        logger.error('Failed to update user profile', {message: String(e)})
+      }
       // left set on success, so Save stays off while the dialog closes
       isSavingRef.current = false
       setIsSaving(false)
+    } finally {
+      if (profileUploadAbortControllerRef.current === uploadAbortController) {
+        profileUploadAbortControllerRef.current = undefined
+      }
+      setCanCancelProfileSaveSafely(false)
+      profileSaveControlRef.current.isSaving = false
+      profileSaveControlRef.current.cancel = undefined
+      setUploadStage('')
     }
   }, [
     updateProfileMutation,
+    resetUpdateProfileMutation,
     profile,
     onUpdate,
     control,
@@ -302,6 +392,9 @@ function DialogInner({
     newUserAvatar,
     newUserBanner,
     setImageError,
+    setCanCancelProfileSaveSafely,
+    cancelProfileSaveUpload,
+    profileSaveControlRef,
     _,
     i18n,
     editedLinks,
@@ -324,19 +417,24 @@ function DialogInner({
   const cancelButton = useCallback(
     () => (
       <Button
-        label={_(msg`Cancel`)}
-        onPress={onPressCancel}
+        label={_(canCancelProfileSave ? msg`Cancel upload` : msg`Cancel`)}
+        onPress={canCancelProfileSave ? cancelProfileSaveUpload : onPressCancel}
+        disabled={isSaving && !canCancelProfileSave}
         size="small"
         color="primary"
         variant="ghost"
         style={[a.rounded_full]}
         testID="editProfileCancelBtn">
         <ButtonText style={[a.text_md]}>
-          <Trans>Cancel</Trans>
+          {canCancelProfileSave ? (
+            <Trans>Cancel upload</Trans>
+          ) : (
+            <Trans>Cancel</Trans>
+          )}
         </ButtonText>
       </Button>
     ),
-    [onPressCancel, _],
+    [onPressCancel, _, canCancelProfileSave, isSaving, cancelProfileSaveUpload],
   )
 
   const saveButton = useCallback(
@@ -353,7 +451,7 @@ function DialogInner({
         style={[a.rounded_full]}
         testID="editProfileSaveBtn">
         <ButtonText style={[a.text_md, !dirty && t.atoms.text_contrast_low]}>
-          <Trans>Save</Trans>
+          {isSaving ? uploadStage || _(msg`Saving...`) : <Trans>Save</Trans>}
         </ButtonText>
         {isSaving && <ButtonIcon icon={Loader} />}
       </Button>
@@ -364,6 +462,7 @@ function DialogInner({
       dirty,
       onPressSave,
       isSaving,
+      uploadStage,
       displayNameTooLong,
       descriptionTooLong,
     ],
@@ -383,7 +482,11 @@ function DialogInner({
         </Dialog.Header>
       }>
       <View style={[a.relative]}>
-        <UserBanner banner={userBanner} onSelectNewBanner={onSelectNewBanner} />
+        <UserBanner
+          banner={userBanner}
+          onSelectNewBanner={onSelectNewBanner}
+          onImageError={setImageError}
+        />
         <View
           style={[
             a.absolute,
@@ -401,6 +504,7 @@ function DialogInner({
             size={80}
             avatar={userAvatar}
             onSelectNewAvatar={onSelectNewAvatar}
+            onImageError={setImageError}
           />
         </View>
       </View>

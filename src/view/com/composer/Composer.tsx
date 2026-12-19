@@ -297,6 +297,15 @@ export const ComposePost = ({
   const navigation = useNavigation<NavigationProp>()
 
   const [isPublishing, setIsPublishing] = useState(false)
+  const [canCancelPublish, setCanCancelPublish] = useState(false)
+  const canCancelPublishRef = useRef(false)
+  const setCanCancelPublishSafely = useCallback((canCancel: boolean) => {
+    canCancelPublishRef.current = canCancel
+    setCanCancelPublish(canCancel)
+  }, [])
+  const publishAbortControllerRef = useRef<AbortController | undefined>(
+    undefined,
+  )
   const [publishingStage, setPublishingStage] = useState('')
   const [error, setError] = useState('')
 
@@ -940,6 +949,14 @@ export const ComposePost = ({
   )
 
   const onPressCancel = useCallback(() => {
+    if (isPublishing) {
+      if (canCancelPublishRef.current) {
+        setPublishingStage(l`Cancelling...`)
+        setCanCancelPublishSafely(false)
+        publishAbortControllerRef.current?.abort()
+      }
+      return
+    }
     if (isSavingDraft) {
       return
     }
@@ -975,7 +992,10 @@ export const ComposePost = ({
       onClose()
     }
   }, [
+    isPublishing,
+    setCanCancelPublishSafely,
     isSavingDraft,
+    l,
     thread,
     composerState.draftId,
     composerState.isDirty,
@@ -1106,9 +1126,22 @@ export const ComposePost = ({
 
     const {type: emptyType, filteredThread} = getFilteredThread()
 
-    if (
-      filteredThread.posts.some(post => containsObscenity(post.richtext.text))
-    ) {
+    let hasObscenity = false
+    try {
+      hasObscenity = filteredThread.posts.some(post =>
+        containsObscenity(post.richtext.text),
+      )
+    } catch (error) {
+      /*
+       * This browser-side matcher is only an early warning. If a bundled
+       * matcher fails, leave the authoritative blocked-word trigger to
+       * decide whether the post is accepted rather than blocking every post.
+       */
+      logger.error(error instanceof Error ? error : String(error), {
+        message: 'Composer: obscenity check failed; continuing to server',
+      })
+    }
+    if (hasObscenity) {
       setError(l`Please remove offensive language`)
       return
     }
@@ -1133,6 +1166,9 @@ export const ComposePost = ({
     skipEmptyConfirmedRef.current = false
     setError('')
     setIsPublishing(true)
+    setCanCancelPublishSafely(true)
+    const publishAbortController = new AbortController()
+    publishAbortControllerRef.current = publishAbortController
 
     let postUri: string | undefined
     let postSuccessData: OnPostSuccessData
@@ -1142,13 +1178,20 @@ export const ComposePost = ({
         await apilib.post(queryClient, {
           thread: filteredThread,
           replyTo: replyTo?.uri,
-          onStateChange: setPublishingStage,
+          onStateChange: (stage, canCancel) => {
+            setPublishingStage(stage)
+            if (typeof canCancel === 'boolean') {
+              setCanCancelPublishSafely(canCancel)
+            }
+          },
+          signal: publishAbortController.signal,
           langs: currentLanguages,
           appviewClient: client,
           chatClient,
           pdsClient,
         })
       ).uris[0]
+      setCanCancelPublishSafely(false)
 
       // Fire published event for every video that made it into the post.
       // The status guard upstream ensures each video.telemetry is present and
@@ -1209,6 +1252,15 @@ export const ComposePost = ({
         })
       }
     } catch (e) {
+      if (publishAbortController.signal.aborted) {
+        logger.info('Composer: publishing cancelled by user')
+        setError(l`Post publishing was cancelled. Your post was not sent.`)
+        setPublishingStage('')
+        setCanCancelPublishSafely(false)
+        setIsPublishing(false)
+        return
+      }
+
       logger.error(e instanceof Error ? e : String(e), {
         message: `Composer: create post failed`,
         hasImages: filteredThread.posts.some(
@@ -1233,6 +1285,10 @@ export const ComposePost = ({
       setIsPublishing(false)
       return
     } finally {
+      setCanCancelPublishSafely(false)
+      if (publishAbortControllerRef.current === publishAbortController) {
+        publishAbortControllerRef.current = undefined
+      }
       if (postUri) {
         let index = 0
         for (let post of filteredThread.posts) {
@@ -1369,17 +1425,31 @@ export const ComposePost = ({
     emptyPostsPromptControl,
     getFilteredThread,
     linkQueries,
+    setCanCancelPublishSafely,
   ])
+
+  const onPressPublishSafely = useCallback(async () => {
+    try {
+      await onPressPublish()
+    } catch (error) {
+      logger.error(error instanceof Error ? error : String(error), {
+        message: 'Composer: publish flow failed',
+      })
+      setError(l`We couldn't publish your post. Please try again.`)
+      setCanCancelPublishSafely(false)
+      setIsPublishing(false)
+    }
+  }, [l, onPressPublish, setCanCancelPublishSafely])
 
   const handleConfirmSkipEmpty = () => {
     skipEmptyConfirmedRef.current = true
-    void onPressPublish()
+    void onPressPublishSafely()
   }
 
   // Preserves the referential identity passed to each post item.
   // Avoids re-rendering all posts on each keystroke.
   const onComposerPostPublish = useNonReactiveCallback(() => {
-    void onPressPublish()
+    void onPressPublishSafely()
   })
 
   useEffect(() => {
@@ -1401,10 +1471,10 @@ export const ComposePost = ({
         setPublishOnUpload(false)
       } else if (uploadingVideos === 0) {
         setPublishOnUpload(false)
-        void onPressPublish()
+        void onPressPublishSafely()
       }
     }
-  }, [thread.posts, onPressPublish, publishOnUpload])
+  }, [thread.posts, onPressPublishSafely, publishOnUpload])
 
   // TODO: It might make more sense to display this error per-post.
   // Right now we're just displaying the first one.
@@ -1560,12 +1630,13 @@ export const ComposePost = ({
             isReply={!!replyTo}
             isPublishQueued={publishOnUpload}
             isPublishing={isPublishing}
+            canCancelPublish={canCancelPublish}
             isSavingDraft={isSavingDraft}
             isThread={thread.posts.length > 1}
             publishingStage={publishingStage}
             topBarAnimatedStyle={topBarAnimatedStyle}
             onCancel={onPressCancel}
-            onPublish={() => void onPressPublish()}
+            onPublish={() => void onPressPublishSafely()}
             onSelectDraft={draft => void handleSelectDraft(draft)}
             onSaveDraft={saveCurrentDraft}
             onDiscard={handleClearComposer}
@@ -1916,6 +1987,7 @@ function ComposerTopBar({
   isReply,
   isPublishQueued,
   isPublishing,
+  canCancelPublish,
   isSavingDraft,
   isThread,
   publishingStage,
@@ -1933,6 +2005,7 @@ function ComposerTopBar({
   children,
 }: {
   isPublishing: boolean
+  canCancelPublish: boolean
   isSavingDraft: boolean
   publishingStage: string
   canPost: boolean
@@ -1965,7 +2038,7 @@ function ComposerTopBar({
           IS_LIQUID_GLASS ? [a.px_lg, a.pt_lg, a.pb_md] : [a.p_sm],
         ]}>
         <Button
-          label={l`Cancel`}
+          label={isPublishing ? l`Cancel publishing` : l`Cancel`}
           variant="ghost"
           color="primary"
           shape="default"
@@ -1973,10 +2046,18 @@ function ComposerTopBar({
           style={[{paddingLeft: 7, paddingRight: 7}]}
           hoverStyle={[a.bg_transparent, {opacity: 0.5}]}
           onPress={onCancel}
-          disabled={isSavingDraft}
-          accessibilityHint={l`Closes post composer and discards post draft`}>
+          disabled={isSavingDraft || (isPublishing && !canCancelPublish)}
+          accessibilityHint={
+            isPublishing
+              ? l`Cancels publishing`
+              : l`Closes post composer and discards post draft`
+          }>
           <ButtonText style={[a.text_md]} maxFontSizeMultiplier={2}>
-            <Trans>Cancel</Trans>
+            {isPublishing ? (
+              <Trans>Cancel publishing</Trans>
+            ) : (
+              <Trans>Cancel</Trans>
+            )}
           </ButtonText>
         </Button>
         <View style={a.flex_1} />

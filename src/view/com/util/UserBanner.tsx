@@ -6,12 +6,12 @@ import {msg} from '@lingui/core/macro'
 import {useLingui} from '@lingui/react'
 import {Trans} from '@lingui/react/macro'
 
-import {IMAGE_SIZE_CONFIG_2K_1MB} from '#/lib/constants'
+import {IMAGE_SIZE_CONFIG_BANNER} from '#/lib/constants'
 import {
   useCameraPermission,
   usePhotoLibraryPermission,
 } from '#/lib/hooks/usePermissions'
-import {compressIfNeeded} from '#/lib/media/manip'
+import {compressImageMeta} from '#/lib/media/image/compress'
 import {openCamera, openCropper, openPicker} from '#/lib/media/picker'
 import {type PickerImage} from '#/lib/media/picker.shared'
 import {isCancelledError} from '#/lib/strings/errors'
@@ -40,11 +40,13 @@ export function UserBanner({
   banner,
   moderation,
   onSelectNewBanner,
+  onImageError,
 }: {
   type?: 'labeler' | 'default'
   banner?: string | null
   moderation?: ModerationUI
   onSelectNewBanner?: (img: PickerImage | null) => void
+  onImageError?: (message: string) => void
 }) {
   const t = useTheme()
   const {_} = useLingui()
@@ -54,19 +56,34 @@ export function UserBanner({
   const [rawImage, setRawImage] = useState<ComposerImage | undefined>()
   const editImageDialogControl = useDialogControl()
 
+  const reportImageError = useCallback(
+    (error: unknown, context: string) => {
+      if (isCancelledError(error)) return
+      const message =
+        error instanceof Error
+          ? error.message
+          : _(msg`This image could not be processed. Choose another image.`)
+      onImageError?.(message)
+      logger.error(context, {safeMessage: error})
+    },
+    [_, onImageError],
+  )
+
   const onOpenCamera = useCallback(async () => {
     if (!(await requestCameraAccessIfNeeded())) {
       return
     }
-    const image = await openCamera({
-      aspect: [3, 1],
-    })
-    if (!image) {
-      return
-    }
 
-    onSelectNewBanner?.(await compressIfNeeded(image, IMAGE_SIZE_CONFIG_2K_1MB))
-  }, [onSelectNewBanner, requestCameraAccessIfNeeded])
+    try {
+      const image = await openCamera({aspect: [3, 1]})
+      if (!image) return
+      onSelectNewBanner?.(
+        await compressImageMeta(image, IMAGE_SIZE_CONFIG_BANNER),
+      )
+    } catch (error) {
+      reportImageError(error, 'Failed to prepare banner from camera')
+    }
+  }, [onSelectNewBanner, requestCameraAccessIfNeeded, reportImageError])
 
   const onOpenLibrary = useCallback(async () => {
     if (!(await requestPhotoAccessIfNeeded())) {
@@ -86,12 +103,12 @@ export function UserBanner({
          */
         if (onSelectNewBanner) {
           onSelectNewBanner(
-            await compressIfNeeded(
+            await compressImageMeta(
               await openCropper({
                 imageUri: items[0].path,
                 aspectRatio: 3 / 1,
               }),
-              IMAGE_SIZE_CONFIG_2K_1MB,
+              IMAGE_SIZE_CONFIG_BANNER,
             ),
           )
         }
@@ -99,17 +116,15 @@ export function UserBanner({
         setRawImage(await createComposerImage(items[0]))
         editImageDialogControl.open()
       }
-    } catch (e) {
-      // Don't log errors for cancelling selection to sentry on ios or android
-      if (!isCancelledError(e)) {
-        logger.error('Failed to crop banner', {error: e})
-      }
+    } catch (error) {
+      reportImageError(error, 'Failed to prepare banner from library')
     }
   }, [
     onSelectNewBanner,
     requestPhotoAccessIfNeeded,
     sheetWrapper,
     editImageDialogControl,
+    reportImageError,
   ])
 
   const onRemoveBanner = useCallback(() => {
@@ -118,10 +133,14 @@ export function UserBanner({
 
   const onChangeEditImage = useCallback(
     async (image: ComposerImage) => {
-      const compressed = await compressImage(image, IMAGE_SIZE_CONFIG_2K_1MB)
-      onSelectNewBanner?.(compressed)
+      try {
+        const compressed = await compressImage(image, IMAGE_SIZE_CONFIG_BANNER)
+        onSelectNewBanner?.(compressed)
+      } catch (error) {
+        reportImageError(error, 'Failed to prepare edited banner')
+      }
     },
-    [onSelectNewBanner],
+    [onSelectNewBanner, reportImageError],
   )
 
   // setUserBanner is only passed as prop on the EditProfile component

@@ -1,10 +1,11 @@
-import {type BlobRef, type Client, type EncodingString} from '@atproto/lex'
+import {type BlobRef, type Client} from '@atproto/lex'
 
-/**
- * The blob-upload response body: `{blob}`. lex `Client.uploadBlob` returns the
- * full XRPC response, so this helper unwraps `res.body` for callers.
- */
-type UploadBlobResult = {blob: BlobRef}
+import {
+  type BlobUploadOptions,
+  uploadBlobWithTimeout,
+} from './upload-blob.shared'
+
+export type {BlobUploadOptions} from './upload-blob.shared'
 
 /**
  * @note It is recommended, on web, to use the `file` instance of the file
@@ -19,24 +20,21 @@ export async function uploadBlob(
   client: Client,
   input: string | Blob,
   encoding?: string,
-): Promise<UploadBlobResult> {
-  /*
-   * The lex encoding option is a branded mime string (`${string}/${string}`);
-   * callers pass a plain mime string, so assert the brand here.
-   */
-  const enc = encoding as EncodingString | undefined
+  options: BlobUploadOptions = {},
+): Promise<{blob: BlobRef}> {
+  options.signal?.throwIfAborted()
   if (
     typeof input === 'string' &&
     (input.startsWith('data:') || input.startsWith('blob:'))
   ) {
-    const blob = await fetch(input).then(r => r.blob())
-    const res = await client.uploadBlob(blob, {encoding: enc})
-    return {blob: res.body.blob}
+    const blob = await fetch(input, {signal: options.signal}).then(r =>
+      r.blob(),
+    )
+    return uploadBlobWithTimeout(client, blob, encoding, options)
   }
 
   if (input instanceof Blob) {
-    const res = await client.uploadBlob(input, {encoding: enc})
-    return {blob: res.body.blob}
+    return uploadBlobWithTimeout(client, input, encoding, options)
   }
 
   throw new TypeError(`Invalid uploadBlob input: ${typeof input}`)

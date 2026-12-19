@@ -10,7 +10,7 @@ import {isCancelledError} from '#/lib/strings/errors'
 import {logger} from '#/logger'
 import {IS_NATIVE, IS_WEB} from '#/env'
 
-export {compressImage} from '#/lib/media/image/compress'
+export {compressImage, compressImageMeta} from '#/lib/media/image/compress'
 
 export type ImageTransformation = {
   crop?: Parameters<ImageManipulatorContext['crop']>[0]

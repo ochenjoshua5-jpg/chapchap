@@ -17,13 +17,13 @@ import {useLingui} from '@lingui/react'
 import {Trans} from '@lingui/react/macro'
 import {useQueryClient} from '@tanstack/react-query'
 
-import {IMAGE_SIZE_CONFIG_2K_1MB} from '#/lib/constants'
+import {IMAGE_SIZE_CONFIG_AVATAR} from '#/lib/constants'
 import {useHaptics} from '#/lib/haptics'
 import {
   useCameraPermission,
   usePhotoLibraryPermission,
 } from '#/lib/hooks/usePermissions'
-import {compressIfNeeded} from '#/lib/media/manip'
+import {compressImageMeta} from '#/lib/media/image/compress'
 import {openCamera, openCropper, openPicker} from '#/lib/media/picker'
 import {type PickerImage} from '#/lib/media/picker.shared'
 import {convertCdnPreset} from '#/lib/media/util'
@@ -83,6 +83,7 @@ interface UserAvatarProps extends BaseUserAvatarProps {
 
 interface EditableUserAvatarProps extends BaseUserAvatarProps {
   onSelectNewAvatar: (img: PickerImage | null) => void
+  onImageError?: (message: string) => void
 }
 
 interface PreviewableUserAvatarProps extends BaseUserAvatarProps {
@@ -360,6 +361,7 @@ let EditableUserAvatar = ({
   size,
   avatar,
   onSelectNewAvatar,
+  onImageError,
 }: EditableUserAvatarProps): React.ReactNode => {
   const t = useTheme()
   const {_} = useLingui()
@@ -371,6 +373,19 @@ let EditableUserAvatar = ({
   const sheetWrapper = useSheetWrapper()
 
   const circular = type !== 'algo' && type !== 'list'
+
+  const reportImageError = useCallback(
+    (error: unknown, context: string) => {
+      if (isCancelledError(error)) return
+      const message =
+        error instanceof Error
+          ? error.message
+          : _(msg`This image could not be processed. Choose another image.`)
+      onImageError?.(message)
+      logger.error(context, {safeMessage: error})
+    },
+    [_, onImageError],
+  )
 
   const aviStyle = useMemo(() => {
     if (!circular) {
@@ -392,15 +407,16 @@ let EditableUserAvatar = ({
       return
     }
 
-    const image = await openCamera({
-      aspect: [1, 1],
-    })
-    if (!image) {
-      return
+    try {
+      const image = await openCamera({aspect: [1, 1]})
+      if (!image) return
+      onSelectNewAvatar(
+        await compressImageMeta(image, IMAGE_SIZE_CONFIG_AVATAR),
+      )
+    } catch (error) {
+      reportImageError(error, 'Failed to prepare avatar from camera')
     }
-
-    onSelectNewAvatar(await compressIfNeeded(image, IMAGE_SIZE_CONFIG_2K_1MB))
-  }, [onSelectNewAvatar, requestCameraAccessIfNeeded])
+  }, [onSelectNewAvatar, requestCameraAccessIfNeeded, reportImageError])
 
   const onOpenLibrary = useCallback(async () => {
     if (!(await requestPhotoAccessIfNeeded())) {
@@ -420,24 +436,21 @@ let EditableUserAvatar = ({
     try {
       if (IS_NATIVE) {
         onSelectNewAvatar(
-          await compressIfNeeded(
+          await compressImageMeta(
             await openCropper({
               imageUri: item.path,
               shape: circular ? 'circle' : 'rectangle',
               aspectRatio: 1,
             }),
-            IMAGE_SIZE_CONFIG_2K_1MB,
+            IMAGE_SIZE_CONFIG_AVATAR,
           ),
         )
       } else {
         setRawImage(await createComposerImage(item))
         editImageDialogControl.open()
       }
-    } catch (e) {
-      // Don't log errors for cancelling selection to sentry on ios or android
-      if (!isCancelledError(e)) {
-        logger.error('Failed to crop avatar', {error: e})
-      }
+    } catch (error) {
+      reportImageError(error, 'Failed to prepare avatar from library')
     }
   }, [
     onSelectNewAvatar,
@@ -445,6 +458,7 @@ let EditableUserAvatar = ({
     sheetWrapper,
     editImageDialogControl,
     circular,
+    reportImageError,
   ])
 
   const onRemoveAvatar = useCallback(() => {
@@ -453,10 +467,14 @@ let EditableUserAvatar = ({
 
   const onChangeEditImage = useCallback(
     async (image: ComposerImage) => {
-      const compressed = await compressImage(image, IMAGE_SIZE_CONFIG_2K_1MB)
-      onSelectNewAvatar(compressed)
+      try {
+        const compressed = await compressImage(image, IMAGE_SIZE_CONFIG_AVATAR)
+        onSelectNewAvatar(compressed)
+      } catch (error) {
+        reportImageError(error, 'Failed to prepare edited avatar')
+      }
     },
-    [onSelectNewAvatar],
+    [onSelectNewAvatar, reportImageError],
   )
 
   return (
