@@ -88,14 +88,26 @@ export function IS_PROD_SERVICE(url?: string) {
   return url && url.startsWith(CHAPCHAP_SERVICE)
 }
 
+export const MAX_IMAGE_UPLOAD_SIZE_BYTES = 1_000_000
+
 export const IMAGE_SIZE_CONFIG_POSTS = {
-  maxDimension: 4000,
-  maxSize: 2000000,
+  maxDimension: 3000,
+  maxSize: MAX_IMAGE_UPLOAD_SIZE_BYTES,
+}
+
+export const IMAGE_SIZE_CONFIG_AVATAR = {
+  maxDimension: 1000,
+  maxSize: MAX_IMAGE_UPLOAD_SIZE_BYTES,
+}
+
+export const IMAGE_SIZE_CONFIG_BANNER = {
+  maxDimension: 3000,
+  maxSize: MAX_IMAGE_UPLOAD_SIZE_BYTES,
 }
 
 export const IMAGE_SIZE_CONFIG_2K_1MB = {
   maxDimension: 2000,
-  maxSize: 1000000,
+  maxSize: MAX_IMAGE_UPLOAD_SIZE_BYTES,
 }
 
 const LINK_META_PROXY_URL = `${CHAPCHAP_SERVICE}/functions/v1/link-meta?url=`

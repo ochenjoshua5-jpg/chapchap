@@ -10,14 +10,19 @@ import path from 'node:path'
 import {getSentryExpoConfig} from '@sentry/react-native/metro.js'
 
 const WORKLET_FILE_PREFIX = 'react-native-worklets/.worklets/'
+const metroRequire = createRequire(import.meta.url)
 const workletsDir = path.join(
-  path.dirname(
-    createRequire(import.meta.url).resolve(
-      'react-native-worklets/package.json',
-    ),
-  ),
+  path.dirname(metroRequire.resolve('react-native-worklets/package.json')),
   '.worklets',
 )
+/*
+ * `obscenity`'s web `import` export is an ESM wrapper around its CommonJS
+ * entry. Metro's optimized web bundle can keep the wrapper but tree-shake the
+ * CJS namespace it reads, leaving `RegExpMatcher` undefined. Resolve its
+ * CommonJS entry explicitly on web; native continues to use the package's
+ * `react-native` export.
+ */
+const obscenityWebEntry = metroRequire.resolve('obscenity')
 
 type CachedTransform = {dependencies?: readonly {name: string}[]}
 
@@ -100,6 +105,9 @@ let config = getSentryExpoConfig(import.meta.dirname, {
     }
 
     const resolver: CustomResolver = (context, moduleName, platform) => {
+      if (platform === 'web' && moduleName === 'obscenity') {
+        return context.resolveRequest(context, obscenityWebEntry, platform)
+      }
       if (
         platform === 'web' &&
         /^react-native-gesture-handler(\/|$)/.test(moduleName)

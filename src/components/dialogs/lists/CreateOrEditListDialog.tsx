@@ -411,6 +411,7 @@ function DialogInner({
               size={80}
               avatar={listAvatar}
               onSelectNewAvatar={onSelectNewAvatar}
+              onImageError={setImageError}
               type="list"
             />
           </View>

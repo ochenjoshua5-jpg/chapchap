@@ -410,10 +410,11 @@ it('keeps passive metrics, logs, evaluations, flushes and retries separate from 
   const previousMetric = lastMetricMetadata()
   client.flush()
   await Promise.resolve()
-  // Only the metrics client's lifecycle callback retries the failed batch.
+  // Foregrounding leaves the failed batch behind its bounded backoff; the
+  // interval retries it once the first 30-second window expires.
   const retry = jest.mocked(onAppStateChange).mock.calls.at(-1)![0]
   retry('active')
-  await Promise.resolve()
+  await jest.advanceTimersByTimeAsync(30_000)
   expect(fetchMock).toHaveBeenCalledTimes(2)
   expect(device.get(['analyticsSession'])).toEqual({
     id: 'session-a',

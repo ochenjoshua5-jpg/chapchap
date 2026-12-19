@@ -1,4 +1,4 @@
-import {type BlobRef, getBlobCidString, type l} from '@atproto/lex'
+import {type BlobRef, type Client, getBlobCidString, type l} from '@atproto/lex'
 import {
   AtUri,
   type DidString,
@@ -52,6 +52,58 @@ export function useCanEditProfileLinks() {
 
 type StrongRef = {uri: l.AtUriString; cid: l.CidString}
 
+async function deleteProfileLinkRecords(
+  pdsClient: Client,
+  did: DidString,
+  refs: StrongRef[],
+  message: string,
+) {
+  const results = await Promise.allSettled(
+    refs.map(ref =>
+      pdsClient.delete(app.bsky.actor.link, {
+        repo: did,
+        rkey: new AtUri(ref.uri).rkey,
+      }),
+    ),
+  )
+  for (const result of results) {
+    if (result.status === 'rejected' && !isNetworkError(result.reason)) {
+      logger.error(message, {safeMessage: result.reason})
+    }
+  }
+}
+
+async function cleanupUnreferencedProfileLinkRecords(
+  pdsClient: Client,
+  did: DidString,
+  refs: StrongRef[],
+) {
+  if (!refs.length) return
+
+  let currentRefs: StrongRef[]
+  try {
+    const profile = await pdsClient.get(app.bsky.actor.profile, {repo: did})
+    currentRefs = profile.value.links ?? []
+  } catch (e) {
+    if (isRecordNotFoundError(e)) {
+      currentRefs = []
+    } else {
+      logger.debug('Unable to verify profile link references before cleanup', {
+        safeMessage: e,
+      })
+      return
+    }
+  }
+
+  const referenced = new Set(currentRefs.map(ref => ref.uri))
+  await deleteProfileLinkRecords(
+    pdsClient,
+    did,
+    refs.filter(ref => !referenced.has(ref.uri)),
+    'Failed to clean up unreferenced profile link records',
+  )
+}
+
 const ownProfileLinksQueryKeyRoot = 'ownProfileLinks'
 const ownProfileLinksQueryKey = (did: string) =>
   createQueryKey(ownProfileLinksQueryKeyRoot, {did})
@@ -104,10 +156,8 @@ function sameIcon(a: BlobRef | undefined, b: BlobRef | undefined) {
 
 /**
  * Writes link records so they match `links`: unchanged links keep their
- * record, edited ones are rewritten in place, and new ones are created.
- * Resolves to refs for the profile's `links` field, plus a cleanup that
- * deletes the records of removed links. Run the cleanup after the profile
- * stops pointing at them.
+ * record, edited and new links get a fresh record, and removed links are
+ * deleted after the profile stops referencing them.
  */
 export function useWriteProfileLinks() {
   const pdsClient = usePdsClient()
@@ -115,12 +165,16 @@ export function useWriteProfileLinks() {
     did: DidString,
     links: ProfileLink[],
     existing: ProfileLink[],
-  ): Promise<{refs: StrongRef[]; deleteRemoved: () => Promise<void>}> => {
+  ): Promise<{
+    refs: StrongRef[]
+    deleteRemoved: () => Promise<void>
+    cleanupUnreferenced: () => Promise<void>
+  }> => {
     const existingByUri = new Map(
       existing.flatMap(link => (link.uri ? [[link.uri, link]] : [])),
     )
-    const refs = await Promise.all(
-      links.map(async (link): Promise<StrongRef> => {
+    const writes = await Promise.allSettled(
+      links.map(async (link): Promise<{ref: StrongRef; created: boolean}> => {
         const before = link.uri ? existingByUri.get(link.uri) : undefined
         if (
           before?.uri &&
@@ -130,50 +184,75 @@ export function useWriteProfileLinks() {
           sameIcon(before.icon, link.icon)
         ) {
           return {
-            uri: before.uri as l.AtUriString,
-            cid: before.cid,
+            ref: {
+              uri: before.uri as l.AtUriString,
+              cid: before.cid,
+            },
+            created: false,
           }
         }
+
         const record = {
           url: link.url as UriString,
           title: link.title,
           icon: link.icon,
           createdAt: toDatetimeString(new Date()),
         }
-        const res = before?.uri
-          ? await pdsClient.put(app.bsky.actor.link, record, {
-              repo: did,
-              rkey: new AtUri(before.uri).rkey,
-            })
-          : await pdsClient.create(app.bsky.actor.link, record, {repo: did})
-        return {uri: res.uri, cid: res.cid}
+        /*
+         * Keep the profile's old ref valid until its profile record is swapped.
+         * Rewriting the same rkey first would change the CID while the old
+         * profile still points at it.
+         */
+        const res = await pdsClient.create(app.bsky.actor.link, record, {
+          repo: did,
+        })
+        return {ref: {uri: res.uri, cid: res.cid}, created: true}
       }),
     )
+    const successfulWrites = writes.filter(
+      (
+        result,
+      ): result is PromiseFulfilledResult<{
+        ref: StrongRef
+        created: boolean
+      }> => result.status === 'fulfilled',
+    )
+    const failedWrite = writes.find(
+      (result): result is PromiseRejectedResult => result.status === 'rejected',
+    )
+    if (failedWrite) {
+      const partialRefs = successfulWrites
+        .filter(result => result.value.created)
+        .map(result => result.value.ref)
+      await deleteProfileLinkRecords(
+        pdsClient,
+        did,
+        partialRefs,
+        'Failed to clean up partially written profile links',
+      )
+      throw failedWrite.reason
+    }
+
+    const refs = successfulWrites.map(result => result.value.ref)
+    const createdRefs = successfulWrites
+      .filter(result => result.value.created)
+      .map(result => result.value.ref)
     const kept = new Set(refs.map(ref => ref.uri as string))
     const removed = existing.filter(link => link.uri && !kept.has(link.uri))
-    /*
-     * A record left behind isn't shown, since the profile no longer points at
-     * it, so a failed delete doesn't fail the save.
-     */
-    const deleteRemoved = async () => {
-      try {
-        await Promise.all(
-          removed.map(link =>
-            pdsClient.delete(app.bsky.actor.link, {
-              repo: did,
-              rkey: new AtUri(link.uri!).rkey,
-            }),
-          ),
-        )
-      } catch (e) {
-        if (!isNetworkError(e)) {
-          logger.error('Failed to delete profile link records', {
-            safeMessage: e,
-          })
-        }
-      }
-    }
-    return {refs, deleteRemoved}
+    const deleteRemoved = () =>
+      deleteProfileLinkRecords(
+        pdsClient,
+        did,
+        removed.map(link => ({
+          uri: link.uri as l.AtUriString,
+          cid: link.cid as l.CidString,
+        })),
+        'Failed to delete profile link records',
+      )
+    const cleanupUnreferenced = () =>
+      cleanupUnreferencedProfileLinkRecords(pdsClient, did, createdRefs)
+
+    return {refs, deleteRemoved, cleanupUnreferenced}
   }
 }
 

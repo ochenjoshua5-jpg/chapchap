@@ -38,10 +38,13 @@ import {uploadBlob} from './upload-blob'
 
 export {uploadBlob}
 
+type PostStateChange = (state: string, canCancel?: boolean) => void
+
 interface PostOpts {
   thread: ThreadDraft
   replyTo?: string
-  onStateChange?: (state: string) => void
+  onStateChange?: PostStateChange
+  signal?: AbortSignal
   langs?: string[]
   /*
    * Facet/mention resolution and reply-root lookup are appview jobs - they
@@ -55,9 +58,9 @@ interface PostOpts {
    */
   chatClient: Client
   /*
-   * The repo write itself (applyWrites) plus every record blob (images,
-   * gallery items, link thumbnails, video captions) goes to the account's own
-   * PDS, never the appview.
+   * The repo write itself (applyWrites) and supported blobs go to the account's
+   * own PDS, never the appview. Video caption handling remains in resolveMedia,
+   * but the post preflight rejects video drafts before that code is reachable.
    */
   pdsClient: Client
 }
@@ -75,7 +78,7 @@ export async function post(queryClient: QueryClient, opts: PostOpts) {
   // Refuse embeds/thread settings the engine cannot store, before any blob is
   // uploaded or any record written.
   assertPostSupported(thread)
-  opts.onStateChange?.(t`Processing...`)
+  opts.onStateChange?.(t`Processing...`, true)
 
   let replyPromise:
     | Promise<app.bsky.feed.post.Main['reply']>
@@ -99,6 +102,7 @@ export async function post(queryClient: QueryClient, opts: PostOpts) {
   let now = new Date()
 
   for (let i = 0; i < thread.posts.length; i++) {
+    opts.signal?.throwIfAborted()
     const draft = thread.posts[i]
 
     // Not awaited to avoid waterfalls.
@@ -110,6 +114,7 @@ export async function post(queryClient: QueryClient, opts: PostOpts) {
       queryClient,
       draft,
       opts.onStateChange,
+      opts.signal,
     )
     let labels: $Typed<com.atproto.label.defs.SelfLabels> | undefined
     if (draft.labels.length) {
@@ -131,6 +136,7 @@ export async function post(queryClient: QueryClient, opts: PostOpts) {
     const rt = await rtPromise
     const embed = await embedPromise
     const reply = await replyPromise
+    opts.signal?.throwIfAborted()
     const record = {
       // IMPORTANT: $type has to exist, CID is calculated with the `$type` field
       // present and will produce the wrong CID if you omit it.
@@ -203,11 +209,18 @@ export async function post(queryClient: QueryClient, opts: PostOpts) {
   }
 
   try {
-    await opts.pdsClient.call(com.atproto.repo.applyWrites, {
-      repo: did,
-      writes: writes,
-      validate: true,
-    })
+    opts.signal?.throwIfAborted()
+    opts.onStateChange?.(t`Publishing post...`, false)
+    opts.signal?.throwIfAborted()
+    await opts.pdsClient.call(
+      com.atproto.repo.applyWrites,
+      {
+        repo: did,
+        writes: writes,
+        validate: true,
+      },
+      {signal: opts.signal},
+    )
   } catch (err) {
     const e = err as Error
     logger.error(`Failed to create post`, {
@@ -278,7 +291,8 @@ async function resolveEmbed(
   pdsClient: Client,
   queryClient: QueryClient,
   draft: PostDraft,
-  onStateChange: ((state: string) => void) | undefined,
+  onStateChange: PostStateChange | undefined,
+  signal?: AbortSignal,
 ): Promise<app.bsky.feed.post.Main['embed']> {
   if (draft.embed.quote) {
     const [resolvedMedia, resolvedQuote] = await Promise.all([
@@ -289,6 +303,7 @@ async function resolveEmbed(
         queryClient,
         draft.embed,
         onStateChange,
+        signal,
       ),
       resolveRecord(
         {appviewClient, chatClient},
@@ -318,6 +333,7 @@ async function resolveEmbed(
     queryClient,
     draft.embed,
     onStateChange,
+    signal,
   )
   if (resolvedMedia) {
     return resolvedMedia
@@ -344,7 +360,8 @@ async function resolveMedia(
   pdsClient: Client,
   queryClient: QueryClient,
   embedDraft: EmbedDraft,
-  onStateChange: ((state: string) => void) | undefined,
+  onStateChange: PostStateChange | undefined,
+  signal?: AbortSignal,
 ): Promise<
   | $Typed<app.bsky.embed.external.Main>
   | $Typed<app.bsky.embed.images.Main>
@@ -357,23 +374,25 @@ async function resolveMedia(
     logger.debug(`Uploading images`, {
       count: imagesDraft.length,
     })
-    onStateChange?.(t`Uploading images...`)
-    const images: app.bsky.embed.images.Image[] = await Promise.all(
-      imagesDraft.map(async (image, i) => {
-        logger.debug(`Compressing image #${i}`)
-        const {path, width, height, mime} = await compressImage(
-          image,
-          IMAGE_SIZE_CONFIG_POSTS,
-        )
-        logger.debug(`Uploading image #${i}`)
-        const res = await uploadBlob(pdsClient, path, mime)
-        return {
-          image: res.blob,
-          alt: image.alt,
-          aspectRatio: {width, height},
-        }
-      }),
-    )
+    const images: app.bsky.embed.images.Image[] = []
+    for (const [i, image] of imagesDraft.entries()) {
+      signal?.throwIfAborted()
+      onStateChange?.(t`Compressing image ${i + 1} of ${imagesDraft.length}...`)
+      logger.debug(`Compressing image #${i}`)
+      const {path, width, height, mime} = await compressImage(
+        image,
+        IMAGE_SIZE_CONFIG_POSTS,
+      )
+      signal?.throwIfAborted()
+      onStateChange?.(t`Uploading image ${i + 1} of ${imagesDraft.length}...`)
+      logger.debug(`Uploading image #${i}`)
+      const res = await uploadBlob(pdsClient, path, mime, {signal})
+      images.push({
+        image: res.blob,
+        alt: image.alt,
+        aspectRatio: {width, height},
+      })
+    }
     return {
       $type: 'app.bsky.embed.images',
       images,
@@ -384,24 +403,26 @@ async function resolveMedia(
     logger.debug(`Uploading images`, {
       count: imagesDraft.length,
     })
-    onStateChange?.(t`Uploading images...`)
-    const items: $Typed<app.bsky.embed.gallery.Image>[] = await Promise.all(
-      imagesDraft.map(async (image, i) => {
-        logger.debug(`Compressing image #${i}`)
-        const {path, width, height, mime} = await compressImage(
-          image,
-          IMAGE_SIZE_CONFIG_POSTS,
-        )
-        logger.debug(`Uploading image #${i}`)
-        const res = await uploadBlob(pdsClient, path, mime)
-        return {
-          $type: 'app.bsky.embed.gallery#image' as const,
-          image: res.blob,
-          alt: image.alt,
-          aspectRatio: {width, height},
-        }
-      }),
-    )
+    const items: $Typed<app.bsky.embed.gallery.Image>[] = []
+    for (const [i, image] of imagesDraft.entries()) {
+      signal?.throwIfAborted()
+      onStateChange?.(t`Compressing image ${i + 1} of ${imagesDraft.length}...`)
+      logger.debug(`Compressing image #${i}`)
+      const {path, width, height, mime} = await compressImage(
+        image,
+        IMAGE_SIZE_CONFIG_POSTS,
+      )
+      signal?.throwIfAborted()
+      onStateChange?.(t`Uploading image ${i + 1} of ${imagesDraft.length}...`)
+      logger.debug(`Uploading image #${i}`)
+      const res = await uploadBlob(pdsClient, path, mime, {signal})
+      items.push({
+        $type: 'app.bsky.embed.gallery#image' as const,
+        image: res.blob,
+        alt: image.alt,
+        aspectRatio: {width, height},
+      })
+    }
     return {
       $type: 'app.bsky.embed.gallery',
       items,
@@ -412,16 +433,20 @@ async function resolveMedia(
     embedDraft.media.video.status === 'done'
   ) {
     const videoDraft = embedDraft.media.video
-    const captions = await Promise.all(
-      videoDraft.captions
-        .filter(caption => caption.lang !== '')
-        .map(async caption => {
-          const res = await pdsClient.uploadBlob(caption.file, {
-            encoding: 'text/vtt',
-          })
-          return {lang: caption.lang, file: res.body.blob}
-        }),
+    const captionsToUpload = videoDraft.captions.filter(
+      caption => caption.lang !== '',
     )
+    const captions: NonNullable<app.bsky.embed.video.Main['captions']> = []
+    for (const [index, caption] of captionsToUpload.entries()) {
+      signal?.throwIfAborted()
+      onStateChange?.(
+        t`Uploading caption ${index + 1} of ${captionsToUpload.length}...`,
+      )
+      const res = await uploadBlob(pdsClient, caption.file, 'text/vtt', {
+        signal,
+      })
+      captions.push({lang: caption.lang, file: res.blob})
+    }
 
     // lexicon numbers must be floats
     const width = Math.round(videoDraft.asset.width)
@@ -459,7 +484,7 @@ async function resolveMedia(
     if (resolvedGif.thumb) {
       onStateChange?.(t`Uploading link thumbnail...`)
       const {path, mime} = resolvedGif.thumb.source
-      const response = await uploadBlob(pdsClient, path, mime)
+      const response = await uploadBlob(pdsClient, path, mime, {signal})
       blob = response.blob
     }
     return {
@@ -483,7 +508,7 @@ async function resolveMedia(
       if (resolvedLink.thumb) {
         onStateChange?.(t`Uploading link thumbnail...`)
         const {path, mime} = resolvedLink.thumb.source
-        const response = await uploadBlob(pdsClient, path, mime)
+        const response = await uploadBlob(pdsClient, path, mime, {signal})
         blob = response.blob
       }
       return {

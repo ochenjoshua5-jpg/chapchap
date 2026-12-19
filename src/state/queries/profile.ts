@@ -1,5 +1,6 @@
 import {useCallback} from 'react'
-import {type Client, type Un$Typed} from '@atproto/lex'
+import {type BlobRef, type Client, type Un$Typed} from '@atproto/lex'
+import {t} from '@lingui/core/macro'
 import {
   type AtIdentifierString,
   AtUri,
@@ -154,6 +155,9 @@ interface ProfileUpdateParams {
       ) => Un$Typed<app.bsky.actor.profile.Main>)
   newUserAvatar?: ImageMeta | undefined | null
   newUserBanner?: ImageMeta | undefined | null
+  prepareUpdates?: () => Promise<Partial<Un$Typed<app.bsky.actor.profile.Main>>>
+  signal?: AbortSignal
+  onStateChange?: (stage: string, canCancel?: boolean) => void
   checkCommitted?: (
     profile: app.bsky.actor.getProfile.$OutputBody | undefined,
     err: unknown,
@@ -170,55 +174,68 @@ export function useProfileUpdateMutation() {
       updates,
       newUserAvatar,
       newUserBanner,
+      prepareUpdates,
+      signal,
+      onStateChange,
       checkCommitted,
     }) => {
-      let newUserAvatarPromise: ReturnType<typeof uploadBlob> | undefined
+      let newUserAvatarBlob: BlobRef | undefined
       if (newUserAvatar) {
-        newUserAvatarPromise = uploadBlob(
-          pdsClient,
-          newUserAvatar.path,
-          newUserAvatar.mime,
-        )
+        onStateChange?.(t`Uploading avatar...`, true)
+        newUserAvatarBlob = (
+          await uploadBlob(pdsClient, newUserAvatar.path, newUserAvatar.mime, {
+            signal,
+          })
+        ).blob
       }
-      let newUserBannerPromise: ReturnType<typeof uploadBlob> | undefined
+      let newUserBannerBlob: BlobRef | undefined
       if (newUserBanner) {
-        newUserBannerPromise = uploadBlob(
-          pdsClient,
-          newUserBanner.path,
-          newUserBanner.mime,
-        )
+        onStateChange?.(t`Uploading banner...`, true)
+        newUserBannerBlob = (
+          await uploadBlob(pdsClient, newUserBanner.path, newUserBanner.mime, {
+            signal,
+          })
+        ).blob
       }
-      await pdsClient.call(upsertProfile, async existing => {
-        let next: Un$Typed<app.bsky.actor.profile.Main> = existing || {}
-        if (typeof updates === 'function') {
-          next = updates(next)
-        } else {
-          next.displayName = updates.displayName || undefined
-          next.description = updates.description || undefined
-          if ('pinnedPost' in updates) {
-            next.pinnedPost = updates.pinnedPost
+      onStateChange?.(t`Saving profile...`)
+      const preparedUpdates = await prepareUpdates?.()
+      await pdsClient.call(
+        upsertProfile,
+        async existing => {
+          let next: Un$Typed<app.bsky.actor.profile.Main> = existing || {}
+          if (typeof updates === 'function') {
+            next = updates(next)
+          } else {
+            next.displayName = updates.displayName || undefined
+            next.description = updates.description || undefined
+            if ('pinnedPost' in updates) {
+              next.pinnedPost = updates.pinnedPost
+            }
+            if ('links' in updates) {
+              next.links = updates.links
+            }
+            if ('pronouns' in updates) {
+              next.pronouns = updates.pronouns || undefined
+            }
           }
-          if ('links' in updates) {
-            next.links = updates.links
+          if (preparedUpdates) {
+            next = {...next, ...preparedUpdates}
           }
-          if ('pronouns' in updates) {
-            next.pronouns = updates.pronouns || undefined
+          if (newUserAvatarBlob) {
+            next.avatar = newUserAvatarBlob
+          } else if (newUserAvatar === null) {
+            next.avatar = undefined
           }
-        }
-        if (newUserAvatarPromise) {
-          const res = await newUserAvatarPromise
-          next.avatar = res.blob
-        } else if (newUserAvatar === null) {
-          next.avatar = undefined
-        }
-        if (newUserBannerPromise) {
-          const res = await newUserBannerPromise
-          next.banner = res.blob
-        } else if (newUserBanner === null) {
-          next.banner = undefined
-        }
-        return next
-      })
+          if (newUserBannerBlob) {
+            next.banner = newUserBannerBlob
+          } else if (newUserBanner === null) {
+            next.banner = undefined
+          }
+          return next
+        },
+        {signal},
+      )
+      onStateChange?.(t`Waiting for profile update...`)
       await whenAppViewReady(
         appviewClient,
         profile.did,

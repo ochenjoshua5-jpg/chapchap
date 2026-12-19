@@ -1,5 +1,5 @@
 import {onAppStateChange} from '#/lib/appState'
-import {isNetworkError} from '#/lib/strings/errors'
+import {isNetworkError, isRetryableHttpStatus} from '#/lib/strings/errors'
 import {Logger} from '#/logger'
 import * as env from '#/env'
 
@@ -32,6 +32,7 @@ export class MetricsClient<M extends Record<string, any>> {
   private flushInterval: NodeJS.Timeout | null = null
   private backoffMs = 0
   private backoffUntil = 0
+  private sending = false
 
   start() {
     if (this.started) return
@@ -76,42 +77,76 @@ export class MetricsClient<M extends Record<string, any>> {
   }
 
   flush() {
-    if (!this.queue.length) return
+    if (!this.queue.length && !this.failedQueue.length) return
     if (Date.now() < this.backoffUntil) {
       // Endpoint is unreachable. Hold the most recent events so the queue
       // can't grow without bound while we wait for the backoff to expire.
       this.trim(this.queue)
+      this.trim(this.failedQueue)
       return
     }
-    const events = this.queue.splice(0, this.queue.length)
-    this.sendBatch(events)
+    if (this.sending) {
+      this.trim(this.queue)
+      return
+    }
+    const events = [
+      ...this.failedQueue.splice(0, this.failedQueue.length),
+      ...this.queue.splice(0, this.queue.length),
+    ]
+    void this.sendBatch(events)
   }
 
-  private async sendBatch(events: Event<M>[], isRetry: boolean = false) {
+  private async sendBatch(events: Event<M>[]) {
+    if (this.sending) {
+      this.failedQueue.push(...events)
+      this.trim(this.failedQueue)
+      return
+    }
+    this.sending = true
     try {
       const body = JSON.stringify({events})
-      if (env.IS_WEB && 'navigator' in globalThis && navigator.sendBeacon) {
-        const success = navigator.sendBeacon(
-          TRACKING_ENDPOINT,
-          new Blob([body], {type: 'application/json'}),
-        )
-        if (!success) {
-          // construct a "network error" for `isNetworkError` to work
-          throw new Error(`Failed to fetch: sendBeacon returned false`)
+      let beaconAccepted = false
+      if (
+        env.IS_WEB &&
+        typeof navigator !== 'undefined' &&
+        typeof navigator.sendBeacon === 'function'
+      ) {
+        try {
+          beaconAccepted = navigator.sendBeacon(
+            TRACKING_ENDPOINT,
+            new Blob([body], {type: 'application/json'}),
+          )
+        } catch (error) {
+          logger.debug('Unable to queue metrics beacon; using fetch instead', {
+            safeMessage: error,
+          })
         }
-      } else {
+      }
+
+      // sendBeacon gives the browser a chance to finish delivery while a web
+      // page is closing. If the browser refuses the queue (for example because
+      // of its payload limit), try a keepalive fetch before retaining the batch.
+      if (!beaconAccepted) {
         const res = await fetch(TRACKING_ENDPOINT, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify({events}),
+          body,
           keepalive: true,
+          credentials: 'omit',
         })
 
         if (!res.ok) {
           const error = await res.text().catch(() => 'Unknown error')
-          // construct a "network error" for `isNetworkError` to work
+          if (!isRetryableHttpStatus(res.status)) {
+            logger.error(`Failed to send metrics`, {
+              safeMessage: `${res.status} ${error}`,
+            })
+            return
+          }
+          // Construct a network-like error so retryable HTTP statuses use the
+          // same bounded backoff as transport failures.
           throw new Error(`${res.status} Failed to fetch — ${error}`)
         }
       }
@@ -125,21 +160,27 @@ export class MetricsClient<M extends Record<string, any>> {
           MAX_BACKOFF_MS,
         )
         this.backoffUntil = Date.now() + this.backoffMs
-        if (isRetry) return // retry once
         this.failedQueue.push(...events)
         this.trim(this.failedQueue)
-        return
+      } else {
+        logger.error(`Failed to send metrics`, {
+          safeMessage: e.toString(),
+        })
       }
-      logger.error(`Failed to send metrics`, {
-        safeMessage: e.toString(),
-      })
+    } finally {
+      this.sending = false
+      if (
+        Date.now() >= this.backoffUntil &&
+        (this.queue.length > 0 || this.failedQueue.length > 0)
+      ) {
+        queueMicrotask(() => this.flush())
+      }
     }
   }
 
   private retryFailedLogs() {
     if (!this.failedQueue.length) return
-    const events = this.failedQueue.splice(0, this.failedQueue.length)
-    this.sendBatch(events, true)
+    this.flush()
   }
 
   /**

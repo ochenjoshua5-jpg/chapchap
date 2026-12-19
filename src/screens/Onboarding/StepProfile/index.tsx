@@ -18,9 +18,9 @@ import {
 import {useLingui} from '@lingui/react/macro'
 import {Trans} from '@lingui/react/macro'
 
-import {IMAGE_SIZE_CONFIG_2K_1MB} from '#/lib/constants'
+import {IMAGE_SIZE_CONFIG_AVATAR} from '#/lib/constants'
 import {usePhotoLibraryPermission} from '#/lib/hooks/usePermissions'
-import {compressIfNeeded} from '#/lib/media/manip'
+import {compressImageMeta} from '#/lib/media/image/compress'
 import {openCropper} from '#/lib/media/picker'
 import {getUriSize} from '#/lib/media/uriSize'
 import {useRequestNotificationsPermission} from '#/lib/notifications/notifications'
@@ -211,7 +211,16 @@ export function StepProfile() {
         }
       }
     }
-    image = await compressIfNeeded(image, IMAGE_SIZE_CONFIG_2K_1MB)
+    try {
+      image = await compressImageMeta(image, IMAGE_SIZE_CONFIG_AVATAR)
+    } catch (error) {
+      setError(
+        error instanceof Error
+          ? error.message
+          : l`This image could not be processed. Choose another image.`,
+      )
+      return
+    }
 
     // If we are on mobile, prefetching the image will load the image into memory before we try and display it,
     // stopping any brief flickers.
@@ -230,6 +239,7 @@ export function StepProfile() {
     openPicker,
     setError,
     sheetWrapper,
+    l,
   ])
 
   const onSecondaryPress = useCallback(() => {

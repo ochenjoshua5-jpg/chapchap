@@ -1,14 +1,14 @@
 import uuid from 'react-native-uuid'
 import {File, Paths} from 'expo-file-system'
-import {type BlobRef, type Client, type EncodingString} from '@atproto/lex'
+import {type BlobRef, type Client} from '@atproto/lex'
 
 import {safeDelete} from '#/lib/media/manip'
+import {
+  type BlobUploadOptions,
+  uploadBlobWithTimeout,
+} from './upload-blob.shared'
 
-/**
- * The blob-upload response body: `{blob}`. lex `Client.uploadBlob` returns the
- * full XRPC response, so this helper unwraps `res.body` for callers.
- */
-type UploadBlobResult = {blob: BlobRef}
+export type {BlobUploadOptions} from './upload-blob.shared'
 
 /**
  * @param encoding Allows overriding the blob's type. Passed as the lex upload
@@ -19,46 +19,34 @@ export async function uploadBlob(
   client: Client,
   input: string | Blob,
   encoding?: string,
-): Promise<UploadBlobResult> {
+  options: BlobUploadOptions = {},
+): Promise<{blob: BlobRef}> {
+  options.signal?.throwIfAborted()
   if (typeof input === 'string' && input.startsWith('file:')) {
-    const blob = await asBlob(input)
-    return uploadBlobResult(client, blob, encoding)
+    const blob = await asBlob(input, options.signal)
+    return uploadBlobWithTimeout(client, blob, encoding, options)
   }
 
   if (typeof input === 'string' && input.startsWith('/')) {
-    const blob = await asBlob(`file://${input}`)
-    return uploadBlobResult(client, blob, encoding)
+    const blob = await asBlob(`file://${input}`, options.signal)
+    return uploadBlobWithTimeout(client, blob, encoding, options)
   }
 
   if (typeof input === 'string' && input.startsWith('data:')) {
-    const blob = await fetch(input).then(r => r.blob())
-    return uploadBlobResult(client, blob, encoding)
+    const blob = await fetch(input, {signal: options.signal}).then(r =>
+      r.blob(),
+    )
+    return uploadBlobWithTimeout(client, blob, encoding, options)
   }
 
   if (input instanceof Blob) {
-    return uploadBlobResult(client, input, encoding)
+    return uploadBlobWithTimeout(client, input, encoding, options)
   }
 
   throw new TypeError(`Invalid uploadBlob input: ${typeof input}`)
 }
 
-async function uploadBlobResult(
-  client: Client,
-  blob: Blob,
-  encoding?: string,
-): Promise<UploadBlobResult> {
-  const res = await client.uploadBlob(blob, {
-    /*
-     * The lex encoding option is a branded mime string
-     * (`${string}/${string}`); callers pass a plain mime string, so assert the
-     * brand here.
-     */
-    encoding: encoding as EncodingString | undefined,
-  })
-  return {blob: res.body.blob}
-}
-
-async function asBlob(uri: string): Promise<Blob> {
+async function asBlob(uri: string, signal?: AbortSignal): Promise<Blob> {
   return withSafeFile(uri, async safeUri => {
     // Note
     // Android does not support `fetch()` on `file://` URIs. for this reason, we
@@ -68,9 +56,32 @@ async function asBlob(uri: string): Promise<Blob> {
 
     return await new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest()
-      xhr.onload = () => resolve(xhr.response)
-      xhr.onerror = () => reject(new Error('Failed to load blob'))
+      const cleanup = () => signal?.removeEventListener('abort', abort)
+      const rejectAborted = () => {
+        const error = new Error('The operation was aborted')
+        error.name = 'AbortError'
+        cleanup()
+        reject(error)
+      }
+      const abort = () => {
+        xhr.abort()
+        rejectAborted()
+      }
+      xhr.onload = () => {
+        cleanup()
+        resolve(xhr.response)
+      }
+      xhr.onerror = () => {
+        cleanup()
+        reject(new Error('Failed to load blob'))
+      }
+      xhr.onabort = rejectAborted
       xhr.responseType = 'blob'
+      if (signal?.aborted) {
+        rejectAborted()
+        return
+      }
+      signal?.addEventListener('abort', abort, {once: true})
       xhr.open('GET', safeUri, true)
       xhr.send(null)
     })

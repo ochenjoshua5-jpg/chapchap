@@ -3,10 +3,12 @@ import uuid from 'react-native-uuid'
 import {Directory, EncodingType, File, Paths} from 'expo-file-system'
 import {SaveFormat} from 'expo-image-manipulator'
 import * as Sharing from 'expo-sharing'
+import {t} from '@lingui/core/macro'
 
 import {isCancelledError} from '#/lib/strings/errors'
 import {logger} from '#/logger'
 import {IS_ANDROID, IS_IOS} from '#/env'
+import {formatUploadSize} from './image/formatSize'
 import {renderImage} from './image-manipulator'
 import {Album, Asset} from './media-library'
 import {type PickerImage} from './picker.shared'
@@ -17,7 +19,7 @@ export async function compressIfNeeded(
   img: PickerImage,
   {maxDimension, maxSize}: {maxDimension: number; maxSize: number},
 ): Promise<PickerImage> {
-  if (img.size < maxSize) {
+  if (img.size < maxSize && Math.max(img.width, img.height) <= maxDimension) {
     return img
   }
   const resizedImage = await doResize(normalizePath(img.path), {
@@ -237,7 +239,7 @@ async function doResize(
     }
 
     throw new Error(
-      `This image is too big! We couldn't compress it down to ${opts.maxSize} bytes`,
+      t`This image is too large after compression. Maximum size is ${formatUploadSize(opts.maxSize)}.`,
     )
   } catch (err) {
     newDataUri = undefined

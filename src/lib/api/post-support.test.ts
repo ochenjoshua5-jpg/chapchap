@@ -6,6 +6,7 @@ import {assertPostSupported, type ThreadDraftLike} from './post-support'
 
 // The guard produces translated messages, so Lingui needs a locale.
 beforeAll(() => {
+  i18n.load('en', {})
   i18n.activate('en')
 })
 
