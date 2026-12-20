@@ -855,11 +855,11 @@ msgstr "{likeCount, plural, one {# like} other {# likes}}"
 msgid "{MAX_ALT_TEXT, plural, other {Alt text must be less than # characters.}}"
 msgstr ""
 
-#: src/screens/Profile/Header/EditProfileDialog.tsx:546
+#: src/screens/Profile/Header/EditProfileDialog.tsx:594
 msgid "{MAX_DESCRIPTION, plural, other {Bio is too long. The maximum number of characters is #.}}"
 msgstr "{MAX_DESCRIPTION, plural, other {Bio is too long. The maximum number of characters is #.}}"
 
-#: src/screens/Profile/Header/EditProfileDialog.tsx:495
+#: src/screens/Profile/Header/EditProfileDialog.tsx:543
 msgid "{MAX_DISPLAY_NAME, plural, other {Name is too long. The maximum number of characters is #.}}"
 msgstr "{MAX_DISPLAY_NAME, plural, other {Name is too long. The maximum number of characters is #.}}"
 
@@ -1870,8 +1870,8 @@ msgstr ""
 msgid "Add people with a link"
 msgstr "Add people with a link"
 
-#: src/screens/Profile/Header/EditProfileDialog.tsx:569
-#: src/screens/Profile/Header/EditProfileDialog.tsx:610
+#: src/screens/Profile/Header/EditProfileDialog.tsx:617
+#: src/screens/Profile/Header/EditProfileDialog.tsx:658
 #: src/screens/Profile/Header/PronounsDialog.tsx:102
 #: src/screens/Profile/Header/PronounsDialog.tsx:125
 msgid "Add pronouns"
@@ -2588,7 +2588,7 @@ msgid "Are you sure you want to delete this Starter Pack?"
 msgstr "Are you sure you want to delete this Starter Pack?"
 
 #: src/components/dialogs/lists/CreateOrEditListDialog.tsx:100
-#: src/screens/Profile/Header/EditProfileDialog.tsx:101
+#: src/screens/Profile/Header/EditProfileDialog.tsx:121
 msgid "Are you sure you want to discard your changes?"
 msgstr ""
 
@@ -2916,8 +2916,8 @@ msgstr "Beta features may be unstable. Some changes may require restarting the a
 msgid "Beyond technology. Into possibility."
 msgstr "Beyond technology. Into possibility."
 
-#: src/screens/Profile/Header/EditProfileDialog.tsx:526
-#: src/screens/Profile/Header/EditProfileDialog.tsx:533
+#: src/screens/Profile/Header/EditProfileDialog.tsx:574
+#: src/screens/Profile/Header/EditProfileDialog.tsx:581
 msgid "Bio"
 msgstr "Bio"
 
@@ -3307,8 +3307,8 @@ msgstr "Camera access needed"
 #: src/screens/Messages/ConversationSettings/prompts.tsx:148
 #: src/screens/Messages/ConversationSettings/prompts.tsx:172
 #: src/screens/ModerationInbox/Notice.tsx:423
-#: src/screens/Profile/Header/EditProfileDialog.tsx:368
-#: src/screens/Profile/Header/EditProfileDialog.tsx:384
+#: src/screens/Profile/Header/EditProfileDialog.tsx:420
+#: src/screens/Profile/Header/EditProfileDialog.tsx:432
 #: src/screens/Search/components/AdvancedSearchDialog/index.tsx:202
 #: src/screens/Search/components/AdvancedSearchDialog/index.tsx:209
 #: src/screens/Search/components/SearchHistory.tsx:151
@@ -3358,8 +3358,8 @@ msgstr "Cancel reply"
 msgid "Cancel search"
 msgstr ""
 
-#: src/screens/Profile/Header/EditProfileDialog.tsx:368
-#: src/screens/Profile/Header/EditProfileDialog.tsx:382
+#: src/screens/Profile/Header/EditProfileDialog.tsx:420
+#: src/screens/Profile/Header/EditProfileDialog.tsx:430
 msgid "Cancel upload"
 msgstr "Cancel upload"
 
@@ -5231,7 +5231,7 @@ msgid "Disabled"
 msgstr ""
 
 #: src/components/dialogs/lists/CreateOrEditListDialog.tsx:102
-#: src/screens/Profile/Header/EditProfileDialog.tsx:103
+#: src/screens/Profile/Header/EditProfileDialog.tsx:123
 #: src/view/com/composer/Composer.tsx:1713
 #: src/view/com/composer/Composer.tsx:1758
 #: src/view/com/composer/Composer.tsx:1968
@@ -5241,7 +5241,7 @@ msgid "Discard"
 msgstr ""
 
 #: src/components/dialogs/lists/CreateOrEditListDialog.tsx:99
-#: src/screens/Profile/Header/EditProfileDialog.tsx:100
+#: src/screens/Profile/Header/EditProfileDialog.tsx:120
 msgid "Discard changes?"
 msgstr ""
 
@@ -5491,7 +5491,7 @@ msgstr "Dusk"
 msgid "e.g. alice"
 msgstr ""
 
-#: src/screens/Profile/Header/EditProfileDialog.tsx:483
+#: src/screens/Profile/Header/EditProfileDialog.tsx:531
 msgid "e.g. Alice Lastname"
 msgstr ""
 
@@ -5642,8 +5642,8 @@ msgstr ""
 msgid "Edit post interaction settings"
 msgstr ""
 
-#: src/screens/Profile/Header/EditProfileDialog.tsx:425
-#: src/screens/Profile/Header/EditProfileDialog.tsx:432
+#: src/screens/Profile/Header/EditProfileDialog.tsx:473
+#: src/screens/Profile/Header/EditProfileDialog.tsx:480
 #: src/screens/Profile/Header/ProfileHeaderLabeler.tsx:323
 #: src/screens/Profile/Header/ProfileHeaderStandard.tsx:351
 msgid "Edit profile"
@@ -5659,7 +5659,7 @@ msgstr ""
 msgid "Edit pronouns"
 msgstr "Edit pronouns"
 
-#: src/screens/Profile/Header/EditProfileDialog.tsx:568
+#: src/screens/Profile/Header/EditProfileDialog.tsx:616
 msgid "Edit pronouns: {pronouns}"
 msgstr "Edit pronouns: {pronouns}"
 
@@ -7954,7 +7954,7 @@ msgstr ""
 msgid "Image saved to your photos"
 msgstr "Image saved to your photos"
 
-#: src/screens/Profile/Header/EditProfileDialog.tsx:318
+#: src/screens/Profile/Header/EditProfileDialog.tsx:365
 msgid "Image upload cancelled. Your profile was not saved."
 msgstr "Image upload cancelled. Your profile was not saved."
 
@@ -8446,7 +8446,7 @@ msgstr "Latest at your school"
 #: src/components/verification/VerificationsDialog.tsx:169
 #: src/components/verification/VerifierDialog.tsx:137
 #: src/screens/Moderation/VerificationSettings.tsx:50
-#: src/screens/Profile/Header/EditProfileDialog.tsx:512
+#: src/screens/Profile/Header/EditProfileDialog.tsx:560
 #: src/screens/Settings/components/ChangeHandleDialog.tsx:215
 msgctxt "english-only-resource"
 msgid "Learn more"
@@ -9628,8 +9628,8 @@ msgid "My Starter Pack"
 msgstr "My Starter Pack"
 
 #: src/components/dialogs/lists/CreateOrEditListDialog.tsx:427
-#: src/screens/Profile/Header/EditProfileDialog.tsx:476
-#: src/screens/Profile/Header/EditProfileDialog.tsx:482
+#: src/screens/Profile/Header/EditProfileDialog.tsx:524
+#: src/screens/Profile/Header/EditProfileDialog.tsx:530
 msgid "Name"
 msgstr ""
 
@@ -11821,7 +11821,7 @@ msgstr "Profile link copied"
 msgid "Profile not found"
 msgstr ""
 
-#: src/screens/Profile/Header/EditProfileDialog.tsx:313
+#: src/screens/Profile/Header/EditProfileDialog.tsx:351
 msgctxt "toast"
 msgid "Profile updated"
 msgstr ""
@@ -11830,7 +11830,7 @@ msgstr ""
 msgid "Promoting or selling prohibited items or services"
 msgstr ""
 
-#: src/screens/Profile/Header/EditProfileDialog.tsx:557
+#: src/screens/Profile/Header/EditProfileDialog.tsx:605
 #: src/screens/Profile/Header/PronounsDialog.tsx:140
 #: src/screens/Profile/Header/PronounsDialog.tsx:170
 msgid "Pronouns"
@@ -13084,8 +13084,8 @@ msgstr "Sad GIFs"
 #: src/features/liveNow/components/EditLiveDialog.tsx:199
 #: src/features/liveNow/components/EditLiveDialog.tsx:206
 #: src/screens/Messages/ConversationSettings/prompts.tsx:74
-#: src/screens/Profile/Header/EditProfileDialog.tsx:395
-#: src/screens/Profile/Header/EditProfileDialog.tsx:406
+#: src/screens/Profile/Header/EditProfileDialog.tsx:443
+#: src/screens/Profile/Header/EditProfileDialog.tsx:454
 #: src/screens/SavedFeeds.tsx:130
 #: src/screens/SavedFeeds.tsx:328
 #: src/screens/Settings/components/ChangeHandleDialog.tsx:269
@@ -13206,7 +13206,7 @@ msgstr "Saving draft…"
 msgid "Saving profile..."
 msgstr "Saving profile..."
 
-#: src/screens/Profile/Header/EditProfileDialog.tsx:406
+#: src/screens/Profile/Header/EditProfileDialog.tsx:454
 msgid "Saving..."
 msgstr "Saving..."
 
@@ -15116,7 +15116,7 @@ msgstr ""
 msgid "Tech"
 msgstr ""
 
-#: src/screens/Profile/Header/EditProfileDialog.tsx:534
+#: src/screens/Profile/Header/EditProfileDialog.tsx:582
 msgid "Tell us a bit about yourself"
 msgstr ""
 
@@ -18075,7 +18075,7 @@ msgstr "You are responsible for what you choose to post from your account. Share
 msgid "You are verified"
 msgstr ""
 
-#: src/screens/Profile/Header/EditProfileDialog.tsx:507
+#: src/screens/Profile/Header/EditProfileDialog.tsx:555
 msgid "You are verified. You will lose your verification status if you change your display name. <0>Learn more.</0>"
 msgstr ""
 
